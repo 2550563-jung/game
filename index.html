@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>정우의 게임</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&display=swap">
 <style>
 :root{--bg:#fdf6ec;--fg:#2a2118;--font:'Jua',sans-serif}
@@ -24,11 +27,13 @@ img{width:100%;height:100%;object-fit:cover;display:block}
 :root[data-theme="dark"] a{justify-content:center;min-height:176px;border:3px solid var(--neon);box-shadow:0 0 14px var(--neon);border-radius:16px;padding:12px;font-size:20px}
 :root[data-theme="dark"] .icon{width:88px;background:none;font-size:60px}
 @media (min-width:640px){:root[data-theme="dark"] ul{grid-template-columns:repeat(3,minmax(0,1fr))}}
+h1{display:flex;align-items:center;gap:12px}
+h1 .logo{width:52px;height:52px;border-radius:12px;flex:none}
 </style>
 </head>
 <body>
 <main>
-<header><h1>정우의 게임</h1><button id="mode" type="button"></button></header>
+<header><h1><img class="logo" src="icon-192.png" alt="">정우의 게임</h1><button id="mode" type="button"></button></header>
 <ul id="list"></ul>
 </main>
 <script>
