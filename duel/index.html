@@ -4,84 +4,129 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>서부 결투</title>
-<link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
-<style>
-#field{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:20px 12px 28px;cursor:pointer;
-  background:linear-gradient(#ffb36b 0 45%,#e9a15a 45% 46%,#d9a066 46% 100%)}
-:root[data-theme="dark"] #field{background:linear-gradient(#2b1d5c 0 45%,#3d2a6b 45% 46%,#4a3270 46% 100%)}
-#sign{font-size:clamp(30px,9vw,56px);color:#2a2118;text-shadow:0 2px 0 #fff8;min-height:1.3em;text-align:center}
-:root[data-theme="dark"] #sign{color:#fff;text-shadow:0 0 12px #ff4fd8}
-#men{display:flex;justify-content:space-between;width:min(100%,520px);font-size:clamp(70px,22vw,130px);line-height:1}
-#men span{transition:transform .15s}
-#men .down{transform:rotate(90deg) translateY(20%);opacity:.6}
-#foe{transform:scaleX(-1)}
-#foe.down{transform:scaleX(-1) rotate(-90deg)}
-#info{font-size:20px;color:#2a2118;text-align:center}
-:root[data-theme="dark"] #info{color:#fff}
-#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
-</style>
 </head>
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-const FOES = [['😎', '초보 보안관'], ['🧔', '수염 총잡이'], ['🦹', '검은 망토'], ['🤖', '기계 총잡이'], ['👻', '유령 총잡이']];
-let state, wins, goAt, foeMs, timer, times;
-const $ = id => document.getElementById(id);
+const D = Kit.draw;
+const FOES = [
+  { name: '초보 보안관', hat: '#a16207', shirt: '#60a5fa', skin: '#fcd34d' },
+  { name: '수염 총잡이', hat: '#44403c', shirt: '#dc2626', skin: '#fdba74', beard: true },
+  { name: '검은 망토', hat: '#111', shirt: '#1f2937', skin: '#e5e7eb', mask: true },
+  { name: '기계 총잡이', hat: '#64748b', shirt: '#94a3b8', skin: '#cbd5e1', robot: true },
+  { name: '유령 총잡이', hat: '#e0e7ff', shirt: '#c7d2fe', skin: '#eef2ff', ghost: true },
+];
+let g, state, wins, goAt, foeMs, waitT, times, sign, signT, meDown, foeDown, tumble, fakeT, lastMs, dust;
 function start() {
-  $('stage').innerHTML = `<div id="field" role="button" aria-label="쏘기"><div id="sign"></div><div id="men"><span id="me">🤠</span><span id="foe"></span></div><div id="info"></div></div><div id="flash"></div>`;
-  $('field').onpointerdown = shoot;
-  wins = 0; times = [];
+  g = Kit.canvas('서부 결투, 신호가 뜨면 누르기');
+  g.cv.onpointerdown = shoot;
+  wins = 0; times = []; tumble = { x: -60, r: 0 }; dust = [];
   Kit.stat('연승', 0);
   round();
+  Kit.loop(step);
 }
-addEventListener('keydown', e => { if (e.code === 'Space' && $('field')) { e.preventDefault(); shoot(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && g) { e.preventDefault(); shoot(); } });
 const foe = () => FOES[Math.min(FOES.length - 1, Math.floor(wins / 3))];
-function foeName() { return foe()[0] + ' ' + foe()[1]; }
 function round() {
-  state = 'ready';
-  $('me').className = $('foe').className = '';
-  $('foe').textContent = foe()[0];
-  // 상대는 갈수록 빨라져요: 620ms에서 시작해 한 판마다 줄고, 가장 빨라도 240ms
-  foeMs = Math.max(240, 620 - wins * 28) + Math.random() * 60;
-  $('sign').textContent = '준비…';
-  $('info').textContent = `${wins + 1}번째 상대: ${foeName()} · "쏴!" 신호 뒤에 누르세요`;
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    state = 'go'; goAt = performance.now();
-    $('sign').textContent = '🔥 쏴! 🔥';
-    Kit.beep(1000, 90, 'square');
-    timer = setTimeout(() => { if (state === 'go') lose(`상대가 ${Math.round(foeMs)}ms 만에 먼저 쐈어요!`); }, foeMs);
-  }, 1600 + Math.random() * 2600);
+  state = 'ready'; meDown = 0; foeDown = 0; lastMs = 0;
+  foeMs = Math.max(230, 600 - wins * 26) + Math.random() * 60;
+  waitT = 1500 + Math.random() * 2500;
+  fakeT = wins >= 4 && Math.random() < .45 ? waitT * (.35 + Math.random() * .4) : -1;   // 4연승부터 가짜 신호
+  setSign('준비…', '#fff'); Kit.sfx('whoosh');
 }
-function bang() { $('flash').style.transition = 'none'; $('flash').style.opacity = .8; requestAnimationFrame(() => { $('flash').style.transition = ''; $('flash').style.opacity = 0; }); Kit.beep(120, 220, 'sawtooth'); }
+function setSign(s, c) { sign = { s, c }; signT = 0; }
+function bang() { Kit.sfx('gun'); g.fx.flash('#fff', .7); g.fx.shake(12); Kit.vibrate(80); }
 function shoot() {
-  if (state === 'ready') { clearTimeout(timer); lose('신호 전에 쏘면 반칙이에요!'); return; }
+  if (Kit.paused) return;
+  if (state === 'ready') { lose('신호 전에 쏘면 반칙이에요!'); return; }
   if (state === 'go') {
-    clearTimeout(timer);
-    const ms = Math.round(performance.now() - goAt);
-    times.push(ms);
+    const ms = Math.round(performance.now() - goAt); times.push(ms); lastMs = ms;
     state = 'won'; wins++; bang();
-    $('foe').className = 'down';
-    $('sign').textContent = `승리! ${ms}ms`;
-    $('info').textContent = '눌러서 다음 상대와 결투';
-    Kit.stat('연승', wins);
+    const fx = g.W * .78, fy = g.H * .62;
+    g.fx.burst(fx, fy - 40, { n: 18, color: ['#fde047', '#fff'], speed: 6, gravity: .05 });
+    setSign(ms < 250 ? `번개! ${ms}ms` : `승리! ${ms}ms`, '#ffd166'); Kit.stat('연승', wins);
+    Kit.wait(350, () => Kit.sfx(wins % 3 === 0 ? 'levelup' : 'good'));
+    if (wins % 3 === 0 && wins / 3 < FOES.length) Kit.wait(700, () => g.fx.text(g.W / 2, g.H * .3, `새 상대: ${foe().name}`, { color: '#ff4fd8', size: 26, decay: .01 }));
     return;
   }
   if (state === 'won') round();
 }
 function lose(why) {
-  state = 'lost'; bang();
-  $('me').className = 'down';
-  $('sign').textContent = '패배…';
-  $('info').textContent = why;
+  if (state === 'lost') return;
+  state = 'lost'; bang(); setSign('패배…', '#ef4444'); Kit.sfx('lose');
   const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
-  setTimeout(() => Kit.over(wins, `${why}${avg ? ` · 평균 반응 ${avg}ms` : ''}`), 900);
+  Kit.wait(1100, () => Kit.over(wins, why, { stats: [['평균 반응', avg ? avg + 'ms' : '-'], ['최고 반응', times.length ? Math.min(...times) + 'ms' : '-']] }));
+  loseWhy = why;
 }
-Kit.setup({ pausable: false, game: 'duel', title: '서부 결투', emoji: '🤠', unit: '연승',
-  help: '"쏴!" 신호가 뜨는 순간 화면(또는 스페이스)을 누르세요. 상대보다 빠르면 승리! 신호 전에 쏘면 반칙패예요. 상대는 점점 빨라져요.', onStart: start });
+let loseWhy = '';
+function step(dt, t) {
+  const { ctx, W, H } = g, ms = dt * 16.67;
+  signT += dt;
+  if (state === 'ready') {
+    waitT -= ms;
+    if (fakeT > 0 && (fakeT -= ms) <= 0) { setSign('쏘… 지 마!', '#a5b4fc'); Kit.sfx('tick'); }
+    if (waitT <= 0) { state = 'go'; goAt = performance.now(); setSign('쏴!', '#ef4444'); Kit.sfx('go'); }
+  } else if (state === 'go' && performance.now() - goAt > foeMs) lose(`상대가 ${Math.round(foeMs)}ms 만에 먼저 쐈어요!`);
+  if (state === 'won') foeDown = Math.min(1, foeDown + .08 * dt);
+  if (state === 'lost') meDown = Math.min(1, meDown + .08 * dt);
+  // 하늘·사막
+  const gy = H * .66;
+  ctx.fillStyle = D.vgrad(ctx, 0, gy, Kit.dark() ? ['#1e1b4b', '#7c2d92', '#f97316'] : ['#fb923c', '#fdba74', '#fef3c7']); ctx.fillRect(0, 0, W, gy);
+  ctx.fillStyle = D.rgrad(ctx, W / 2, gy, 0, 120, ['#fff7ad', '#fde047', 'rgba(253,224,71,0)']); ctx.beginPath(); ctx.arc(W / 2, gy, 120, 0, 7); ctx.fill();
+  ctx.fillStyle = '#c2410c'; ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(0, gy - 60); ctx.lineTo(W * .12, gy - 90); ctx.lineTo(W * .2, gy - 40); ctx.lineTo(W * .28, gy); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(W, gy); ctx.lineTo(W, gy - 80); ctx.lineTo(W * .85, gy - 110); ctx.lineTo(W * .78, gy - 50); ctx.lineTo(W * .7, gy); ctx.fill();
+  ctx.fillStyle = D.vgrad(ctx, gy, H, ['#d97706', '#92400e']); ctx.fillRect(0, gy, W, H - gy);
+  ctx.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < 20; i++) ctx.fillRect((i * 137) % W, gy + 10 + (i * 53) % (H - gy), 30, 3);
+  // 선인장
+  cactus(W * .5, gy + 8, .7);
+  // 굴러가는 풀
+  tumble.x += 2.2 * dt; tumble.r += .1 * dt; if (tumble.x > W + 60) tumble.x = -60 - Math.random() * 400;
+  ctx.save(); ctx.translate(tumble.x, gy + 26 - Math.abs(Math.sin(tumble.x / 30)) * 14); ctx.rotate(tumble.r); ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(0, 0, 14 - i * 2, i, i + 4); ctx.stroke(); } ctx.restore();
+  // 두 사람
+  const s = Math.min(W / 420, H / 700) * 1.1;
+  cowboy(W * .2, gy + 20, s, { name: '나', hat: '#78350f', shirt: '#16a34a', skin: '#fcd34d' }, 1, meDown, state === 'won' || (state === 'lost' && signT < 6));
+  cowboy(W * .8, gy + 20, s, foe(), -1, foeDown, state === 'lost');
+  // 신호
+  const k = Math.min(1, signT / 8), sz = Math.min(96, W * .2) * (sign.s === '쏴!' ? 1.4 : 1);
+  ctx.save(); ctx.translate(W / 2, H * .22); ctx.scale(.6 + k * .4, .6 + k * .4); if (sign.s === '쏴!') ctx.rotate(Math.sin(t / 40) * .05);
+  D.text(ctx, sign.s, 0, 0, sz, sign.c, { stroke: '#3b0d0d', lw: 8 }); ctx.restore();
+  D.text(ctx, `${wins + (state === 'won' ? 0 : 1)}번째 상대 · ${foe().name}`, W / 2, H * .36, 18, '#fff', { stroke: '#0008' });
+  if (state === 'won') D.text(ctx, '눌러서 다음 결투', W / 2, H * .92 + Math.sin(t / 200) * 4, 20, '#fff', { stroke: '#0008' });
+  if (state === 'lost') D.text(ctx, loseWhy, W / 2, H * .92, 17, '#fff', { stroke: '#0008' });
+  if (state === 'ready' || state === 'go') D.text(ctx, '"쏴!"가 뜨면 바로 누르세요', W / 2, H * .92, 17, '#fff', { stroke: '#0008' });
+}
+function cactus(x, y, s) {
+  const c = g.ctx; c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = '#15803d';
+  D.rr(c, -10, -90, 20, 90, 10); c.fill(); D.rr(c, -34, -60, 14, 34, 7); c.fill(); D.rr(c, -34, -32, 30, 12, 6); c.fill(); D.rr(c, 20, -74, 14, 30, 7); c.fill(); D.rr(c, 6, -46, 28, 12, 6); c.fill(); c.restore();
+}
+function cowboy(x, y, s, f, dir, down, firing) {
+  const c = g.ctx; c.save(); c.translate(x, y); c.scale(s * dir, s);
+  c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(0, 4, 40 + down * 40, 8, 0, 0, 7); c.fill();
+  c.rotate(-down * 1.45); if (f.ghost) c.globalAlpha = .75;
+  c.fillStyle = '#3f3f46'; D.rr(c, -16, -60, 14, 60, 5); c.fill(); D.rr(c, 2, -60, 14, 60, 5); c.fill();
+  c.fillStyle = '#1c1917'; D.rr(c, -20, -8, 20, 10, 4); c.fill(); D.rr(c, 0, -8, 20, 10, 4); c.fill();
+  c.fillStyle = f.shirt; D.rr(c, -22, -120, 44, 64, 10); c.fill();
+  c.fillStyle = '#78350f'; c.fillRect(-22, -64, 44, 8); c.fillStyle = '#fde047'; c.fillRect(-4, -64, 8, 8);
+  const aim = firing ? -.1 : .9;
+  c.save(); c.translate(14, -110); c.rotate(-aim); c.fillStyle = f.shirt; D.rr(c, 0, -6, 40, 12, 6); c.fill(); c.fillStyle = f.skin; c.beginPath(); c.arc(42, 0, 7, 0, 7); c.fill();
+  c.fillStyle = '#27272a'; D.rr(c, 40, -10, 26, 8, 2); c.fill(); D.rr(c, 40, -6, 8, 16, 3); c.fill();
+  if (firing && signT < 4) { c.fillStyle = '#fde047'; c.beginPath(); c.arc(74, -6, 10, 0, 7); c.fill(); }
+  c.restore();
+  c.fillStyle = f.skin; c.beginPath(); c.arc(0, -138, 20, 0, 7); c.fill();
+  if (f.robot) { c.fillStyle = '#ef4444'; c.fillRect(4, -144, 14, 5); }
+  else { c.fillStyle = '#111'; c.beginPath(); c.arc(9, -140, 2.5, 0, 7); c.fill(); }
+  if (f.beard) { c.fillStyle = '#57534e'; c.beginPath(); c.arc(4, -128, 14, 0, Math.PI); c.fill(); }
+  if (f.mask) { c.fillStyle = '#111'; c.fillRect(-20, -134, 40, 12); }
+  c.fillStyle = f.hat; c.beginPath(); c.ellipse(0, -154, 34, 7, 0, 0, 7); c.fill(); D.rr(c, -18, -178, 36, 26, 8); c.fill();
+  c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(-18, -160, 36, 5);
+  c.restore();
+}
+Kit.setup({ game: 'duel', title: '서부 결투', emoji: '🤠', unit: '연승',
+  help: '"쏴!" 신호가 뜨는 순간 화면이나 스페이스를 눌러 상대보다 먼저 쏘세요!',
+  tips: ['신호 전에 쏘면 반칙패', '4연승부터는 "쏘… 지 마!" 가짜 신호가 나와요. 속지 마세요', '3연승마다 더 빠른 상대가 나와요'], onStart: start });
 </script>
 </body>
 </html>

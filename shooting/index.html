@@ -4,113 +4,141 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사격장</title>
-<link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
-<style>
-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:none}
-#hud{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:12px;align-items:center;pointer-events:none}
-#ammo{font-size:26px;letter-spacing:2px;background:#0006;color:#fff;padding:6px 14px;border-radius:12px}
-#reload{pointer-events:auto}
-#time{position:absolute;top:8px;left:12px;right:12px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
-#time i{display:block;height:100%;background:var(--accent)}
-</style>
+<style>#stage canvas{cursor:none}</style>
 </head>
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-const LEN = 45000, MAG = 6;
-let cv, ctx, W, VH, targets, fx, score, ammo, reloading, end, nextAt, raf, last, aim, alive, shots, hits;
+const D = Kit.draw, LEN = 45000, MAG = 6;
+let g, targets, holes, score, ammo, reloadT, left, nextAt, aim, alive, shots, hits, combo, best, recoil, slowT, shells;
 function start() {
-  const stage = document.getElementById('stage');
-  stage.innerHTML = '<canvas aria-label="사격장"></canvas><div id="time"><i></i></div><div id="hud"><span id="ammo"></span><button class="kit-btn" id="reload">🔄 재장전</button></div>';
-  cv = stage.querySelector('canvas'); ctx = cv.getContext('2d'); size();
-  targets = []; fx = []; score = 0; ammo = MAG; reloading = 0; shots = 0; hits = 0; alive = true;
-  aim = { x: W / 2, y: VH / 2 };
-  last = performance.now(); end = last + LEN; nextAt = last;
-  cv.onpointermove = e => { const r = cv.getBoundingClientRect(); aim = { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  cv.onpointerdown = e => { cv.onpointermove(e); fire(); };
-  document.getElementById('reload').onclick = reload;
-  Kit.stat('점수', 0); drawAmmo();
-  cancelAnimationFrame(raf); loop(last);
+  g = Kit.canvas('사격장');
+  targets = []; holes = []; shells = []; score = 0; ammo = MAG; reloadT = 0; shots = 0; hits = 0; alive = true; combo = 0; best = 0; recoil = 0; slowT = 0;
+  aim = { x: g.W / 2, y: g.H / 2 }; left = LEN; nextAt = 0;
+  g.cv.onpointermove = e => { aim = g.pos(e); };
+  g.cv.onpointerdown = e => { aim = g.pos(e); if (e.button === 2) reload(); else fire(); };
+  g.cv.oncontextmenu = e => e.preventDefault();
+  Kit.stat('점수', 0); Kit.stat('⏱', '45초');
+  Kit.loop(step);
 }
-addEventListener('keydown', e => { if (alive && (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ')) reload(); });
-function size() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = r.width; VH = r.height; cv.width = W * d; cv.height = VH * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
-addEventListener('resize', () => cv && size());
-function drawAmmo() { document.getElementById('ammo').textContent = reloading ? '장전 중…' : '•'.repeat(ammo) + '◦'.repeat(MAG - ammo); }
+addEventListener('keydown', e => { if (g && alive && (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ')) reload(); });
 function reload() {
-  if (!alive || reloading || ammo === MAG) return;
-  reloading = performance.now() + 900; drawAmmo(); Kit.beep(300, 80, 'square');
+  if (!alive || reloadT > 0 || ammo === MAG || Kit.paused) return;
+  reloadT = 850; Kit.sfx('click'); Kit.tone(300, 80, 'square', .1, 300);
 }
-function spawn(now) {
-  const passed = 1 - (end - now) / LEN;
-  const lane = Math.random() * 3 | 0, dir = Math.random() < .5 ? 1 : -1;
-  const r = Math.max(22, Math.min(W, VH) * (.07 - passed * .02));
-  const kind = Math.random() < .15 ? 'friend' : Math.random() < .12 ? 'gold' : 'target';
-  targets.push({ kind, r: kind === 'gold' ? r * .7 : r, x: dir > 0 ? -r : W + r, y: VH * (.22 + lane * .22),
-    vx: dir * (1.4 + passed * 2.6 + Math.random()) * (kind === 'gold' ? 1.8 : 1) * (W / 500) });
-  nextAt = now + 700 - passed * 350;
+function spawn() {
+  const passed = 1 - left / LEN, W = g.W, H = g.H;
+  const row = Math.random() * 3 | 0, dir = Math.random() < .5 ? 1 : -1;
+  const r = Math.max(22, Math.min(W, H) * (.075 - passed * .02));
+  const roll = Math.random();
+  const kind = roll < .14 ? 'friend' : roll < .24 ? 'gold' : roll < .3 && passed > .2 ? 'clock' : roll < .4 && passed > .3 ? 'pop' : 'target';
+  const y = H * (.26 + row * .22);
+  if (kind === 'pop') targets.push({ kind, r, x: W * (.15 + Math.random() * .7), y, vx: 0, up: 0, life: 1300 - passed * 500, base: y });
+  else targets.push({ kind, r: kind === 'gold' || kind === 'clock' ? r * .7 : r, x: dir > 0 ? -r : W + r, y, base: y, vx: dir * (1.4 + passed * 2.6 + Math.random()) * (kind === 'gold' ? 1.8 : 1) * (W / 500), up: 1, ph: Math.random() * 6 });
+  nextAt = 650 - passed * 330;
 }
 function fire() {
-  if (!alive) return;
-  if (reloading) return;
-  if (ammo <= 0) { Kit.beep(90, 60, 'square'); fx.push({ x: aim.x, y: aim.y - 30, t: '재장전! (R)', life: 1 }); return; }
-  ammo--; shots++; drawAmmo(); Kit.beep(180, 70, 'sawtooth');
+  if (!alive || Kit.paused) return;
+  if (reloadT > 0) return;
+  if (ammo <= 0) { Kit.sfx('error'); g.fx.text(aim.x, aim.y - 34, '재장전! (R·우클릭)', { color: '#ef4444', size: 18 }); return; }
+  ammo--; shots++; recoil = 1; if (ammo === 0) Kit.wait(120, reload); Kit.sfx('gun'); g.fx.shake(3);
+  shells.push({ x: g.W - 60, y: g.H - 70, vx: 3 + Math.random() * 2, vy: -6, r: 0 });
+  g.fx.burst(aim.x, aim.y, { n: 6, color: ['#fde047', '#fff'], speed: 3, gravity: 0, shape: 'spark', size: 3 });
   for (let i = targets.length - 1; i >= 0; i--) {
     const t = targets[i], d = Math.hypot(aim.x - t.x, aim.y - t.y);
-    if (d > t.r) continue;
+    if (d > t.r || t.up < .5) continue;
     targets.splice(i, 1);
     let gain;
     if (t.kind === 'friend') gain = -20;
     else if (t.kind === 'gold') gain = 30;
-    else gain = d < t.r * .25 ? 10 : d < t.r * .6 ? 5 : 2;
-    if (gain > 0) hits++;
+    else if (t.kind === 'clock') { gain = 5; left += 5000; g.fx.text(t.x, t.y - 30, '+5초', { color: '#4cc9f0', size: 22 }); }
+    else gain = d < t.r * .22 ? 10 : d < t.r * .6 ? 5 : 2;
+    if (t.kind === 'pop') gain += 5;
+    if (gain > 0) { hits++; combo++; best = Math.max(best, combo); if (combo >= 3) gain = Math.round(gain * (1 + Math.min(1, (combo - 2) * .1))); }
+    else { combo = 0; Kit.vibrate(100); g.fx.flash('#ef4444', .3); }
     score = Math.max(0, score + gain); Kit.stat('점수', score);
-    fx.push({ x: t.x, y: t.y, t: (gain > 0 ? '+' : '') + gain + (gain === 10 ? ' 명중!' : ''), life: 1, bad: gain < 0 });
-    if (gain < 0) navigator.vibrate && navigator.vibrate(100);
+    const bull = gain >= 10 && t.kind === 'target';
+    Kit.sfx(gain < 0 ? 'bad' : t.kind === 'gold' ? 'coin' : bull ? 'good' : 'hit', combo);
+    g.fx.burst(t.x, t.y, { n: bull || t.kind === 'gold' ? 26 : 14, color: t.kind === 'gold' ? ['#facc15', '#fff'] : t.kind === 'friend' ? ['#fff', '#fda4af'] : ['#ef4444', '#fff', '#fca5a5'], speed: 5, shape: 'square' });
+    g.fx.text(t.x, t.y - t.r, (gain > 0 ? '+' : '') + gain + (bull ? ' 명중!' : ''), { color: gain < 0 ? '#ef4444' : bull ? '#ffd166' : '#fff', size: bull ? 28 : 20 });
+    if (combo >= 5 && combo % 5 === 0) g.fx.text(g.W / 2, g.H * .15, `${combo} 연속 명중!`, { color: '#ff4fd8', size: 28 });
     return;
   }
-  fx.push({ x: aim.x, y: aim.y, hole: true, life: 1 });
+  combo = 0; holes.push({ x: aim.x, y: aim.y, l: 1 });
 }
-function drawTarget(t) {
-  if (t.kind === 'friend') {
-    ctx.font = t.r * 1.8 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🐰', t.x, t.y);
-    return;
+function step(dt, now) {
+  const { ctx, W, H } = g, ms = dt * 16.67;
+  if (alive) {
+    left -= ms; Kit.stat('⏱', Math.ceil(Math.max(0, left) / 1000) + '초');
+    if (left <= 0) { alive = false; Kit.over(score, `${shots}발 중 ${hits}발 명중`, { stats: [['명중률', (shots ? Math.round(hits / shots * 100) : 0) + '%'], ['최대 연속', best]] }); }
+    if (reloadT > 0 && (reloadT -= ms) <= 0) { reloadT = 0; ammo = MAG; Kit.sfx('clang'); }
+    if ((nextAt -= ms) <= 0) spawn();
+    for (const t of targets) {
+      if (t.kind === 'pop') { t.life -= ms; t.up = Kit.clamp(t.life > 200 ? t.up + .12 * dt : t.up - .12 * dt, 0, 1); t.y = t.base + (1 - t.up) * t.r * 2; }
+      else { t.x += t.vx * dt; t.ph += .05 * dt; if (t.kind === 'gold') t.y = t.base + Math.sin(t.ph) * 18; }
+    }
+    targets = targets.filter(t => (t.kind === 'pop' ? t.life > 0 : t.x > -t.r * 2 && t.x < W + t.r * 2));
   }
-  const rings = t.kind === 'gold' ? ['#f59e0b', '#fde68a', '#f59e0b'] : ['#ef4444', '#fff', '#ef4444'];
-  [1, .6, .25].forEach((k, i) => { ctx.fillStyle = rings[i]; ctx.beginPath(); ctx.arc(t.x, t.y, t.r * k, 0, 6.29); ctx.fill(); });
-  ctx.strokeStyle = '#0004'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 6.29); ctx.stroke();
-  ctx.fillStyle = '#6b4a2f'; ctx.fillRect(t.x - 3, t.y + t.r, 6, VH * .22 - t.r * 1.2);
-}
-function loop(now) {
-  const dt = Math.min(32, now - last) / 16.67; last = now;
-  const left = Math.max(0, end - now);
-  document.querySelector('#time i').style.width = left / LEN * 100 + '%';
-  if (alive && left <= 0) { alive = false; Kit.over(score, `${shots}발 중 ${hits}발 명중 (${shots ? Math.round(hits / shots * 100) : 0}%)`); }
-  if (reloading && now > reloading) { reloading = 0; ammo = MAG; drawAmmo(); Kit.beep(600, 60, 'square'); }
-  if (alive && now > nextAt) spawn(now);
-  targets.forEach(t => t.x += t.vx * dt);
-  targets = targets.filter(t => t.x > -t.r * 2 && t.x < W + t.r * 2);
-  const dark = document.documentElement.dataset.theme === 'dark';
-  ctx.fillStyle = dark ? '#140c2c' : '#e9dcc4'; ctx.fillRect(0, 0, W, VH);
-  for (let i = 0; i < 3; i++) { ctx.fillStyle = dark ? '#2a1d52' : '#c9b48f'; ctx.fillRect(0, VH * (.22 + i * .22) + VH * .1, W, 8); }
-  targets.forEach(drawTarget);
-  fx = fx.filter(f => (f.life -= (f.hole ? .01 : .025) * dt) > 0);
-  for (const f of fx) {
-    ctx.globalAlpha = f.life;
-    if (f.hole) { ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 6.29); ctx.fill(); }
-    else { f.y -= .7 * dt; ctx.fillStyle = f.bad ? '#ef4444' : dark ? '#fff' : '#2a2118'; ctx.font = '22px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(f.t, f.x, f.y); }
-    ctx.globalAlpha = 1;
+  recoil *= Math.pow(.8, dt);
+  const dark = Kit.dark();
+  // 배경: 나무 벽
+  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#1e1335', '#0b0620'] : ['#7c4a24', '#4a2b14']); ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2; for (let x = 0; x < W; x += 44) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let i = 0; i < 4; i++) { const x = W * (.12 + i * .25); ctx.fillStyle = D.rgrad(ctx, x, 0, 0, H * .5, ['rgba(255,240,200,.25)', 'rgba(255,240,200,0)']); ctx.beginPath(); ctx.moveTo(x - 10, 0); ctx.lineTo(x + 10, 0); ctx.lineTo(x + 90, H * .8); ctx.lineTo(x - 90, H * .8); ctx.fill(); }
+  // 레일
+  for (let i = 0; i < 3; i++) { const y = H * (.26 + i * .22) + Math.min(W, H) * .075 + 4; ctx.fillStyle = '#2b1a0e'; ctx.fillRect(0, y, W, 14); ctx.fillStyle = '#a16207'; ctx.fillRect(0, y, W, 4); }
+  // 구멍
+  for (const h of holes) { h.l -= .004 * dt; ctx.globalAlpha = Math.max(0, h.l); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(h.x, h.y, 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 1; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.x + Math.cos(k * 1.7) * 9, h.y + Math.sin(k * 1.7) * 9); ctx.stroke(); } }
+  holes = holes.filter(h => h.l > 0); ctx.globalAlpha = 1;
+  // 과녁
+  for (const t of targets) {
+    ctx.save(); ctx.translate(t.x, t.y); ctx.scale(1, t.up);
+    ctx.fillStyle = '#5b3a1e'; ctx.fillRect(-3, t.r * .8, 6, t.r * 1.4);
+    D.shadow(ctx, 10, '#0007', 4);
+    if (t.kind === 'friend') {
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(-t.r * .35, -t.r * .9, t.r * .2, t.r * .55, -.15, 0, 7); ctx.ellipse(t.r * .35, -t.r * .9, t.r * .2, t.r * .55, .15, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, t.r * .8, 0, 7); ctx.fill(); D.noShadow(ctx);
+      ctx.fillStyle = '#fda4af'; ctx.beginPath(); ctx.ellipse(-t.r * .35, -t.r * .9, t.r * .08, t.r * .35, -.15, 0, 7); ctx.ellipse(t.r * .35, -t.r * .9, t.r * .08, t.r * .35, .15, 0, 7); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(-t.r * .28, -t.r * .1, t.r * .09, 0, 7); ctx.arc(t.r * .28, -t.r * .1, t.r * .09, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.arc(0, t.r * .15, t.r * .1, 0, 7); ctx.fill();
+    } else if (t.kind === 'clock') {
+      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(0, 0, t.r, 0, 7); ctx.fill(); D.noShadow(ctx);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, t.r * .75, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#0369a1'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -t.r * .55); ctx.moveTo(0, 0); ctx.lineTo(t.r * .4, 0); ctx.stroke();
+    } else {
+      const ring = t.kind === 'gold' ? ['#b45309', '#fde68a', '#f59e0b', '#fff7ad', '#d97706'] : ['#b91c1c', '#fff', '#ef4444', '#fff', '#dc2626'];
+      [1, .8, .6, .4, .22].forEach((k, i) => { ctx.fillStyle = ring[i]; ctx.beginPath(); ctx.arc(0, 0, t.r * k, 0, 7); ctx.fill(); if (i === 0) D.noShadow(ctx); });
+      if (t.kind === 'gold') { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.arc(-t.r * .35, -t.r * .35, t.r * .2, 0, 7); ctx.fill(); }
+    }
+    ctx.restore();
   }
-  ctx.strokeStyle = dark ? '#7CFC00' : '#e11d48'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(aim.x, aim.y, 16, 0, 6.29);
-  ctx.moveTo(aim.x - 24, aim.y); ctx.lineTo(aim.x - 6, aim.y); ctx.moveTo(aim.x + 6, aim.y); ctx.lineTo(aim.x + 24, aim.y);
-  ctx.moveTo(aim.x, aim.y - 24); ctx.lineTo(aim.x, aim.y - 6); ctx.moveTo(aim.x, aim.y + 6); ctx.lineTo(aim.x, aim.y + 24); ctx.stroke();
-  raf = requestAnimationFrame(loop);
+  // 탄피
+  for (const s of shells) { s.vy += .5 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.r += .3 * dt; ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.r); ctx.fillStyle = '#d4a017'; ctx.fillRect(-2, -5, 4, 10); ctx.restore(); }
+  shells = shells.filter(s => s.y < H + 20);
+  // 총
+  const gx = W - 70 + (aim.x - W / 2) * .06, gy = H - 40 + recoil * 22;
+  ctx.save(); ctx.translate(gx, gy); ctx.rotate(-.35 - recoil * .25 + (aim.x - W / 2) / W * .3);
+  ctx.fillStyle = '#1f2937'; D.rr(ctx, -16, -90, 26, 90, 6); ctx.fill(); ctx.fillStyle = '#374151'; D.rr(ctx, -12, -130, 18, 46, 4); ctx.fill();
+  ctx.fillStyle = '#78350f'; D.rr(ctx, -14, -10, 30, 60, 8); ctx.fill();
+  if (recoil > .6) { ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(-3, -140, 14 * recoil, 0, 7); ctx.fill(); }
+  ctx.restore();
+  // 탄창 표시
+  for (let i = 0; i < MAG; i++) { const x = 18 + i * 18, y = H - 30; ctx.fillStyle = i < ammo ? '#facc15' : 'rgba(255,255,255,.2)'; D.rr(ctx, x, y - 14, 10, 26, 4); ctx.fill(); }
+  if (reloadT > 0) { D.text(ctx, '장전 중…', 18, H - 56, 16, '#fff', { align: 'left' }); ctx.fillStyle = '#facc15'; ctx.fillRect(18, H - 46, (1 - reloadT / 850) * MAG * 18, 4); }
+    if (combo >= 3) D.text(ctx, `${combo} 연속 명중`, W / 2, 28, 18, '#ffd166', { stroke: '#0008' });
+  if (alive && left < 8000) { ctx.fillStyle = `rgba(239,68,68,${.12 + .08 * Math.sin(now / 100)})`; ctx.fillRect(0, 0, W, H); }
+  // 조준점
+  ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5; D.shadow(ctx, 6, '#000');
+  const ax = aim.x, ay = aim.y - recoil * 6;
+  ctx.beginPath(); ctx.arc(ax, ay, 18, 0, 7); ctx.moveTo(ax - 28, ay); ctx.lineTo(ax - 8, ay); ctx.moveTo(ax + 8, ay); ctx.lineTo(ax + 28, ay); ctx.moveTo(ax, ay - 28); ctx.lineTo(ax, ay - 8); ctx.moveTo(ax, ay + 8); ctx.lineTo(ax, ay + 28); ctx.stroke();
+  ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(ax, ay, 2, 0, 7); ctx.fill(); D.noShadow(ctx);
 }
-Kit.setup({ pausable: false, game: 'shooting', title: '사격장', emoji: '🎯', unit: '점',
-  help: '45초 동안 과녁을 맞혀요. 한가운데 10점, 🟡 금빛 과녁 30점! 🐰 토끼를 쏘면 −20점. 6발을 다 쏘면 재장전(R)하세요.', onStart: start });
+Kit.setup({ countdown: true, game: 'shooting', title: '사격장', emoji: '🎯', unit: '점',
+  help: '45초 동안 과녁을 최대한 많이 맞히세요!',
+  tips: ['과녁 한가운데 10점, 가장자리 2점 · 금빛 과녁 30점', '🐰 토끼를 쏘면 −20점! · 하늘색 시계는 +5초', '3발 이상 연속 명중하면 점수 보너스', '6발을 다 쏘면 자동 재장전, R 키·우클릭으로 미리 재장전'], onStart: start });
 </script>
 </body>
 </html>

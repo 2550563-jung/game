@@ -4,26 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>강화 몬스터 사냥</title>
-<link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 <style>
-#game{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 14px 14px}
-#time{width:100%;max-width:480px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
-#time i{display:block;height:100%;background:var(--accent)}
-#stageNo{font-size:20px}
-#arena{flex:1;width:100%;max-width:480px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;position:relative;min-height:0}
-#mon{font-size:clamp(90px,28vw,150px);line-height:1;transition:transform .06s}
-#mon.hit{transform:scale(.9) rotate(-6deg);filter:brightness(1.6)}
-#hp{width:70%;height:14px;border-radius:7px;background:#0003;overflow:hidden}
-#hp i{display:block;height:100%;background:#ef4444}
-#monName{font-size:18px}
-.dmg{position:absolute;font-size:24px;color:#f97316;pointer-events:none;animation:up .7s forwards;text-shadow:0 1px 0 #fff}
-@keyframes up{to{transform:translateY(-50px);opacity:0}}
-#panel{width:100%;max-width:480px;background:var(--card);border-radius:18px;padding:12px;display:grid;gap:8px}
-#panel .line{display:flex;justify-content:space-between;font-size:18px}
-#up{width:100%}
-#up:disabled{opacity:.45}
-#log{min-height:22px;text-align:center}
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column}
+#arena{flex:1;position:relative;min-height:0}
+#panel{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;background:var(--glass);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
+#panel button{min-height:64px;font-size:15px;padding:4px 6px;flex-direction:column;line-height:1.2;border-radius:14px}
+#panel button b{font-weight:400;font-size:12px;opacity:.9}
+#panel button:disabled{opacity:.4;filter:grayscale(.6)}
 </style>
 </head>
 <body>
@@ -31,74 +19,137 @@
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-const LEN = 90000;
-const MONS = ['🐌', '🐀', '🦇', '🐍', '🐺', '🦂', '🐗', '🧌', '👹', '🐉'];
-const NAMES = ['달팽이', '쥐', '박쥐', '뱀', '늑대', '전갈', '멧돼지', '트롤', '도깨비', '드래곤'];
-let st, hp, maxHp, L, gold, end, raf, alive, cleared;
-const $ = id => document.getElementById(id);
+const D = Kit.draw, LEN = 90000;
+const MONS = [
+  ['달팽이', '#a3e635', 0], ['쥐', '#a8a29e', 1], ['박쥐', '#7c3aed', 2], ['뱀', '#16a34a', 0], ['늑대', '#64748b', 1],
+  ['전갈', '#b45309', 3], ['멧돼지', '#92400e', 1], ['트롤', '#65a30d', 3], ['도깨비', '#dc2626', 3], ['드래곤', '#0ea5e9', 4]];
+let g, st, hp, maxHp, L, gold, left, alive, cleared, pet, critLv, hitT, mon, coins, petT, dmgDone, bossT;
 const atk = l => Math.round(2 * Math.pow(1.5, l));
 const upCost = l => Math.round(15 * Math.pow(1.4, l));
-const upOk = l => Math.max(30, 95 - l * 5);           // 강화 성공 %, 실패하면 골드만 잃어요
+const upOk = l => Math.max(30, 95 - l * 5);
+const petCost = n => Math.round(40 * Math.pow(2.2, n));
+const critCost = n => Math.round(30 * Math.pow(1.9, n));
 const boss = s => s % 10 === 0;
 function start() {
-  $('stage').innerHTML = `<div id="game"><div id="time"><i></i></div><div id="stageNo"></div>
-    <div id="arena" role="button" aria-label="몬스터 공격"><div id="mon"></div><div id="hp"><i></i></div><div id="monName"></div></div>
-    <div id="panel"><div class="line"><span id="sw"></span><span id="gd"></span></div>
-    <button class="kit-btn" id="up"></button><div id="log" role="status">몬스터를 눌러 공격하세요!</div></div></div>`;
-  $('arena').onpointerdown = hit; $('up').onclick = up;
-  st = 1; L = 0; gold = 0; cleared = 0; alive = true;
-  spawn(); draw();
-  end = performance.now() + LEN; cancelAnimationFrame(raf); tick();
+  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="arena"></div><div id="panel"><button class="kit-btn" id="up"></button><button class="kit-btn sub" id="pet"></button><button class="kit-btn sub" id="crit"></button></div></div>';
+  const arena = document.getElementById('arena');
+  const cv = document.createElement('canvas'); arena.append(cv);
+  // Kit.canvas는 #stage를 비우니, 여기선 직접 붙인 캔버스에 Kit의 효과만 빌려 써요
+  g = { cv, ctx: cv.getContext('2d') };
+  g.fit = () => { const r = arena.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); g.W = r.width; g.H = r.height; cv.width = r.width * d; cv.height = r.height * d; cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;touch-action:none'; g.ctx.setTransform(d, 0, 0, d, 0, 0); };
+  g.fit(); onresize = g.fit;
+  g.fx = fxLite(g);
+  cv.onpointerdown = hit;
+  document.getElementById('up').onclick = up; document.getElementById('pet').onclick = buyPet; document.getElementById('crit').onclick = buyCrit;
+  st = 1; L = 0; gold = 0; cleared = 0; alive = true; pet = 0; critLv = 0; hitT = 0; coins = []; petT = 0; dmgDone = 0; left = LEN;
+  spawn(); ui();
+  Kit.loop(step);
+}
+// 가벼운 효과: 파티클·글자·흔들림 (Kit.canvas의 fx와 같은 쓰임)
+function fxLite(gg) {
+  const P = [], T = []; let sh = 0;
+  return {
+    burst(x, y, o) { for (let i = 0; i < (o.n || 10); i++) { const a = Math.random() * 7, s = (o.speed || 4) * (.4 + Math.random()); P.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1, l: 1, c: [].concat(o.color)[i % [].concat(o.color).length], r: (o.size || 4) * (.6 + Math.random() * .8) }); } },
+    text(x, y, s, o) { T.push({ x, y, s, c: (o && o.color) || '#fff', z: (o && o.size) || 22, l: 1 }); },
+    shake(a) { sh = Math.max(sh, a); },
+    pre() { gg.ctx.save(); if (sh > .3) gg.ctx.translate((Math.random() - .5) * sh * 2, (Math.random() - .5) * sh * 2); sh *= .86; },
+    post(dt) { const c = gg.ctx; for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.vy += .15 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.l -= .025 * dt; if (p.l <= 0) { P.splice(i, 1); continue; } c.globalAlpha = p.l; c.fillStyle = p.c; c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill(); }
+      for (let i = T.length - 1; i >= 0; i--) { const t = T[i]; t.y -= 1.1 * dt; t.l -= .02 * dt; if (t.l <= 0) { T.splice(i, 1); continue; } c.globalAlpha = Math.min(1, t.l * 2); D.text(c, t.s, t.x, t.y, t.z, t.c, { stroke: '#0009' }); }
+      c.globalAlpha = 1; c.restore(); },
+  };
 }
 function spawn() {
   maxHp = hp = Math.round(8 * Math.pow(1.38, st - 1) * (boss(st) ? 4 : 1));
   const i = Math.min(MONS.length - 1, Math.floor((st - 1) / 5));
-  $('mon').textContent = boss(st) ? '🐲' : MONS[i];
-  $('monName').textContent = boss(st) ? `👑 보스 (체력 ${maxHp.toLocaleString()})` : `${NAMES[i]} (체력 ${maxHp.toLocaleString()})`;
-  $('stageNo').textContent = `스테이지 ${st}`;
+  mon = { name: boss(st) ? '보스 ' + MONS[i][0] : MONS[i][0], c: boss(st) ? '#be123c' : MONS[i][1], horns: boss(st) ? 4 : MONS[i][2], big: boss(st), born: 0, wob: 0 };
+  bossT = boss(st) ? 15000 : 0;
+  if (boss(st)) { g.fx.text(g.W / 2, g.H * .2, '👑 보스 등장! 15초 안에!', { color: '#f43f5e', size: 26 }); Kit.sfx('power'); }
 }
-function draw() {
-  $('hp').firstChild.style.width = Math.max(0, hp / maxHp * 100) + '%';
-  $('sw').textContent = `🗡️ +${L} 검 (공격 ${atk(L).toLocaleString()})`;
-  $('gd').textContent = `💰 ${gold.toLocaleString()}`;
-  $('up').textContent = `🔨 강화 ${upOk(L)}% · ${upCost(L).toLocaleString()} 골드`;
-  $('up').disabled = !alive || gold < upCost(L);
-  Kit.stat('스테이지', cleared);
+function ui() {
+  const $ = id => document.getElementById(id);
+  $('up').innerHTML = `🔨 검 강화 +${L}<b>${upOk(L)}% · ${upCost(L).toLocaleString()}G</b>`; $('up').disabled = !alive || gold < upCost(L);
+  $('pet').innerHTML = `🐲 펫 ${pet}마리<b>${petCost(pet).toLocaleString()}G · 자동 공격</b>`; $('pet').disabled = !alive || gold < petCost(pet);
+  $('crit').innerHTML = `🎯 치명타 ${critLv * 8}%<b>${critCost(critLv).toLocaleString()}G</b>`; $('crit').disabled = !alive || gold < critCost(critLv) || critLv >= 6;
+  Kit.stat('스테이지', cleared); Kit.stat('💰', gold.toLocaleString());
+}
+function damage(d, x, y, crit) {
+  hp -= d; dmgDone += d; mon.wob = 1;
+  g.fx.text(x + (Math.random() - .5) * 30, y - 20, (crit ? '치명타! ' : '') + '-' + d.toLocaleString(), { color: crit ? '#facc15' : '#fff', size: crit ? 28 : 20 });
+  if (hp <= 0) kill();
+}
+function kill() {
+  const gg = Math.round(6 * Math.pow(1.33, st) * (boss(st) ? 5 : 1));
+  for (let i = 0; i < Math.min(12, 3 + st / 3); i++) coins.push({ x: g.W / 2, y: g.H * .45, vx: (Math.random() - .5) * 8, vy: -4 - Math.random() * 5, v: gg / Math.min(12, 3 + st / 3), t: 0 });
+  g.fx.burst(g.W / 2, g.H * .45, { n: boss(st) ? 50 : 24, color: [mon.c, '#fff', '#facc15'], speed: boss(st) ? 9 : 6 }); g.fx.shake(boss(st) ? 16 : 6);
+  Kit.sfx(boss(st) ? 'win' : 'break');
+  cleared = st; st++; spawn(); ui();
 }
 function hit(e) {
-  if (!alive) return;
-  const d = atk(L);
-  hp -= d;
-  $('mon').className = 'hit'; setTimeout(() => $('mon').className = '', 60);
-  const r = $('arena').getBoundingClientRect(), p = document.createElement('div');
-  p.className = 'dmg'; p.textContent = '-' + d.toLocaleString();
-  p.style.left = (e.clientX - r.left - 10) + 'px'; p.style.top = (e.clientY - r.top - 30) + 'px';
-  $('arena').append(p); setTimeout(() => p.remove(), 700);
-  Kit.beep(400 + Math.random() * 200, 40, 'square');
-  if (hp <= 0) {
-    const g = Math.round(6 * Math.pow(1.33, st) * (boss(st) ? 5 : 1));
-    gold += g; cleared = st; st++;
-    $('log').textContent = `처치! +${g.toLocaleString()} 골드`;
-    Kit.beep(880, 120, 'triangle');
-    spawn();
-  }
-  draw();
+  if (!alive || Kit.paused) return;
+  const r = g.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const crit = Math.random() < critLv * .08, d = atk(L) * (crit ? 4 : 1);
+  hitT = 1; Kit.sfx(crit ? 'gun' : 'hit'); Kit.vibrate(8);
+  g.fx.burst(x, y, { n: crit ? 14 : 6, color: crit ? ['#facc15', '#fff'] : ['#fff', mon.c], speed: crit ? 6 : 3 }); if (crit) g.fx.shake(5);
+  damage(d, x, y, crit);
 }
 function up() {
   if (!alive || gold < upCost(L)) return;
   gold -= upCost(L);
-  if (Math.random() * 100 < upOk(L)) { L++; $('log').textContent = `✨ 강화 성공! +${L}`; Kit.beep(1200, 200, 'triangle'); }
-  else { $('log').textContent = '강화 실패… 골드만 사라졌어요'; Kit.beep(150, 250, 'sawtooth'); }
-  draw();
+  if (Math.random() * 100 < upOk(L)) { L++; Kit.sfx('levelup'); Kit.pop(`검 +${L}!`, document.getElementById('up'), '#ffd166'); }
+  else { Kit.sfx('bad'); Kit.pop('강화 실패…', document.getElementById('up'), '#ef4444'); }
+  ui();
 }
-function tick() {
-  const left = Math.max(0, end - performance.now());
-  $('time').firstChild.style.width = left / LEN * 100 + '%';
-  if (left <= 0) { alive = false; draw(); Kit.over(cleared, `+${L} 검으로 스테이지 ${cleared}까지 깼어요.`); return; }
-  raf = requestAnimationFrame(tick);
+function buyPet() { if (!alive || gold < petCost(pet)) return; gold -= petCost(pet); pet++; Kit.sfx('power'); ui(); }
+function buyCrit() { if (!alive || gold < critCost(critLv) || critLv >= 6) return; gold -= critCost(critLv); critLv++; Kit.sfx('power'); ui(); }
+function step(dt, t) {
+  const { ctx, W, H } = g, ms = dt * 16.67;
+  if (alive) {
+    left -= ms;
+    if (left <= 0) { alive = false; ui(); Kit.over(cleared, `+${L} 검으로 스테이지 ${cleared}까지`, { stats: [['펫', pet + '마리'], ['총 피해', dmgDone.toLocaleString()]] }); }
+    if (pet && (petT -= ms) <= 0) { petT = 1000; const d = Math.max(1, Math.round(atk(L) * .6 * pet)); Kit.sfx('laser'); damage(d, W / 2 + 60, H * .4, false); }
+    if (bossT > 0 && (bossT -= ms) <= 0 && boss(st)) { g.fx.text(W / 2, H * .25, '보스가 도망갔어요… 다시 도전!', { color: '#ef4444', size: 22 }); Kit.sfx('bad'); hp = maxHp; bossT = 15000; }
+  }
+  hitT *= Math.pow(.7, dt); mon.wob *= Math.pow(.85, dt); mon.born = Math.min(1, mon.born + .08 * dt);
+  g.fx.pre();
+  // 배경
+  const lvl = Math.min(9, Math.floor((st - 1) / 5));
+  ctx.fillStyle = D.vgrad(ctx, 0, H, [`hsl(${200 - lvl * 22} 50% 30%)`, `hsl(${220 - lvl * 22} 45% 12%)`]); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(W / 2, H * .78, W * .45, H * .08, 0, 0, 7); ctx.fill();
+  // 시간 막대
+  ctx.fillStyle = 'rgba(0,0,0,.4)'; D.rr(ctx, 12, 10, W - 24, 8, 4); ctx.fill(); ctx.fillStyle = left < 15000 ? '#ef4444' : '#38bdf8'; D.rr(ctx, 12, 10, (W - 24) * Math.max(0, left / LEN), 8, 4); ctx.fill();
+  D.text(ctx, `스테이지 ${st} · ${mon.name}`, W / 2, 36, 18, '#fff', { stroke: '#0008' });
+  // 몬스터
+  const s = Math.min(W, H) * (mon.big ? .3 : .22) * (.5 + mon.born * .5), mx = W / 2, my = H * .5 + Math.sin(t / 400) * 6;
+  ctx.save(); ctx.translate(mx, my); ctx.scale(1 + mon.wob * .12, 1 - mon.wob * .12);
+  ctx.fillStyle = hitT > .5 ? '#fff' : mon.c;
+  for (let i = 0; i < mon.horns; i++) { const a = -Math.PI / 2 + (i - (mon.horns - 1) / 2) * .45; ctx.beginPath(); ctx.moveTo(Math.cos(a - .15) * s * .85, Math.sin(a - .15) * s * .85); ctx.lineTo(Math.cos(a) * s * 1.35, Math.sin(a) * s * 1.35); ctx.lineTo(Math.cos(a + .15) * s * .85, Math.sin(a + .15) * s * .85); ctx.fillStyle = '#fef3c7'; ctx.fill(); }
+  ctx.fillStyle = hitT > .5 ? '#fff' : D.rgrad(ctx, -s * .3, -s * .4, s * .1, s * 1.1, ['#ffffffaa', mon.c, mon.c]);
+  ctx.beginPath(); ctx.ellipse(0, 0, s, s * .85, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; for (const ex of [-.35, .35]) { ctx.beginPath(); ctx.ellipse(ex * s, -s * .15, s * .2, s * .24, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = mon.big ? '#dc2626' : '#111'; for (const ex of [-.35, .35]) { ctx.beginPath(); ctx.arc(ex * s + Math.sin(t / 700) * s * .05, -s * .12, s * .1, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.ellipse(0, s * .35, s * .32, s * (hitT > .3 ? .2 : .1), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; for (const tx of [-.15, .15]) { ctx.beginPath(); ctx.moveTo(tx * s - s * .06, s * .27); ctx.lineTo(tx * s, s * .4); ctx.lineTo(tx * s + s * .06, s * .27); ctx.fill(); }
+  ctx.restore();
+  // 체력
+  const bw = Math.min(W * .7, 320); ctx.fillStyle = 'rgba(0,0,0,.5)'; D.rr(ctx, W / 2 - bw / 2, H * .82, bw, 16, 8); ctx.fill();
+  ctx.fillStyle = D.vgrad(ctx, H * .82, H * .82 + 16, ['#f87171', '#b91c1c']); D.rr(ctx, W / 2 - bw / 2, H * .82, bw * Math.max(0, hp / maxHp), 16, 8); ctx.fill();
+  D.text(ctx, `${Math.max(0, hp).toLocaleString()} / ${maxHp.toLocaleString()}`, W / 2, H * .82 + 8, 12, '#fff');
+  if (bossT > 0) D.text(ctx, `⏱ ${Math.ceil(bossT / 1000)}`, W / 2, H * .82 + 30, 16, '#fca5a5', { stroke: '#0008' });
+  // 펫
+  for (let i = 0; i < Math.min(pet, 5); i++) { const px = W / 2 + 90 + i * 26, py = H * .4 + Math.sin(t / 200 + i) * 10; ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(px, py, 10, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px - 3, py - 2, 3, 0, 7); ctx.fill(); }
+  // 동전
+  for (const c of coins) {
+    c.t += dt; if (c.t < 30) { c.vy += .35 * dt; c.x += c.vx * dt; c.y += c.vy * dt; if (c.y > H * .75) { c.y = H * .75; c.vy *= -.4; } }
+    else { const tx = W - 30, ty = 0; c.x += (tx - c.x) * .15 * dt; c.y += (ty - c.y) * .15 * dt; if (Math.hypot(tx - c.x, ty - c.y) < 20) { c.done = true; gold += Math.round(c.v); Kit.sfx('coin', 3); ui(); } }
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(c.x, c.y, 8, 0, 7); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(c.x, c.y, 5, 0, 7); ctx.fill();
+  }
+  coins = coins.filter(c => !c.done);
+  D.text(ctx, `🗡 공격 ${atk(L).toLocaleString()}`, 12, H - 14, 14, '#fff', { align: 'left' });
+  g.fx.post(dt);
 }
-Kit.setup({ pausable: false, game: 'hunt', title: '강화 몬스터 사냥', emoji: '🐉', unit: '스테이지',
-  help: '90초 동안 몬스터를 눌러 잡고, 번 골드로 검을 강화하세요. 10스테이지마다 보스! 깬 스테이지 수가 기록이에요.', onStart: start });
+Kit.setup({ game: 'hunt', title: '강화 몬스터 사냥', emoji: '🐉', unit: '스테이지',
+  help: '90초 동안 몬스터를 눌러 잡고, 번 골드로 강해지세요!',
+  tips: ['몬스터를 빠르게 눌러 공격 · 떨어진 동전이 저절로 모여요', '🔨 검 강화(확률) · 🐲 펫(1초마다 자동 공격) · 🎯 치명타(4배)', '10스테이지마다 보스, 15초 안에 못 잡으면 체력이 다시 차요', '기록 = 깬 스테이지 수'], onStart: start });
 </script>
 </body>
 </html>

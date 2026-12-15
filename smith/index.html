@@ -4,78 +4,96 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>대장장이 타이밍</title>
-<link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
-<style>
-#forge{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;cursor:pointer;text-align:center}
-#blade{font-size:100px;line-height:1;transition:filter .2s;filter:drop-shadow(0 0 var(--g,0px) #ff7a1a)}
-#blade.hit{animation:hit .25s}
-@keyframes hit{50%{transform:translateY(8px) scale(1.08)}}
-#lv{font-size:34px}
-#bar{position:relative;width:min(92vw,460px);height:46px;border-radius:23px;background:#3b2a1c;overflow:hidden;box-shadow:inset 0 0 0 3px #0004}
-#zone{position:absolute;top:0;bottom:0;background:#22c55e88}
-#perfect{position:absolute;top:0;bottom:0;background:#facc15}
-#needle{position:absolute;top:-4px;bottom:-4px;width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 8px #fff;border-radius:3px}
-#lives{font-size:28px}
-#say{font-size:22px;min-height:30px}
-</style>
 </head>
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-let lv, lives, pos, dir, speed, zone, raf, last, alive, cool;
-const $ = id => document.getElementById(id);
+const D = Kit.draw;
+let g, lv, lives, pos, dir, speed, zone, alive, cool, streak, hammer, say, sayT, heat, perfects, hits;
 function start() {
-  $('stage').innerHTML = `<div id="forge" role="button" aria-label="망치질"><div id="lives"></div><div id="blade">🗡️</div><div id="lv"></div>
-    <div id="bar"><div id="zone"></div><div id="perfect"></div><div id="needle"></div></div><div id="say">초록 칸에서 누르세요! 노란 칸은 +2</div></div>`;
-  $('forge').onpointerdown = strike;
-  lv = 0; lives = 3; pos = 0; dir = 1; alive = true; cool = 0;
-  newZone(); draw();
-  last = performance.now(); cancelAnimationFrame(raf); loop(last);
+  g = Kit.canvas('대장장이, 바늘이 칸에 오면 누르기');
+  g.cv.onpointerdown = strike;
+  lv = 0; lives = 3; pos = 0; dir = 1; alive = true; cool = 0; streak = 0; hammer = 0; heat = 0; perfects = 0; hits = 0;
+  say = '초록 칸에서 누르세요! 노란 칸은 +2'; sayT = 0;
+  newZone(); Kit.stat('강화', '+0'); Kit.stat('불씨', '🔥🔥🔥');
+  Kit.loop(step);
 }
-addEventListener('keydown', e => { if (e.code === 'Space' && $('forge')) { e.preventDefault(); strike(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && g) { e.preventDefault(); strike(); } });
 function newZone() {
-  // 단계가 오를수록 칸은 좁아지고 바늘은 빨라져요
-  const w = Math.max(.06, .3 - lv * .009);
-  const c = w / 2 + Math.random() * (1 - w);
-  zone = { a: c - w / 2, b: c + w / 2, pa: c - w * .15, pb: c + w * .15 };
-  speed = Math.min(.034, .011 + lv * .0009);
-  $('zone').style.left = zone.a * 100 + '%'; $('zone').style.width = (zone.b - zone.a) * 100 + '%';
-  $('perfect').style.left = zone.pa * 100 + '%'; $('perfect').style.width = (zone.pb - zone.pa) * 100 + '%';
-}
-function draw() {
-  $('lv').textContent = `+${lv}`;
-  $('lives').textContent = '🔥'.repeat(lives) + '🩶'.repeat(3 - lives);
-  $('blade').style.setProperty('--g', Math.min(36, lv) + 'px');
-  $('blade').textContent = lv >= 40 ? '🔱' : lv >= 20 ? '⚔️' : '🗡️';
-  Kit.stat('강화', '+' + lv);
+  const w = Math.max(.06, .3 - lv * .009), c = w / 2 + Math.random() * (1 - w);
+  zone = { a: c - w / 2, b: c + w / 2, pa: c - w * .16, pb: c + w * .16 };
+  speed = Math.min(.034, .011 + lv * .0009) * (lv > 30 && Math.random() < .3 ? 1.3 : 1);
 }
 function strike() {
-  if (!alive || performance.now() < cool) return;
-  cool = performance.now() + 180;
-  $('blade').className = ''; void $('blade').offsetWidth; $('blade').className = 'hit';
-  if (pos >= zone.pa && pos <= zone.pb) { lv += 2; $('say').textContent = '🌟 완벽해요! +2'; Kit.beep(1320, 140, 'triangle'); }
-  else if (pos >= zone.a && pos <= zone.b) { lv += 1; $('say').textContent = '깡! 성공 +1'; Kit.beep(990, 100, 'square'); }
-  else {
-    lives--; Kit.beep(110, 300, 'sawtooth'); navigator.vibrate && navigator.vibrate(120);
-    $('say').textContent = lives ? '앗! 빗나갔어요' : '불씨가 꺼졌어요…';
-    if (!lives) { alive = false; draw(); setTimeout(() => Kit.over(lv, `최종 +${lv}`), 700); return; }
+  if (!alive || cool > 0 || Kit.paused) return;
+  cool = 180; hammer = 1;
+  const ax = g.W / 2, ay = g.H * .5;
+  if (pos >= zone.pa && pos <= zone.pb) {
+    streak++; perfects++; hits++; const add = 2 + (streak >= 5 ? 1 : 0); lv += add; heat = 1;
+    say = streak >= 5 ? `🔥 불꽃 연속 ${streak}! +${add}` : `🌟 완벽해요! +${add}`;
+    Kit.sfx('clang'); Kit.sfx('good', Math.min(6, streak)); Kit.vibrate(25);
+    g.fx.burst(ax, ay, { n: 30 + streak * 3, color: ['#fde047', '#fb923c', '#fff'], speed: 8, shape: 'spark', size: 3, gravity: .2, glow: true }); g.fx.ring(ax, ay, { color: '#fde047', max: 90 }); g.fx.shake(6);
+    if (streak % 5 === 0 && lives < 3) { lives++; say += ' · 불씨 회복!'; Kit.sfx('power'); }
+  } else if (pos >= zone.a && pos <= zone.b) {
+    streak = 0; hits++; lv += 1; heat = Math.max(heat, .6); say = '깡! 성공 +1';
+    Kit.sfx('clang'); g.fx.burst(ax, ay, { n: 16, color: ['#fb923c', '#fde047'], speed: 6, shape: 'spark', size: 2.5, gravity: .2 }); g.fx.shake(3);
+  } else {
+    streak = 0; lives--; Kit.sfx('bad'); Kit.vibrate(120); g.fx.shake(10); g.fx.flash('#ef4444', .25);
+    g.fx.burst(ax, ay + 10, { n: 10, color: ['#9ca3af', '#4b5563'], speed: 3 });
+    say = lives ? '앗! 빗나갔어요' : '불씨가 꺼졌어요…';
+    if (!lives) { alive = false; Kit.wait(900, () => Kit.over(lv, `최종 +${lv}`, { stats: [['완벽', perfects + '번'], ['성공', hits + '번']] })); }
   }
-  newZone(); draw();
+  sayT = 0;
+  if (lv && Math.floor(lv / 10) > Math.floor((lv - 2) / 10) && alive) { g.fx.text(g.W / 2, g.H * .2, `+${Math.floor(lv / 10) * 10} 돌파!`, { color: '#ffd166', size: 30 }); Kit.sfx('levelup'); }
+  Kit.stat('강화', '+' + lv); Kit.stat('불씨', '🔥'.repeat(lives) + '·'.repeat(3 - lives));
+  if (alive) newZone();
 }
-function loop(t) {
-  const dt = Math.min(32, t - last) / 16.67; last = t;
-  if (alive) {
-    pos += dir * speed * dt;
-    if (pos > 1) { pos = 1; dir = -1; } else if (pos < 0) { pos = 0; dir = 1; }
-    $('needle').style.left = pos * 100 + '%';
-  }
-  raf = requestAnimationFrame(loop);
+function step(dt, t) {
+  const { ctx, W, H } = g, ms = dt * 16.67;
+  if (alive) { pos += dir * speed * dt; if (pos > 1) { pos = 1; dir = -1; } else if (pos < 0) { pos = 0; dir = 1; } }
+  cool -= ms; hammer *= Math.pow(.82, dt); heat *= Math.pow(.985, dt); sayT += dt;
+  // 대장간
+  ctx.fillStyle = D.vgrad(ctx, 0, H, ['#1c1008', '#3b1f0e', '#120a05']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < H * .6; y += 30) for (let x = (y / 30 % 2) * 30; x < W; x += 60) { D.rr(ctx, x + 2, y + 2, 56, 26, 3); ctx.fill(); }
+  const fire = .7 + Math.sin(t / 90) * .1 + Math.sin(t / 37) * .05;
+  ctx.fillStyle = D.rgrad(ctx, W * .15, H * .62, 0, W * .5 * fire, ['rgba(249,115,22,.55)', 'rgba(249,115,22,0)']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#292524'; D.rr(ctx, W * .02, H * .55, W * .26, H * .14, 10); ctx.fill();
+  for (let i = 0; i < 6; i++) { ctx.fillStyle = `rgba(${250},${120 + i * 20},20,${.7 - i * .08})`; ctx.beginPath(); ctx.ellipse(W * .15 + Math.sin(t / 100 + i) * 8, H * .56 - i * 8 - Math.sin(t / 70 + i) * 4, 22 - i * 3, 14 - i, 0, 0, 7); ctx.fill(); }
+  if (Math.random() < .3 * dt) g.fx.burst(W * .15, H * .54, { n: 1, color: '#fb923c', speed: 1.5, gravity: -.04, angle: -Math.PI / 2, spread: 1, decay: .012, size: 2, glow: true });
+  // 모루와 칼날
+  const ax = W / 2, ay = H * .5, s = Math.min(W / 400, H / 700);
+  ctx.save(); ctx.translate(ax, ay); ctx.scale(s, s);
+  ctx.fillStyle = '#3f3f46'; ctx.beginPath(); ctx.moveTo(-140, 14); ctx.lineTo(140, 14); ctx.quadraticCurveTo(110, 40, 60, 44); ctx.lineTo(50, 80); ctx.lineTo(80, 80); ctx.lineTo(80, 100); ctx.lineTo(-80, 100); ctx.lineTo(-80, 80); ctx.lineTo(-50, 80); ctx.lineTo(-60, 44); ctx.quadraticCurveTo(-120, 40, -140, 14); ctx.fill();
+  ctx.fillStyle = '#71717a'; ctx.fillRect(-140, 10, 280, 8);
+  const hot = Kit.clamp(.25 + heat * .75, 0, 1), bladeLen = 120 + Math.min(80, lv * 1.2);
+  D.shadow(ctx, 30 * hot, `rgba(251,146,60,${hot})`);
+  ctx.fillStyle = D.vgrad(ctx, -10, 10, [`hsl(${30 + (1 - hot) * 10} 100% ${50 + hot * 30}%)`, `hsl(20 100% ${40 + hot * 20}%)`]);
+  ctx.beginPath(); ctx.moveTo(-bladeLen / 2, -2); ctx.lineTo(bladeLen / 2 - 16, -9); ctx.lineTo(bladeLen / 2 + 8, 2); ctx.lineTo(bladeLen / 2 - 16, 9); ctx.lineTo(-bladeLen / 2, 6); ctx.fill(); D.noShadow(ctx);
+  ctx.fillStyle = '#57534e'; D.rr(ctx, -bladeLen / 2 - 46, -4, 48, 12, 4); ctx.fill();
+  // 망치
+  ctx.save(); ctx.translate(90, -120); ctx.rotate(-.9 + hammer * 1.2);
+  ctx.fillStyle = '#78350f'; D.rr(ctx, -6, 0, 12, 120, 5); ctx.fill();
+  ctx.fillStyle = D.vgrad(ctx, 110, 150, ['#a1a1aa', '#52525b']); D.rr(ctx, -36, 104, 72, 36, 6); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+  // 강화 숫자
+  D.text(ctx, `+${lv}`, W / 2, H * .16, Math.min(64, W * .15), `hsl(${40 - Math.min(40, lv)} 100% 65%)`, { stroke: '#000', lw: 6 });
+  // 게이지
+  const bw = Math.min(W * .9, 460), bx = (W - bw) / 2, by = H * .78, bh = 46;
+  D.shadow(ctx, 20, '#000a'); ctx.fillStyle = '#1c1917'; D.rr(ctx, bx - 6, by - 6, bw + 12, bh + 12, 28); ctx.fill(); D.noShadow(ctx);
+  ctx.fillStyle = '#44403c'; D.rr(ctx, bx, by, bw, bh, 23); ctx.fill();
+  ctx.fillStyle = 'rgba(34,197,94,.75)'; D.rr(ctx, bx + zone.a * bw, by, (zone.b - zone.a) * bw, bh, 6); ctx.fill();
+  ctx.fillStyle = '#facc15'; D.shadow(ctx, 12, '#facc15'); D.rr(ctx, bx + zone.pa * bw, by, (zone.pb - zone.pa) * bw, bh, 4); ctx.fill(); D.noShadow(ctx);
+  const nx = bx + pos * bw; ctx.fillStyle = '#fff'; D.shadow(ctx, 12, '#fff'); D.rr(ctx, nx - 3, by - 8, 6, bh + 16, 3); ctx.fill(); D.noShadow(ctx);
+  D.text(ctx, say, W / 2, by - 30 - Math.max(0, 10 - sayT) * 1.5, 20, '#fff', { stroke: '#000a' });
+  if (streak >= 2) D.text(ctx, `완벽 ${streak}연속${streak >= 5 ? ' · 보너스 +1' : ''}`, W / 2, by + bh + 26, 16, '#ffd166');
 }
-Kit.setup({ pausable: false, game: 'smith', title: '대장장이 타이밍', emoji: '🔨', unit: '강',
-  help: '움직이는 바늘이 초록 칸에 왔을 때 눌러 망치질! 노란 한가운데면 +2. 3번 빗나가면 끝나요. 운이 아니라 실력 강화!', onStart: start });
+Kit.setup({ game: 'smith', title: '대장장이 타이밍', emoji: '🔨', unit: '강',
+  help: '움직이는 바늘이 초록 칸에 왔을 때 망치질! 운이 아니라 실력으로 강화해요.',
+  tips: ['초록 칸 +1, 가운데 노란 칸 완벽 +2', '완벽 5연속부터 한 번에 +3, 5번마다 꺼진 불씨 하나 회복', '3번 빗나가면 끝 · 강화될수록 칸은 좁고 바늘은 빨라져요'], onStart: start });
 </script>
 </body>
 </html>

@@ -8,7 +8,17 @@
 <link rel="stylesheet" href="../kit.css">
 <style>
 #shop{width:min(100%,440px);display:grid;gap:10px;padding:8px 14px 16px;justify-items:center;text-align:center;max-height:100%;overflow:auto}
-#sword{font-size:100px;line-height:1.1;transition:transform .2s;filter:drop-shadow(0 0 var(--glow,0px) var(--gc,#fff))}
+#shop{background:radial-gradient(120% 60% at 50% 100%,#f9731633,transparent 70%)}
+#scene{position:relative;width:220px;height:190px}
+#sword{position:absolute;left:50%;top:0;width:96px;height:170px;margin-left:-48px;transition:transform .2s;filter:drop-shadow(0 0 var(--glow,0px) var(--gc,#fff))}
+#sword svg{width:100%;height:100%}
+#anvil{position:absolute;left:50%;bottom:0;width:180px;margin-left:-90px}
+#hammer{position:absolute;right:-6px;top:20px;font-size:56px;transform-origin:80% 80%;transform:rotate(30deg);opacity:0;transition:opacity .2s}
+#hammer.on{opacity:1;animation:hit .22s infinite}
+@keyframes hit{50%{transform:rotate(-30deg)}}
+.ember{position:fixed;bottom:-10px;width:5px;height:5px;border-radius:50%;background:#fb923c;box-shadow:0 0 8px #f97316;pointer-events:none;animation:rise linear forwards;z-index:0}
+@keyframes rise{to{transform:translate(var(--dx),-100vh);opacity:0}}
+#name{text-shadow:0 0 18px currentColor}
 #sword.shake{animation:shake .7s}
 #sword.boom{animation:boom .6s}
 @keyframes shake{20%,60%{transform:rotate(-12deg)}40%,80%{transform:rotate(12deg)}}
@@ -39,6 +49,21 @@ const TIERS = [[0, '나무 검', '🪵', '#a16207'], [5, '철 검', '🗡️', '
 let T, w, busy = false;
 const $ = id => document.getElementById(id);
 const tier = l => TIERS.filter(t => l >= t[0]).pop();
+function swordSVG(L) {
+  const t = tier(L), c = t[3], wood = L < 5;
+  const blade = wood ? '#b45309' : c, edge = wood ? '#d97706' : '#fff';
+  const gems = Math.min(5, Math.floor(L / 4));
+  return `<svg viewBox="0 0 60 170"><defs><linearGradient id="bl" x1="0" x2="1"><stop offset="0" stop-color="${blade}"/><stop offset=".5" stop-color="${edge}"/><stop offset="1" stop-color="${blade}"/></linearGradient></defs>
+  <path d="M30 4 L40 22 L38 116 L22 116 L20 22 Z" fill="url(#bl)" stroke="#0004"/>
+  <path d="M30 10 L30 112" stroke="#fff8" stroke-width="2"/>
+  <rect x="6" y="114" width="48" height="10" rx="5" fill="${L >= 15 ? '#facc15' : '#78716c'}"/>
+  <rect x="25" y="124" width="10" height="30" rx="3" fill="#7c2d12"/>
+  <circle cx="30" cy="160" r="7" fill="${L >= 10 ? c : '#a8a29e'}"/>
+  ${Array.from({ length: gems }, (_, i) => `<circle cx="${30 + (i - (gems - 1) / 2) * 8}" cy="119" r="3" fill="${['#ef4444', '#38bdf8', '#22c55e', '#a855f7', '#ff4fd8'][i]}"/>`).join('')}
+  ${L >= 20 ? '<path d="M30 0 l4 8 -4 -2 -4 2z" fill="#fff"/>' : ''}</svg>`;
+}
+function embers(n, col) { for (let i = 0; i < n; i++) { const e = document.createElement('i'); e.className = 'ember'; e.style.left = Math.random() * 100 + 'vw'; e.style.setProperty('--dx', (Math.random() - .5) * 100 + 'px'); e.style.animationDuration = 2 + Math.random() * 3 + 's'; if (col) { e.style.background = col; e.style.boxShadow = '0 0 10px ' + col; } document.body.append(e); setTimeout(() => e.remove(), 5200); } }
+setInterval(() => document.getElementById('scene') && embers(1), 500);
 const cost = (L, guard) => 100 * (L + 1) * (L >= 10 ? 3 : 1) * (guard && T.brk[L] ? 3 : 1);
 const fmt = n => Number(n).toLocaleString('ko-KR');
 async function start() {
@@ -53,7 +78,7 @@ async function start() {
   stage.innerHTML = `<div id="shop">
     <div id="gold"></div>
     <button class="kit-btn sub" id="daily" hidden>🎁 오늘의 골드 받기 (+${fmt(T.daily)})</button>
-    <div id="sword">🪵</div><div id="name"></div>
+    <div id="scene"><div id="sword"></div><svg id="anvil" viewBox="0 0 180 60"><path d="M10 6h150c0 14-20 18-40 20v14h20v14H50V40h20V26C40 24 10 20 10 6z" fill="#3f3f46"/><path d="M10 6h150v6H10z" fill="#71717a"/></svg><div id="hammer">🔨</div></div><div id="name"></div>
     <div id="odds"><div>성공<b id="pOk"></b></div><div>실패하면<b id="pFail"></b></div><div>비용<b id="pCost"></b></div></div>
     <label id="prot"><input type="checkbox" id="guard"> 🛡️ 파괴 방지 (비용 3배)</label>
     <div id="log" role="status">강화 버튼을 눌러 보세요!</div>
@@ -63,14 +88,14 @@ async function start() {
       `<tr><td>+${i}→+${i + 1}</td><td>${p}%</td><td>${i < 5 ? '그대로' : `50% 확률로 -1${T.brk[i] ? `, ${T.brk[i]}% 파괴` : ''}`}</td><td>${fmt(cost(i))}</td><td>${fmt(T.sell[i])}</td></tr>`).join('')}</table></details>
   </div>`;
   $('up').onclick = up; $('sell').onclick = sell; $('guard').onchange = draw;
-  $('daily').onclick = async () => { try { const r = await Hub.dailyClaim(); w.gold = r.gold; w.daily_ready = false; $('log').textContent = `🎁 ${fmt(r.got)} 골드를 받았어요!`; Kit.beep(1000, 200, 'triangle'); } catch (e) { $('log').textContent = e.message; } draw(); };
+  $('daily').onclick = async () => { try { const r = await Hub.dailyClaim(); w.gold = r.gold; w.daily_ready = false; $('log').textContent = `🎁 ${fmt(r.got)} 골드를 받았어요!`; Kit.sfx('coin'); Kit.confetti(60); } catch (e) { $('log').textContent = e.message; } draw(); };
   draw();
 }
 function draw() {
   const L = w.sword, t = tier(L), guard = $('guard').checked;
   $('gold').textContent = `💰 ${fmt(w.gold)} 골드`;
   $('daily').hidden = !w.daily_ready;
-  $('sword').textContent = t[2];
+  $('sword').innerHTML = swordSVG(L);
   $('sword').style.setProperty('--glow', Math.min(30, L * 1.6) + 'px');
   $('sword').style.setProperty('--gc', t[3]);
   $('name').textContent = `+${L} ${t[1]}`; $('name').style.color = t[3];
@@ -88,23 +113,23 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 async function up() {
   if (busy) return;
   busy = true; draw();
-  $('log').textContent = '깡! 깡! 깡!'; $('sword').className = 'shake';
+  $('log').textContent = '깡! 깡! 깡!'; $('sword').className = 'shake'; $('hammer').className = 'on';
   const req = Hub.forgeUp($('guard').checked);       // 망치질하는 동안 서버에 결과를 물어봐요
-  for (let i = 0; i < 3; i++) { Kit.beep(900 + i * 80, 60, 'square'); await wait(220); }
-  $('sword').className = '';
+  for (let i = 0; i < 3; i++) { await wait(110); Kit.sfx('clang'); embers(4); Kit.vibrate(15); await wait(110); }
+  $('sword').className = ''; $('hammer').className = '';
   let r;
   try { r = await req; } catch (e) { busy = false; $('log').textContent = e.message; draw(); return; }
   w.gold = r.gold; w.sword = r.sword; w.best = r.best;
-  if (r.result === 'up') { $('sword').className = 'boom'; Kit.beep(1200, 250, 'triangle'); $('log').textContent = `✨ 성공! +${r.sword} ✨`; }
-  else if (r.result === 'break') { Kit.beep(80, 500, 'sawtooth'); navigator.vibrate && navigator.vibrate(300); $('log').textContent = '💥 검이 부서졌어요… +0부터 다시!'; }
-  else if (r.result === 'down') { Kit.beep(200, 250, 'sawtooth'); $('log').textContent = `실패… 한 단계 내려갔어요 (+${r.sword})`; }
-  else { Kit.beep(250, 200, 'sawtooth'); $('log').textContent = '실패… 단계는 그대로예요.'; }
+  if (r.result === 'up') { $('sword').className = 'boom'; Kit.sfx(r.sword >= 10 ? 'win' : 'levelup'); Kit.pop(`+${r.sword}!`, $('sword'), tier(r.sword)[3], 40); embers(20, tier(r.sword)[3]); if (r.sword >= 10 || r.sword % 5 === 0) Kit.confetti(); $('log').textContent = `✨ 성공! +${r.sword} ✨`; }
+  else if (r.result === 'break') { Kit.sfx('break'); Kit.sfx('boom'); Kit.vibrate(300); Kit.flash('#ef4444'); Kit.shake(); $('log').textContent = '💥 검이 부서졌어요… +0부터 다시!'; }
+  else if (r.result === 'down') { Kit.sfx('bad'); Kit.shake(); $('log').textContent = `실패… 한 단계 내려갔어요 (+${r.sword})`; }
+  else { Kit.sfx('error'); $('log').textContent = '실패… 단계는 그대로예요.'; }
   busy = false; draw();
 }
 async function sell() {
   if (busy || !w.sword || !confirm(`+${w.sword} 검을 ${fmt(T.sell[w.sword])} 골드에 팔까요? 검은 +0으로 돌아가요.`)) return;
   busy = true;
-  try { const r = await Hub.forgeSell(); w.gold = r.gold; w.sword = 0; $('log').textContent = `💰 ${fmt(r.got)} 골드에 팔았어요.`; Kit.beep(800, 150, 'triangle'); }
+  try { const r = await Hub.forgeSell(); w.gold = r.gold; w.sword = 0; $('log').textContent = `💰 ${fmt(r.got)} 골드에 팔았어요.`; Kit.sfx('coin', 4); Kit.pop(`+${fmt(r.got)} 골드`, $('gold'), '#facc15'); }
   catch (e) { $('log').textContent = e.message; }
   busy = false; draw();
 }
