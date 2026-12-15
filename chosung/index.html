@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>초성 퀴즈</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#q{display:grid;gap:12px;justify-items:center;width:min(94vw,440px);text-align:center}
+#time{width:100%;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#time i{display:block;height:100%;background:var(--accent)}
+#cat{font-size:20px;opacity:.8}
+#cho{font-size:clamp(48px,16vw,84px);letter-spacing:8px;color:var(--accent)}
+#hint{min-height:26px;font-size:20px}
+#ans{font:inherit;font-size:26px;width:100%;min-height:56px;border-radius:14px;border:3px solid var(--line);background:var(--card);color:inherit;text-align:center}
+.row{display:flex;gap:8px}
+#say{min-height:30px;font-size:22px}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../words.js"></script>
+<script src="../kit.js"></script>
+<script>
+const LEN = 60000;
+let word, cat, score, deadline, timer, used, hints, alive;
+const $ = id => document.getElementById(id);
+const all = Object.entries(WORDS).flatMap(([c, ws]) => ws.map(w => [c, w]));
+function start() {
+  $('stage').innerHTML = `<div id="q"><div id="time"><i></i></div><div id="cat"></div><div id="cho"></div><div id="hint"></div>
+    <form id="f" style="width:100%"><input id="ans" autocomplete="off" autocapitalize="off" placeholder="정답 입력 후 엔터" aria-label="정답"></form>
+    <div class="row"><button class="kit-btn sub" id="hb">💡 힌트 (−2초)</button><button class="kit-btn sub" id="pass">⏭️ 넘기기 (−3초)</button></div><div id="say"></div></div>`;
+  score = 0; used = new Set(); alive = true; deadline = performance.now() + LEN;
+  $('f').onsubmit = e => { e.preventDefault(); check(); };
+  $('ans').oninput = () => { if ($('ans').value.trim() === word) check(); };   // 다 치면 엔터 없이도 정답
+  $('hb').onclick = hint; $('pass').onclick = () => { deadline -= 3000; $('say').textContent = `정답은 "${word}"였어요`; next(); };
+  Kit.stat('정답', 0);
+  next(); $('ans').focus();
+  clearInterval(timer);
+  timer = setInterval(() => {
+    const left = Math.max(0, deadline - performance.now());
+    $('time').firstChild.style.width = Math.min(100, left / LEN * 100) + '%';
+    if (left <= 0 && alive) { alive = false; clearInterval(timer); $('ans').blur(); Kit.over(score, `마지막 문제 정답: ${word}`); }
+  }, 100);
+}
+function next() {
+  let k; do k = all[Math.random() * all.length | 0]; while (used.has(k[1]) && used.size < all.length - 1);
+  [cat, word] = k; used.add(word); hints = 0;
+  $('cat').textContent = `분류: ${cat} · ${word.length}글자`;
+  $('cho').textContent = chosung(word);
+  $('hint').textContent = ''; $('ans').value = '';
+}
+function hint() {
+  if (hints >= word.length - 1) return;
+  hints++; deadline -= 2000;
+  $('hint').textContent = [...word].map((c, i) => i < hints ? c : '○').join('');
+}
+function check() {
+  if (!alive) return;
+  const a = $('ans').value.trim();
+  if (!a) return;
+  if (a === word) {
+    score++; Kit.stat('정답', score); deadline += 3000; Kit.beep(900, 120, 'triangle');
+    $('say').textContent = `⭕ 정답! ${word} (+3초)`; next();
+  } else if (a.length >= word.length) { Kit.beep(160, 150, 'sawtooth'); $('say').textContent = '❌ 아니에요'; $('ans').select(); }
+}
+Kit.setup({ game: 'chosung', title: '초성 퀴즈', emoji: '🔤', unit: '개',
+  help: '초성(예: ㅅㄱ → 사과)을 보고 낱말을 맞혀요. 60초 동안 몇 개나 맞힐까요? 맞히면 +3초, 힌트는 −2초, 넘기기는 −3초.', onStart: start });
+</script>
+</body>
+</html>

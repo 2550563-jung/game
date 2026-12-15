@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>타자 방어전</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#box{position:absolute;inset:0;display:flex;flex-direction:column}
+#sky{flex:1;position:relative;overflow:hidden;background:linear-gradient(#0b1340,#2b1d5c)}
+.w{position:absolute;transform:translateX(-50%);padding:4px 10px;border-radius:10px;background:#fff;color:#2a2118;font-size:clamp(16px,4.5vw,22px);white-space:nowrap;box-shadow:0 2px 6px #0006}
+.w.gold{background:#facc15}
+.w.hot{outline:3px solid #22c55e}
+#city{height:38px;background:#334155;display:flex;align-items:flex-end;justify-content:space-around;font-size:26px}
+#f{display:flex;gap:6px;padding:8px}
+#in{flex:1;font:inherit;font-size:22px;min-height:52px;border-radius:12px;border:3px solid var(--line);background:var(--card);color:inherit;padding:0 12px}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../words.js"></script>
+<script src="../kit.js"></script>
+<script>
+const pool = Object.values(WORDS).flat();
+let words, score, lives, alive, spawnAt, t0, typed;
+const $ = id => document.getElementById(id);
+function start() {
+  $('stage').innerHTML = '<div id="box"><div id="sky"></div><div id="city" aria-hidden="true"></div><form id="f"><input id="in" autocomplete="off" autocapitalize="off" placeholder="떨어지는 낱말을 입력하세요" aria-label="낱말 입력"><button class="kit-btn">쏘기</button></form></div>';
+  words = []; score = 0; lives = 5; alive = true; t0 = performance.now(); spawnAt = 0; typed = 0;
+  houses();
+  $('f').onsubmit = e => { e.preventDefault(); fire(); };
+  $('in').oninput = () => { const v = $('in').value.trim(); words.forEach(w => w.el.classList.toggle('hot', !!v && w.text.startsWith(v))); if (words.some(w => w.text === v)) fire(); };
+  Kit.stat('점수', 0);
+  $('in').focus();
+  Kit.loop(step);
+}
+function houses() { $('city').textContent = '🏠'.repeat(Math.max(0, lives)) + '🏚️'.repeat(5 - Math.max(0, lives)); }
+function spawn(now) {
+  const lvl = (now - t0) / 1000;
+  const text = pool[Math.random() * pool.length | 0];
+  if (words.some(w => w.text === text)) return;
+  const el = document.createElement('div');
+  const gold = Math.random() < .08;
+  el.className = 'w' + (gold ? ' gold' : ''); el.textContent = text;
+  $('sky').append(el);
+  words.push({ text, el, x: 12 + Math.random() * 76, y: -30, v: (.35 + lvl * .006 + Math.random() * .15) * (gold ? 1.5 : 1), gold });
+  spawnAt = now + Math.max(700, 2600 - lvl * 25);
+}
+function fire() {
+  const v = $('in').value.trim(); if (!v || !alive) return;
+  const i = words.findIndex(w => w.text === v);
+  if (i < 0) { Kit.beep(160, 120, 'sawtooth'); $('in').select(); return; }
+  const w = words[i]; words.splice(i, 1); w.el.remove();
+  const pts = w.text.length * 10 * (w.gold ? 3 : 1);
+  score += pts; typed += w.text.length; Kit.stat('점수', score); Kit.beep(800, 80, 'square');
+  $('in').value = '';
+  words.forEach(o => o.el.classList.remove('hot'));
+}
+function step(dt, now) {
+  if (!alive) return false;
+  if (now > spawnAt) spawn(now);
+  const H = $('sky').clientHeight;
+  for (const w of words) {
+    w.y += w.v * dt;
+    w.el.style.left = w.x + '%'; w.el.style.top = w.y + 'px';
+    if (w.y > H - 30) { w.dead = true; w.el.remove(); lives--; houses(); Kit.beep(100, 300, 'sawtooth'); navigator.vibrate && navigator.vibrate(100); }
+  }
+  words = words.filter(w => !w.dead);
+  if (lives <= 0) { alive = false; $('in').blur(); Kit.over(score, `${Math.round((performance.now() - t0) / 1000)}초 버텼어요 · 글자 ${typed}개`); return false; }
+}
+Kit.setup({ game: 'typing', title: '타자 방어전', emoji: '⌨️', unit: '점',
+  help: '하늘에서 떨어지는 낱말을 땅에 닿기 전에 똑같이 입력하세요. 긴 낱말일수록 점수가 높고 🟡 노란 낱말은 3배! 집 5채가 다 무너지면 끝나요.', onStart: start });
+</script>
+</body>
+</html>

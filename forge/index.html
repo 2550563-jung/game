@@ -7,8 +7,8 @@
 <link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 <style>
-#shop{width:min(100%,440px);display:grid;gap:12px;padding:8px 14px 16px;justify-items:center;text-align:center;max-height:100%;overflow:auto}
-#sword{font-size:110px;line-height:1.1;transition:transform .2s;filter:drop-shadow(0 0 var(--glow,0px) var(--gc,#fff))}
+#shop{width:min(100%,440px);display:grid;gap:10px;padding:8px 14px 16px;justify-items:center;text-align:center;max-height:100%;overflow:auto}
+#sword{font-size:100px;line-height:1.1;transition:transform .2s;filter:drop-shadow(0 0 var(--glow,0px) var(--gc,#fff))}
 #sword.shake{animation:shake .7s}
 #sword.boom{animation:boom .6s}
 @keyframes shake{20%,60%{transform:rotate(-12deg)}40%,80%{transform:rotate(12deg)}}
@@ -17,15 +17,16 @@
 #gold{font-size:20px}
 #odds{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;font-size:16px}
 #odds div{background:var(--card);border-radius:12px;padding:8px 4px}
-#odds b{display:block;font-weight:400;font-size:22px}
+#odds b{display:block;font-weight:400;font-size:21px}
 #log{min-height:28px;font-size:20px}
 #prot{display:flex;gap:8px;align-items:center;font-size:17px;cursor:pointer}
 #prot input{width:22px;height:22px}
-.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .kit-btn:disabled{opacity:.45;cursor:default}
 details{font-size:15px;width:100%;text-align:left;background:var(--card);border-radius:12px;padding:8px 12px}
 table{width:100%;border-collapse:collapse;margin-top:6px}
 td,th{padding:2px 4px;text-align:center;font-weight:400}
+#earn{font-size:14px;opacity:.75}
 </style>
 </head>
 <body>
@@ -33,82 +34,82 @@ td,th{padding:2px 4px;text-align:center;font-weight:400}
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-// 강화 표 (화면 아래 "확률표"에 그대로 보여 줌)
-const OK =    [95, 90, 85, 80, 75, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 8, 5, 3];  // 성공 %
-const BREAK = [ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 20, 20, 25, 25, 30, 35, 35, 40, 40, 45]; // 실패했을 때 파괴 %
-const cost = L => 100 * (L + 1);
+// 골드와 검 단계는 서버(계정)에 저장되고, 강화 확률도 서버에서 굴려요. 새로고침해도 되돌릴 수 없어요.
 const TIERS = [[0, '나무 검', '🪵', '#a16207'], [5, '철 검', '🗡️', '#94a3b8'], [10, '미스릴 검', '🗡️', '#38bdf8'], [15, '전설의 검', '⚔️', '#f59e0b'], [20, '신의 검', '🔱', '#ff4fd8']];
-const START_GOLD = 20000;
-let L, gold, best, busy, tries;
+let T, w, busy = false;
 const $ = id => document.getElementById(id);
 const tier = l => TIERS.filter(t => l >= t[0]).pop();
-function start() {
-  L = 0; gold = START_GOLD; best = 0; busy = false; tries = 0;
-  $('stage').innerHTML = `<div id="shop">
-    <div id="sword">🪵</div><div id="name"></div><div id="gold"></div>
-    <div id="odds"><div>성공<b id="pOk"></b></div><div>실패 시<b id="pFail"></b></div><div>비용<b id="pCost"></b></div></div>
+const cost = (L, guard) => 100 * (L + 1) * (L >= 10 ? 3 : 1) * (guard && T.brk[L] ? 3 : 1);
+const fmt = n => Number(n).toLocaleString('ko-KR');
+async function start() {
+  const stage = $('stage');
+  if (!Hub.user()) {
+    stage.innerHTML = `<div class="kit-start"><div class="kit-emoji">🔒</div><p>검 강화소는 로그인해야 쓸 수 있어요.<br>골드와 검이 계정에 저장돼서, 모든 게임에서 번 골드로 강화해요.</p><a class="kit-btn" href="../account.html" style="display:flex;align-items:center;text-decoration:none">로그인 / 가입하기</a></div>`;
+    return;
+  }
+  stage.innerHTML = '<div class="kit-start"><p>불러오는 중…</p></div>';
+  try { [T, w] = await Promise.all([Hub.forgeTable(), Hub.wallet()]); }
+  catch (e) { stage.innerHTML = `<div class="kit-start"><p>${Kit.esc(e.message)}</p><button class="kit-btn" onclick="start()">다시 시도</button></div>`; return; }
+  stage.innerHTML = `<div id="shop">
+    <div id="gold"></div>
+    <button class="kit-btn sub" id="daily" hidden>🎁 오늘의 골드 받기 (+${fmt(T.daily)})</button>
+    <div id="sword">🪵</div><div id="name"></div>
+    <div id="odds"><div>성공<b id="pOk"></b></div><div>실패하면<b id="pFail"></b></div><div>비용<b id="pCost"></b></div></div>
     <label id="prot"><input type="checkbox" id="guard"> 🛡️ 파괴 방지 (비용 3배)</label>
     <div id="log" role="status">강화 버튼을 눌러 보세요!</div>
-    <div class="row"><button class="kit-btn" id="up">🔨 강화하기</button><button class="kit-btn sub" id="stop">그만하기</button></div>
-    <details><summary>📜 전체 확률표</summary><table><tr><th>단계</th><th>성공</th><th>실패 시</th><th>비용</th></tr>${OK.map((p, i) =>
-      `<tr><td>+${i}→+${i + 1}</td><td>${p}%</td><td>${i < 5 ? '그대로' : i < 10 ? '-1단계' : `-1단계, ${BREAK[i]}% 파괴`}</td><td>${cost(i).toLocaleString()}</td></tr>`).join('')}</table></details>
+    <div class="row"><button class="kit-btn" id="up">🔨 강화하기</button><button class="kit-btn sub" id="sell"></button></div>
+    <p id="earn"></p>
+    <details><summary>📜 전체 확률표</summary><table><tr><th>단계</th><th>성공</th><th>실패하면</th><th>비용</th><th>팔면</th></tr>${T.ok.map((p, i) =>
+      `<tr><td>+${i}→+${i + 1}</td><td>${p}%</td><td>${i < 5 ? '그대로' : `50% 확률로 -1${T.brk[i] ? `, ${T.brk[i]}% 파괴` : ''}`}</td><td>${fmt(cost(i))}</td><td>${fmt(T.sell[i])}</td></tr>`).join('')}</table></details>
   </div>`;
-  $('up').onclick = up; $('stop').onclick = () => finish('그만두었어요.'); $('guard').onchange = draw;
-  Kit.stat('최고', '+0');
+  $('up').onclick = up; $('sell').onclick = sell; $('guard').onchange = draw;
+  $('daily').onclick = async () => { try { const r = await Hub.dailyClaim(); w.gold = r.gold; w.daily_ready = false; $('log').textContent = `🎁 ${fmt(r.got)} 골드를 받았어요!`; Kit.beep(1000, 200, 'triangle'); } catch (e) { $('log').textContent = e.message; } draw(); };
   draw();
 }
-function price() { return cost(L) * ($('guard').checked && BREAK[L] ? 3 : 1); }
 function draw() {
-  const t = tier(L);
+  const L = w.sword, t = tier(L), guard = $('guard').checked;
+  $('gold').textContent = `💰 ${fmt(w.gold)} 골드`;
+  $('daily').hidden = !w.daily_ready;
   $('sword').textContent = t[2];
   $('sword').style.setProperty('--glow', Math.min(30, L * 1.6) + 'px');
   $('sword').style.setProperty('--gc', t[3]);
-  $('name').textContent = `+${L} ${t[1]}`;
-  $('name').style.color = t[3];
-  $('gold').textContent = `💰 ${gold.toLocaleString()} 골드 · 시도 ${tries}번`;
-  if (L >= 20) { $('pOk').textContent = '-'; $('pFail').textContent = '-'; $('pCost').textContent = '-'; return; }
-  $('pOk').textContent = OK[L] + '%';
-  $('pFail').textContent = L < 5 ? '그대로' : L < 10 ? '-1' : ($('guard').checked ? '-1 (보호)' : `파괴 ${BREAK[L]}%`);
-  $('pCost').textContent = price().toLocaleString();
-  $('prot').style.visibility = BREAK[L] ? 'visible' : 'hidden';
-  $('up').disabled = busy || gold < price();
+  $('name').textContent = `+${L} ${t[1]}`; $('name').style.color = t[3];
+  Kit.stat('최고', '+' + w.best);
+  $('sell').textContent = `💰 팔기 (+${fmt(T.sell[L])})`; $('sell').disabled = busy || L === 0;
+  $('earn').textContent = `다른 게임을 하면 점수에 따라 골드를 받아요 (오늘 ${fmt(w.earned_today || 0)} / ${fmt(T.cap)})`;
+  if (L >= 20) { ['pOk', 'pFail', 'pCost'].forEach(k => $(k).textContent = '-'); $('up').disabled = true; $('prot').style.visibility = 'hidden'; return; }
+  $('pOk').textContent = T.ok[L] + '%';
+  $('pFail').textContent = L < 5 ? '그대로' : T.brk[L] && !guard ? `파괴 ${T.brk[L]}%` : '50% −1';
+  $('pCost').textContent = fmt(cost(L, guard));
+  $('prot').style.visibility = T.brk[L] ? 'visible' : 'hidden';
+  $('up').disabled = busy || w.gold < cost(L, guard);
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function up() {
-  if (busy || L >= 20 || gold < price()) return;
-  busy = true; gold -= price(); tries++; draw();
-  $('log').textContent = '깡! 깡! 깡!';
-  $('sword').className = 'shake';
+  if (busy) return;
+  busy = true; draw();
+  $('log').textContent = '깡! 깡! 깡!'; $('sword').className = 'shake';
+  const req = Hub.forgeUp($('guard').checked);       // 망치질하는 동안 서버에 결과를 물어봐요
   for (let i = 0; i < 3; i++) { Kit.beep(900 + i * 80, 60, 'square'); await wait(220); }
   $('sword').className = '';
-  const roll = Math.random() * 100;
-  if (roll < OK[L]) {
-    L++; best = Math.max(best, L);
-    $('sword').className = 'boom';
-    Kit.beep(1200, 250, 'triangle');
-    $('log').textContent = `✨ 성공! +${L} ✨`;
-    Kit.stat('최고', '+' + best);
-  } else if (L >= 10 && !$('guard').checked && Math.random() * 100 < BREAK[L]) {
-    Kit.beep(80, 500, 'sawtooth'); navigator.vibrate && navigator.vibrate(300);
-    $('log').textContent = `💥 검이 부서졌어요… (+${L} → +0)`;
-    L = 0;
-  } else if (L >= 5) {
-    Kit.beep(200, 250, 'sawtooth');
-    L--; $('log').textContent = `실패… 한 단계 내려갔어요 (+${L})`;
-  } else {
-    Kit.beep(250, 200, 'sawtooth');
-    $('log').textContent = '실패… 그래도 단계는 그대로예요.';
-  }
+  let r;
+  try { r = await req; } catch (e) { busy = false; $('log').textContent = e.message; draw(); return; }
+  w.gold = r.gold; w.sword = r.sword; w.best = r.best;
+  if (r.result === 'up') { $('sword').className = 'boom'; Kit.beep(1200, 250, 'triangle'); $('log').textContent = `✨ 성공! +${r.sword} ✨`; }
+  else if (r.result === 'break') { Kit.beep(80, 500, 'sawtooth'); navigator.vibrate && navigator.vibrate(300); $('log').textContent = '💥 검이 부서졌어요… +0부터 다시!'; }
+  else if (r.result === 'down') { Kit.beep(200, 250, 'sawtooth'); $('log').textContent = `실패… 한 단계 내려갔어요 (+${r.sword})`; }
+  else { Kit.beep(250, 200, 'sawtooth'); $('log').textContent = '실패… 단계는 그대로예요.'; }
   busy = false; draw();
-  if (L >= 20) return finish('🔱 신의 검 완성! 최고 단계예요!');
-  if (gold < cost(L)) finish('골드를 모두 썼어요.');
 }
-function finish(why) {
-  $('up').disabled = true; $('stop').disabled = true;
-  setTimeout(() => Kit.over(best, `${why} 이번 판 최고 +${best}, 강화 ${tries}번`), 500);
+async function sell() {
+  if (busy || !w.sword || !confirm(`+${w.sword} 검을 ${fmt(T.sell[w.sword])} 골드에 팔까요? 검은 +0으로 돌아가요.`)) return;
+  busy = true;
+  try { const r = await Hub.forgeSell(); w.gold = r.gold; w.sword = 0; $('log').textContent = `💰 ${fmt(r.got)} 골드에 팔았어요.`; Kit.beep(800, 150, 'triangle'); }
+  catch (e) { $('log').textContent = e.message; }
+  busy = false; draw();
 }
-Kit.setup({ game: 'forge', title: '검 강화소', emoji: '🗡️', unit: '강',
-  help: '2만 골드로 검을 강화해요. 단계가 오를수록 확률이 낮아지고, +5부터는 실패하면 내려가고 +10부터는 부서질 수도 있어요. 이번 판에 도달한 최고 단계가 기록이에요.', onStart: start });
+Kit.setup({ game: 'forge', title: '검 강화소', emoji: '🗡️', noScore: true,
+  help: '모든 게임이 같이 쓰는 골드로 검을 강화해요. 골드와 검은 계정에 저장돼요. 다른 게임을 하거나 하루 한 번 선물로 골드를 모으세요. 랭킹은 지금까지 도달한 최고 단계!', onStart: start });
 </script>
 </body>
 </html>

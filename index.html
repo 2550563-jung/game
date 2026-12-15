@@ -36,6 +36,10 @@ h1 .logo{width:52px;height:52px;border-radius:12px;flex:none}
 :root[data-theme="dark"] header+a#acct{background:#ffe14d;color:#0b0620;box-shadow:0 0 18px #ffe14d}
 :root a#rank{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;min-height:0;margin:10px 0 0;padding:12px 16px;border:0;border-radius:16px;background:#ff9f1c;color:#2a2118;font-size:20px;text-decoration:none;box-shadow:0 4px 12px rgba(255,159,28,.35)}
 :root[data-theme="dark"] a#rank{background:none;color:#ff9f1c;border:3px solid #ff9f1c;box-shadow:0 0 14px #ff9f1c}
+#wallet{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:10px 0 0;font-size:18px}
+#wallet[hidden]{display:none}
+#wallet b{font-weight:400}
+:root #wallet button{width:auto;height:auto;min-height:40px;border-radius:12px;padding:0 14px;font-size:17px;border:2px solid currentColor}
 </style>
 </head>
 <body>
@@ -43,9 +47,14 @@ h1 .logo{width:52px;height:52px;border-radius:12px;flex:none}
 <header><h1><img class="logo" src="icon-192.png" alt="">정우의 게임</h1><button id="mode" type="button"></button></header>
 <a id="acct" href="account.html">👤 로그인 / 회원가입</a>
 <a id="rank" href="ranking.html">🏆 모든 게임 랭킹</a>
+<p id="wallet" hidden>💰 <b id="gold">0</b> 골드 <button id="daily" type="button" hidden>🎁 오늘의 골드 받기</button><a href="forge/" style="flex-direction:row;font-size:17px">🗡️ 검 강화하러 가기</a></p>
 <script src="hub.js"></script>
 <script>
 function showAcct(){const u=window.Hub&&Hub.user();document.getElementById('acct').textContent=u?`👤 ${u.name} · 내 계정`:'👤 로그인 / 회원가입';}
+async function showWallet(){const box=document.getElementById('wallet');if(!(window.Hub&&Hub.user())){box.hidden=true;return;}
+try{const w=await Hub.wallet();document.getElementById('gold').textContent=Number(w.gold).toLocaleString('ko-KR');document.getElementById('daily').hidden=!w.daily_ready;box.hidden=false;}catch(e){box.hidden=true;}}
+document.getElementById('daily').onclick=async()=>{try{await Hub.dailyClaim();}catch(e){}showWallet();};
+showWallet();addEventListener('pageshow',showWallet);
 showAcct();addEventListener('pageshow',showAcct);addEventListener('storage',showAcct);
 </script>
 <p id="visitors" aria-live="polite" title="지금 접속 중인 사람 / 한 번이라도 접속한 사람">👥 접속 중 <b id="now">–</b> / 누적 <b id="total">–</b></p>
@@ -74,6 +83,23 @@ const GAMES = [
   {name:'강화 몬스터 사냥', path:'game/hunt', tile:'#e3c9f7', neon:'#c084fc', emoji:'🐉'},
   {name:'자유 건축', path:'game/build', tile:'#cfe8ff', neon:'#60a5fa', emoji:'🏠'},
   {name:'도시 건설', path:'game/city', tile:'#d4f0c4', neon:'#a3e635', emoji:'🏙️'},
+  {name:'점프 러너', path:'game/runner', tile:'#fde2b3', neon:'#f59e0b', emoji:'🐕'},
+  {name:'벽돌 깨기', path:'game/breakout', tile:'#ffd0c2', neon:'#f97316', emoji:'🧱'},
+  {name:'꼬리 늘리기 뱀', path:'game/snake', tile:'#c9efb4', neon:'#22c55e', emoji:'🐍'},
+  {name:'우주선 슈팅', path:'game/space', tile:'#c7d2fe', neon:'#818cf8', emoji:'🚀'},
+  {name:'공 튀기기', path:'game/juggle', tile:'#d9f99d', neon:'#84cc16', emoji:'⚽'},
+  {name:'레이싱 피하기', path:'game/racing', tile:'#fecaca', neon:'#ef4444', emoji:'🏎️'},
+  {name:'숫자 합치기', path:'game/merge', tile:'#fde68a', neon:'#eab308', emoji:'🔢'},
+  {name:'지뢰 찾기', path:'game/mines', tile:'#cbd5e1', neon:'#94a3b8', emoji:'💣'},
+  {name:'파이프 연결', path:'game/pipes', tile:'#bae6fd', neon:'#38bdf8', emoji:'🚰'},
+  {name:'미로 탈출', path:'game/maze', tile:'#e9d5ff', neon:'#a855f7', emoji:'🐭'},
+  {name:'숨은 그림 찾기', path:'game/spot', tile:'#fbcfe8', neon:'#ec4899', emoji:'🔍'},
+  {name:'오목', path:'game/gomoku', tile:'#f5deb3', neon:'#d4a373', emoji:'⚫'},
+  {name:'초성 퀴즈', path:'game/chosung', tile:'#fef08a', neon:'#facc15', emoji:'🔤'},
+  {name:'타자 방어전', path:'game/typing', tile:'#c4b5fd', neon:'#8b5cf6', emoji:'⌨️'},
+  {name:'국기 퀴즈', path:'game/flags', tile:'#bfdbfe', neon:'#3b82f6', emoji:'🏳️'},
+  {name:'낚시왕', path:'game/fishing', tile:'#a5f3fc', neon:'#06b6d4', emoji:'🎣'},
+  {name:'요리 주문 맞추기', path:'game/cook', tile:'#fed7aa', neon:'#fb923c', emoji:'🍔'},
 ];
 const list = document.getElementById('list');
 for (const g of GAMES) {

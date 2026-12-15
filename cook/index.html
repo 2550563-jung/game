@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>요리 주문 맞추기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#k{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:6px 10px 10px;align-items:center}
+#time{width:100%;max-width:520px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;flex:none}
+#time i{display:block;height:100%;background:var(--accent)}
+#top{display:flex;gap:10px;width:100%;max-width:520px;align-items:stretch;flex:1;min-height:0}
+.panel{flex:1;background:var(--card);border-radius:16px;padding:8px;display:flex;flex-direction:column;align-items:center;min-height:0}
+.panel h3{margin:0;font-weight:400;font-size:16px;opacity:.7}
+.stack{flex:1;display:flex;flex-direction:column-reverse;align-items:center;justify-content:flex-start;font-size:clamp(26px,8vw,40px);line-height:.9;overflow:hidden;width:100%}
+.stack span.done{opacity:.35}
+#guest{font-size:36px}
+#pat{width:90%;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px}
+#pat i{display:block;height:100%;background:#22c55e}
+#say{min-height:26px;font-size:19px;text-align:center}
+#pantry{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:520px}
+#pantry button{font-size:34px;min-height:64px;border-radius:14px;border:0;background:var(--card);cursor:pointer;box-shadow:0 2px 6px #0002}
+#pantry button small{display:block;font-size:12px;color:var(--fg)}
+#trash{background:#fecaca!important}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const LEN = 90000;
+const ING = { bun: ['🍞', '빵'], meat: ['🥩', '고기'], cheese: ['🧀', '치즈'], lettuce: ['🥬', '양상추'], tomato: ['🍅', '토마토'], egg: ['🍳', '달걀'], bacon: ['🥓', '베이컨'] };
+const GUESTS = ['🧒', '👧', '🧑', '👩', '👨', '👵', '👴', '🐻', '🐱', '🐶', '🦊', '🐼'];
+let order, plate, score, served, deadline, patience, patMax, timer, alive, guest;
+const $ = id => document.getElementById(id);
+function start() {
+  $('stage').innerHTML = `<div id="k"><div id="time"><i></i></div>
+    <div id="top"><div class="panel"><h3>주문</h3><div id="guest"></div><div id="pat"><i></i></div><div class="stack" id="want"></div></div>
+    <div class="panel"><h3>내 접시</h3><div class="stack" id="mine"></div></div></div>
+    <div id="say"></div>
+    <div id="pantry">${Object.entries(ING).map(([k, v]) => `<button data-k="${k}" aria-label="${v[1]}">${v[0]}<small>${v[1]}</small></button>`).join('')}<button id="trash" aria-label="버리기">🗑️<small>버리기</small></button></div></div>`;
+  $('pantry').onclick = e => { const b = e.target.closest('button'); if (!b) return; b.id === 'trash' ? trash() : add(b.dataset.k); };
+  score = 0; served = 0; alive = true; deadline = performance.now() + LEN;
+  Kit.stat('돈', '0원');
+  next();
+  clearInterval(timer);
+  timer = setInterval(tick, 100);
+}
+function next() {
+  const fillings = Object.keys(ING).filter(k => k !== 'bun');
+  const n = Math.min(6, 1 + Math.floor(served / 2) + (Math.random() < .5 ? 1 : 0));
+  order = ['bun', ...Array.from({ length: n }, () => fillings[Math.random() * fillings.length | 0]), 'bun'];
+  plate = []; guest = GUESTS[Math.random() * GUESTS.length | 0];
+  patMax = patience = 6000 + order.length * 1400 - Math.min(3000, served * 150);
+  draw();
+}
+function draw() {
+  $('guest').textContent = guest;
+  $('want').innerHTML = order.map((k, i) => `<span class="${i < plate.length ? 'done' : ''}">${ING[k][0]}</span>`).join('');
+  $('mine').innerHTML = plate.map(k => `<span>${ING[k][0]}</span>`).join('');
+}
+function add(k) {
+  if (!alive) return;
+  if (order[plate.length] !== k) { Kit.beep(150, 150, 'sawtooth'); $('say').textContent = `❌ 지금은 ${ING[order[plate.length]][1]} 차례예요!`; deadline -= 1500; return; }
+  plate.push(k); Kit.beep(500 + plate.length * 60, 50, 'triangle'); draw();
+  if (plate.length === order.length) {
+    const tip = Math.round(patience / patMax * 50) * 10;
+    const pay = order.length * 100 + tip;
+    score += pay; served++; Kit.stat('돈', score.toLocaleString() + '원'); Kit.beep(1200, 200, 'triangle');
+    $('say').textContent = `${guest} 맛있어요! +${pay}원${tip ? ` (팁 ${tip}원)` : ''}`;
+    deadline += 2000;
+    setTimeout(() => alive && next(), 250);
+  } else $('say').textContent = '';
+}
+function trash() { if (plate.length) { plate = []; draw(); Kit.beep(200, 100, 'square'); $('say').textContent = '접시를 비웠어요.'; } }
+function tick() {
+  const now = performance.now(), left = Math.max(0, deadline - now);
+  $('time').firstChild.style.width = Math.min(100, left / LEN * 100) + '%';
+  patience -= 100;
+  $('pat').firstChild.style.width = Math.max(0, patience / patMax * 100) + '%';
+  $('pat').firstChild.style.background = patience / patMax > .3 ? '#22c55e' : '#ef4444';
+  if (patience <= 0 && alive) { $('say').textContent = `${guest} 너무 오래 기다려서 가 버렸어요… (−5초)`; deadline -= 5000; Kit.beep(120, 300, 'sawtooth'); next(); }
+  if (left <= 0 && alive) { alive = false; clearInterval(timer); Kit.over(score, `손님 ${served}명에게 음식을 팔았어요.`); }
+}
+Kit.setup({ game: 'cook', title: '요리 주문 맞추기', emoji: '🍔', unit: '원',
+  help: '손님 주문대로 재료를 아래부터 순서대로 쌓아 햄버거를 만들어요. 빨리 만들수록 팁이 많아요! 순서를 틀리면 −1.5초, 손님이 기다리다 가면 −5초. 90초 동안 얼마나 벌까요?', onStart: start });
+</script>
+</body>
+</html>

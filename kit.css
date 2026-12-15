@@ -6,8 +6,8 @@ html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--fg);font-family:var(--font);display:flex;flex-direction:column;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .kit-top{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:18px}
 .kit-top a{color:inherit;text-decoration:none;font-size:22px;padding:4px 8px}
-.kit-top h1{font-size:22px;font-weight:400;margin:0;flex:1}
-.kit-top .kit-stat{display:flex;gap:14px}
+.kit-top h1{font-size:clamp(16px,5vw,22px);font-weight:400;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kit-top .kit-stat{display:flex;gap:10px;flex:none;font-size:clamp(14px,4vw,18px);white-space:nowrap}
 .kit-top b{font-weight:400;color:var(--accent)}
 #stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:0}
 button{font:inherit}

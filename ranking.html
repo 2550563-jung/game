@@ -15,10 +15,15 @@ main{max-width:960px;margin:0 auto;padding:20px 14px 40px}
 a{color:inherit}
 h1{font-weight:400;font-size:clamp(26px,7vw,36px);margin:10px 0 4px}
 #me{margin:0 0 14px;opacity:.85}
-#jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+#jump{display:flex;gap:8px;margin:0 0 16px;overflow-x:auto;padding-bottom:6px}
+#jump a{flex:none}
 #jump a{text-decoration:none;padding:6px 12px;border-radius:999px;background:var(--card);border:2px solid var(--line)}
 #grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 section{background:var(--card);border-radius:18px;padding:14px 16px;scroll-margin-top:12px}
+.wide{margin:0 0 14px}
+.wide ol{columns:2 260px;column-gap:14px}
+.wide li{break-inside:avoid}
+li small{opacity:.6;font-size:13px;margin-left:4px}
 section:target{outline:3px solid var(--accent)}
 section h2{font-weight:400;font-size:22px;margin:0 0 2px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 section h2 a{font-size:15px;text-decoration:none;color:var(--accent);white-space:nowrap}
@@ -39,6 +44,7 @@ li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 <p id="me"></p>
 <nav id="jump" aria-label="게임 바로 가기"></nav>
 <p id="msg" role="status">불러오는 중…</p>
+<section id="total" class="wide"><h2>👑 종합 순위</h2><p class="how">게임마다 (내 최고 기록 ÷ 1등 기록) × 100점을 모두 더해요. 작을수록 좋은 게임은 (1등 ÷ 내 기록) × 100. 1등이면 그 게임에서 100점이라, 많은 게임을 잘할수록 높아요. 기존 게임(스도쿠·코드비트 등) 기록은 그 게임 닉네임으로 따로 나와요.</p><ol id="totalList"><li>불러오는 중…</li></ol></section>
 <div id="grid"></div>
 </main>
 <script src="hub.js"></script>
@@ -63,18 +69,41 @@ const GAMES = [
   { key: 'shooting', name: '🎯 사격장', url: 'shooting/', unit: '점', how: '45초 최고 점수' },
   { key: 'duel', name: '🤠 서부 결투', url: 'duel/', unit: '연승', how: '최고 연승' },
   { key: 'zombie', name: '🧟 좀비 방어선', url: 'zombie/', unit: '점', how: '최고 점수' },
-  { key: 'forge', name: '🗡️ 검 강화소', url: 'forge/', unit: '강', how: '한 판에서 도달한 최고 강화 단계' },
+  { key: 'forge', name: '🗡️ 검 강화소', url: 'forge/', unit: '강', how: '지금까지 도달한 최고 강화 단계' },
   { key: 'smith', name: '🔨 대장장이 타이밍', url: 'smith/', unit: '강', how: '최고 강화 단계' },
   { key: 'hunt', name: '🐉 강화 몬스터 사냥', url: 'hunt/', unit: '스테이지', how: '90초 동안 깬 스테이지' },
   { key: 'city', name: '🏙️ 도시 건설', url: 'city/', unit: '명', how: '180일째 인구' },
+  { key: 'runner', name: '🐕 점프 러너', url: 'runner/', unit: 'm', how: '가장 멀리 달린 거리' },
+  { key: 'breakout', name: '🧱 벽돌 깨기', url: 'breakout/', unit: '점', how: '최고 점수' },
+  { key: 'snake', name: '🐍 꼬리 늘리기 뱀', url: 'snake/', unit: '점', how: '최고 점수' },
+  { key: 'space', name: '🚀 우주선 슈팅', url: 'space/', unit: '점', how: '최고 점수' },
+  { key: 'juggle', name: '⚽ 공 튀기기', url: 'juggle/', unit: '번', how: '가장 많이 띄운 횟수' },
+  { key: 'racing', name: '🏎️ 레이싱 피하기', url: 'racing/', unit: 'm', how: '가장 멀리 달린 거리' },
+  { key: 'merge', name: '🔢 숫자 합치기', url: 'merge/', unit: '점', how: '최고 점수' },
+  { key: 'mines', name: '💣 지뢰 찾기', url: 'mines/', unit: '초', how: '가장 빨리 깬 시간, 작을수록 좋아요' },
+  { key: 'pipes', name: '🚰 파이프 연결', url: 'pipes/', unit: '판', how: '2분 동안 완성한 판' },
+  { key: 'maze', name: '🐭 미로 탈출', url: 'maze/', unit: '개', how: '90초 동안 탈출한 미로' },
+  { key: 'spot', name: '🔍 숨은 그림 찾기', url: 'spot/', unit: '개', how: '90초 동안 찾은 다른 곳' },
+  { key: 'gomoku', name: '⚫ 오목', url: 'gomoku/', unit: '연승', how: '컴퓨터 상대 최고 연승' },
+  { key: 'chosung', name: '🔤 초성 퀴즈', url: 'chosung/', unit: '개', how: '60초 동안 맞힌 낱말' },
+  { key: 'typing', name: '⌨️ 타자 방어전', url: 'typing/', unit: '점', how: '최고 점수' },
+  { key: 'flags', name: '🏳️ 국기 퀴즈', url: 'flags/', unit: '개', how: '60초 동안 맞힌 국기' },
+  { key: 'fishing', name: '🎣 낚시왕', url: 'fishing/', unit: '점', how: '60초 최고 점수' },
+  { key: 'cook', name: '🍔 요리 주문 맞추기', url: 'cook/', unit: '원', how: '90초 동안 번 돈' },
 ];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const me = Hub.user();
 document.getElementById('me').innerHTML = me
   ? `${esc(me.name)} 님의 이름이 보이면 테두리로 표시돼요.`
   : '<a href="account.html">로그인</a>하고 새 게임을 하면 이 랭킹에 이름이 올라가요.';
-document.getElementById('jump').innerHTML = GAMES.map(g => `<a href="#${g.key}">${esc(g.name)}</a>`).join('');
+document.getElementById('jump').innerHTML = '<a href="#total">👑 종합</a>' + GAMES.map(g => `<a href="#${g.key}">${esc(g.name)}</a>`).join('');
 
+Hub.totalRanking(30).then(rows => {
+  document.getElementById('totalList').innerHTML = rows.length ? rows.map(r => {
+    const medal = ['🥇', '🥈', '🥉'][r.pos - 1] || r.pos + '.';
+    return `<li class="${me && r.hub && r.name === me.name ? 'me' : ''}"><span><span class="medal">${medal}</span>${esc(r.name)}<small>${r.games}개 게임</small></span><span>${Number(r.total).toLocaleString('ko-KR')}점</span></li>`;
+  }).join('') : '<li>아직 기록이 없어요.</li>';
+}).catch(() => { document.getElementById('totalList').innerHTML = '<li>종합 순위를 불러오지 못했어요.</li>'; });
 Hub.allRankings(10).then(all => {
   document.getElementById('msg').textContent = '';
   document.getElementById('grid').innerHTML = GAMES.map(g => {
