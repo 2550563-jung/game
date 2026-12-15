@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>꼬리 늘리기 뱀</title>
-<link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 </head>
 <body>
@@ -12,69 +11,124 @@
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-const N = 17;
-let g, body, dir, nextDir, food, gold, acc, alive, eaten, touch;
+const N = 17, D = Kit.draw;
+let g, body, prev, dir, queue, food, bonus, acc, alive, score, eaten, combo, comboT, slowT, dblT, touch, deathT, tongue, maxCombo;
 const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
+const BONUS = [
+  { k: 'star', icon: '⭐', c: '#ffd166', say: '+5' },
+  { k: 'slow', icon: '🐢', c: '#06d6a0', say: '느리게!' },
+  { k: 'dbl', icon: '💎', c: '#4cc9f0', say: '점수 2배!' },
+];
 function start() {
   g = Kit.canvas('뱀 게임, 밀어서 방향 바꾸기');
-  body = [[8, 8], [7, 8], [6, 8]]; dir = [1, 0]; nextDir = [[1, 0]]; acc = 0; alive = true; eaten = 0; gold = null;
-  place();
+  body = [[8, 8], [7, 8], [6, 8], [5, 8]]; prev = body.map(p => p.slice());
+  dir = [1, 0]; queue = []; acc = 0; alive = true; score = 0; eaten = 0; combo = 0; comboT = 0; slowT = 0; dblT = 0; bonus = null; deathT = 0; tongue = 0; maxCombo = 0;
+  food = free();
   g.cv.onpointerdown = e => touch = g.pos(e);
+  g.cv.onpointermove = e => { if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; if (Math.hypot(dx, dy) > 24) { turn(Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]); touch = p; } };
   g.cv.onpointerup = e => {
-    if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; touch = null;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) {           // 짧게 누르면: 뱀 머리 기준으로 누른 쪽
-      const { cell, ox, oy } = geo(), hx = ox + (body[0][0] + .5) * cell, hy = oy + (body[0][1] + .5) * cell;
-      const ax = p.x - hx, ay = p.y - hy;
-      turn(Math.abs(ax) > Math.abs(ay) ? [Math.sign(ax), 0] : [0, Math.sign(ay)]);
-    } else turn(Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]);
+    if (!touch) return; const p = g.pos(e); touch = null;
+    const { cell, ox, oy } = geo(), hx = ox + (body[0][0] + .5) * cell, hy = oy + (body[0][1] + .5) * cell, ax = p.x - hx, ay = p.y - hy;
+    if (Math.hypot(ax, ay) > cell) turn(Math.abs(ax) > Math.abs(ay) ? [Math.sign(ax), 0] : [0, Math.sign(ay)]);
   };
-  Kit.stat('길이', body.length);
+  Kit.stat('점수', 0); Kit.stat('길이', body.length);
   Kit.loop(step);
 }
-addEventListener('keydown', e => { const d = DIRS[e.key]; if (d && g) { e.preventDefault(); turn(d); } });
+addEventListener('keydown', e => { const d = DIRS[e.key]; if (d && g && alive) { e.preventDefault(); turn(d); } });
 function turn(d) {
-  const last = nextDir[nextDir.length - 1] || dir;
+  const last = queue[queue.length - 1] || dir;
   if ((d[0] === -last[0] && d[1] === -last[1]) || (d[0] === last[0] && d[1] === last[1])) return;
-  if (nextDir.length < 3) nextDir.push(d);
+  if (queue.length < 3) { queue.push(d); Kit.sfx('click'); }
 }
-const free = () => { let p; do p = [Math.random() * N | 0, Math.random() * N | 0]; while (body.some(b => b[0] === p[0] && b[1] === p[1]) || (food && food[0] === p[0] && food[1] === p[1])); return p; };
-function place() { food = free(); if (!gold && Math.random() < .2) gold = { p: free(), t: 60 }; }
-function geo() { const cell = Math.floor(Math.min(g.W, g.H) * .96 / N); return { cell, ox: (g.W - cell * N) / 2, oy: (g.H - cell * N) / 2 }; }
+const occupied = p => body.some(b => b[0] === p[0] && b[1] === p[1]);
+function free() { let p, n = 0; do p = [Math.random() * N | 0, Math.random() * N | 0]; while ((occupied(p) || (food && food[0] === p[0] && food[1] === p[1]) || (bonus && bonus.p[0] === p[0] && bonus.p[1] === p[1])) && ++n < 500); return p; }
+function geo() { const cell = Math.floor(Math.min(g.W - 16, g.H - 16) / N); return { cell, ox: (g.W - cell * N) / 2, oy: (g.H - cell * N) / 2 }; }
+const center = (p, c) => [c.ox + (p[0] + .5) * c.cell, c.oy + (p[1] + .5) * c.cell];
+function speed() { return Math.max(65, 160 - eaten * 2.2) * (slowT > 0 ? 1.6 : 1); }
+function die() {
+  alive = false; deathT = 1; Kit.sfx('boom'); Kit.vibrate(200);
+  const c = geo(), [x, y] = center(body[0], c);
+  g.fx.burst(x, y, { n: 40, color: ['#22c55e', '#86efac', '#facc15'], speed: 7, size: 5 }); g.fx.shake(14); g.fx.flash('#ff3b3b', .35);
+  Kit.wait(1100, () => Kit.over(score, `사과 ${eaten}개 · 길이 ${body.length}`, { stats: [['최대 콤보', '×' + maxCombo], ['길이', body.length]] }));
+}
 function move() {
-  if (nextDir.length) dir = nextDir.shift();
+  if (queue.length) dir = queue.shift();
   const h = [body[0][0] + dir[0], body[0][1] + dir[1]];
-  if (h[0] < 0 || h[1] < 0 || h[0] >= N || h[1] >= N || body.slice(0, -1).some(b => b[0] === h[0] && b[1] === h[1])) {
-    alive = false; Kit.beep(110, 400, 'sawtooth'); navigator.vibrate && navigator.vibrate(150);
-    setTimeout(() => Kit.over(eaten, `길이 ${body.length}`), 600); return;
-  }
-  body.unshift(h);
-  if (h[0] === food[0] && h[1] === food[1]) { eaten++; Kit.beep(800, 70, 'square'); place(); }
-  else if (gold && h[0] === gold.p[0] && h[1] === gold.p[1]) { eaten += 5; body.push(body[body.length - 1], body[body.length - 1]); gold = null; Kit.beep(1200, 150, 'triangle'); }
-  else body.pop();
-  if (gold && --gold.t <= 0) gold = null;
-  Kit.stat('길이', body.length); Kit.stat('점수', eaten);
+  if (h[0] < 0 || h[1] < 0 || h[0] >= N || h[1] >= N || body.slice(0, -1).some(b => b[0] === h[0] && b[1] === h[1])) return die();
+  prev = body.map(p => p.slice());
+  body.unshift(h); prev.unshift(body[1].slice());
+  const c = geo(), [x, y] = center(h, c);
+  if (h[0] === food[0] && h[1] === food[1]) {
+    eaten++; combo = comboT > 0 ? combo + 1 : 1; comboT = 4200; maxCombo = Math.max(maxCombo, combo);
+    const pts = Math.min(5, combo) * (dblT > 0 ? 2 : 1); score += pts;
+    Kit.sfx('coin', Math.min(8, combo)); Kit.vibrate(15);
+    g.fx.burst(x, y, { n: 16, color: ['#ef4444', '#fca5a5', '#fff'], speed: 4 }); g.fx.ring(x, y, { color: '#fff', max: c.cell * 1.4 });
+    g.fx.text(x, y - c.cell * .6, combo > 1 ? `+${pts}  콤보 ×${combo}` : `+${pts}`, { color: combo > 1 ? '#ffd166' : '#fff', size: 18 + Math.min(10, combo * 2) });
+    food = free();
+    if (!bonus && Math.random() < .28) bonus = { ...Kit.pick(BONUS), p: free(), t: 7000 };
+  } else if (bonus && h[0] === bonus.p[0] && h[1] === bonus.p[1]) {
+    if (bonus.k === 'star') { score += 5 * (dblT > 0 ? 2 : 1); body.push(body[body.length - 1].slice()); prev.push(prev[prev.length - 1].slice()); }
+    if (bonus.k === 'slow') slowT = 6000;
+    if (bonus.k === 'dbl') dblT = 8000;
+    Kit.sfx('power'); g.fx.burst(x, y, { n: 30, color: [bonus.c, '#fff'], speed: 6, glow: true }); g.fx.text(x, y - c.cell, bonus.say, { color: bonus.c, size: 26 });
+    bonus = null; body.pop(); prev.pop();
+  } else { body.pop(); prev.pop(); }
+  Kit.stat('점수', score); Kit.stat('길이', body.length);
 }
-function step(dt) {
-  if (alive) { acc += dt * 16.67; const ms = Math.max(70, 170 - eaten * 2.5); while (acc > ms && alive) { acc -= ms; move(); } }
-  const { ctx, W, H } = g, { cell, ox, oy } = geo(), dark = Kit.dark();
-  ctx.fillStyle = dark ? '#0b0620' : '#fdf6ec'; ctx.fillRect(0, 0, W, H);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = (x + y) % 2 ? (dark ? '#1a1238' : '#b9e3a0') : (dark ? '#21174a' : '#a8d98c'); ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell); }
-  ctx.font = cell * .9 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('🍎', ox + (food[0] + .5) * cell, oy + (food[1] + .55) * cell);
-  if (gold) { ctx.globalAlpha = gold.t < 15 && gold.t % 2 ? .3 : 1; ctx.fillText('⭐', ox + (gold.p[0] + .5) * cell, oy + (gold.p[1] + .55) * cell); ctx.globalAlpha = 1; }
-  body.forEach((b, i) => {
-    ctx.fillStyle = i ? `hsl(${140 + (i * 4) % 60} 60% ${45 - Math.min(15, i)}%)` : '#15803d';
-    const pad = i ? cell * .1 : 0;
-    ctx.fillRect(ox + b[0] * cell + pad, oy + b[1] * cell + pad, cell - pad * 2, cell - pad * 2);
-  });
-  const h = body[0]; ctx.fillStyle = '#fff';
-  for (const side of [-1, 1]) {                 // 눈 두 개: 가는 방향 앞쪽, 좌우로 벌려서
-    const ex = .5 + dir[0] * .18 - dir[1] * side * .2, ey = .5 + dir[1] * .18 + dir[0] * side * .2;
-    ctx.beginPath(); ctx.arc(ox + (h[0] + ex) * cell, oy + (h[1] + ey) * cell, cell * .11, 0, 7); ctx.fill();
-  }
+function step(dt, t) {
+  const ms = dt * 16.67;
+  if (alive) {
+    comboT -= ms; slowT -= ms; dblT -= ms; if (comboT <= 0) combo = 0;
+    if (bonus && (bonus.t -= ms) <= 0) bonus = null;
+    acc += ms; let sp = speed(); while (acc > sp && alive) { acc -= sp; move(); sp = speed(); }
+  } else deathT = Math.max(0, deathT - dt * .02);
+  draw(t, alive ? Math.min(1, acc / speed()) : 1);
 }
-Kit.setup({ countdown: true, game: 'snake', title: '꼬리 늘리기 뱀', emoji: '🐍', unit: '점',
-  help: '화면을 밀거나(또는 방향키) 뱀이 갈 방향을 바꿔요. 🍎 먹으면 1점, ⭐ 먹으면 5점! 벽이나 자기 몸에 부딪히면 끝나요.', onStart: start });
+function draw(t, k) {
+  const { ctx, W, H } = g, c = geo(), { cell, ox, oy } = c, dark = Kit.dark();
+  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#120a2e', '#05030f'] : ['#d9f99d', '#86c56a']); ctx.fillRect(0, 0, W, H);
+  // 판
+  D.shadow(ctx, 30, '#0006', 10); ctx.fillStyle = dark ? '#1b1340' : '#7cc45c'; D.rr(ctx, ox - 8, oy - 8, cell * N + 16, cell * N + 16, 18); ctx.fill(); D.noShadow(ctx);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = (x + y) % 2 ? (dark ? '#231a52' : '#a3e07f') : (dark ? '#2b2160' : '#b5ea90'); ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell); }
+  if (slowT > 0) { ctx.fillStyle = 'rgba(6,214,160,.12)'; ctx.fillRect(ox, oy, cell * N, cell * N); }
+  if (dblT > 0) { ctx.strokeStyle = `rgba(76,201,240,${.5 + .3 * Math.sin(t / 120)})`; ctx.lineWidth = 4; D.rr(ctx, ox - 4, oy - 4, cell * N + 8, cell * N + 8, 14); ctx.stroke(); }
+  // 사과
+  const bob = Math.sin(t / 250) * cell * .05;
+  { const [x, y] = center(food, c); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y + cell * .35, cell * .3, cell * .1, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = D.rgrad(ctx, x - cell * .12, y - cell * .12 + bob, 1, cell * .42, ['#ff8a8a', '#e11d48', '#9f1239']); ctx.beginPath(); ctx.arc(x, y + bob, cell * .36, 0, 7); ctx.fill();
+    ctx.fillStyle = '#15803d'; ctx.beginPath(); ctx.ellipse(x + cell * .12, y - cell * .38 + bob, cell * .14, cell * .07, -.6, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(x - cell * .12, y - cell * .12 + bob, cell * .08, 0, 7); ctx.fill(); }
+  // 보너스
+  if (bonus) { const [x, y] = center(bonus.p, c), blink = bonus.t < 2000 && (t / 120 | 0) % 2;
+    if (!blink) { ctx.fillStyle = D.rgrad(ctx, x, y, 0, cell * .8, [bonus.c + 'aa', bonus.c + '00']); ctx.beginPath(); ctx.arc(x, y, cell * .8, 0, 7); ctx.fill();
+      ctx.font = cell * .8 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(bonus.icon, x, y + bob * 2); }
+    ctx.strokeStyle = bonus.c; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, cell * .55, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * bonus.t / 7000); ctx.stroke(); }
+  // 뱀: 칸 사이를 부드럽게
+  const pts = body.map((b, i) => { const p = prev[i] || b; return [ox + (p[0] + (b[0] - p[0]) * k + .5) * cell, oy + (p[1] + (b[1] - p[1]) * k + .5) * cell]; });
+  const flashDead = !alive && (t / 90 | 0) % 2;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.lineWidth = cell * .78; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1] + 4) : ctx.moveTo(p[0], p[1] + 4)); ctx.stroke();
+  for (let i = pts.length - 1; i > 0; i--) {
+    const a = pts[i], b = pts[i - 1], f = i / pts.length;
+    ctx.strokeStyle = flashDead ? '#fff' : `hsl(${dblT > 0 ? 195 : 140 - f * 40} 70% ${48 - f * 14}%)`; ctx.lineWidth = cell * (.78 - f * .25);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    if (i % 2 === 0) { ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(a[0], a[1] - cell * .12, cell * .12 * (1 - f * .5), 0, 7); ctx.fill(); }
+  }
+  // 머리
+  const [hx, hy] = pts[0], dx = dir[0], dy = dir[1];
+  ctx.fillStyle = flashDead ? '#fff' : (dblT > 0 ? '#0ea5e9' : '#16a34a'); ctx.beginPath(); ctx.arc(hx, hy, cell * .46, 0, 7); ctx.fill();
+  if (alive && (t / 600 | 0) % 3 === 0) { ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(hx + dx * cell * .4, hy + dy * cell * .4); ctx.lineTo(hx + dx * cell * .7, hy + dy * cell * .7); ctx.stroke(); }
+  for (const s of [-1, 1]) {
+    const ex = hx + dx * cell * .15 - dy * s * cell * .2, ey = hy + dy * cell * .15 + dx * s * cell * .2;
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, cell * .13, 0, 7); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(ex + dx * cell * .05, ey + dy * cell * .05, alive ? cell * .07 : cell * .03, 0, 7); ctx.fill();
+  }
+  // 콤보 막대
+  if (combo > 1 && alive) { const w = cell * N * .4 * Math.max(0, comboT / 4200); ctx.fillStyle = 'rgba(0,0,0,.3)'; D.rr(ctx, W / 2 - cell * N * .2, oy + 6, cell * N * .4, 8, 4); ctx.fill(); ctx.fillStyle = '#ffd166'; D.rr(ctx, W / 2 - cell * N * .2, oy + 6, w, 8, 4); ctx.fill(); D.text(ctx, '콤보 ×' + combo, W / 2, oy + 26, 16, '#ffd166', { stroke: '#0008' }); }
+}
+Kit.setup({ game: 'snake', title: '꼬리 늘리기 뱀', emoji: '🐍', unit: '점', countdown: true,
+  help: '사과를 먹고 꼬리를 늘려요. 벽이나 내 몸에 부딪히면 끝!',
+  tips: ['화면을 밀거나 방향키로 방향 바꾸기', '빨리 연달아 먹으면 콤보로 점수 최대 5배', '⭐ +5점 · 🐢 잠깐 느리게 · 💎 8초 동안 점수 2배'], onStart: start });
 </script>
 </body>
 </html>
