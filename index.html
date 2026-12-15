@@ -29,11 +29,15 @@ img{width:100%;height:100%;object-fit:cover;display:block}
 @media (min-width:640px){:root[data-theme="dark"] ul{grid-template-columns:repeat(3,minmax(0,1fr))}}
 h1{display:flex;align-items:center;gap:12px}
 h1 .logo{width:52px;height:52px;border-radius:12px;flex:none}
+#visitors{margin:14px 0 0;font-size:18px}
+#visitors b{font-weight:400;font-size:22px}
+#list{margin-top:18px}
 </style>
 </head>
 <body>
 <main>
 <header><h1><img class="logo" src="icon-192.png" alt="">정우의 게임</h1><button id="mode" type="button"></button></header>
+<p id="visitors" aria-live="polite" title="지금 접속 중인 사람 / 한 번이라도 접속한 사람">👥 접속 중 <b id="now">–</b> / 누적 <b id="total">–</b></p>
 <ul id="list"></ul>
 </main>
 <script>
@@ -69,6 +73,24 @@ btn.onclick = () => {
 };
 media.addEventListener('change', apply);
 apply();
+</script>
+<script type="module">
+// 접속자 수: 기기(브라우저)마다 임의 번호를 하나 만들어 셉니다.
+let id = null;
+try { id = localStorage.getItem('visitorId'); } catch {}
+if (!id) {
+  id = '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
+  try { localStorage.setItem('visitorId', id); } catch {}
+}
+const show = (key, n) => document.getElementById(key).textContent = n.toLocaleString('ko-KR') + '명';
+try {
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  const db = createClient('https://nkeeayhodmauifevmaga.supabase.co', 'sb_publishable_u7M3MApb_n-h-5gAUe4rTg_fN2kj4yW', { auth: { persistSession: false } });
+  db.rpc('hub_visit', { p_id: id }).then(({ data, error }) => { if (!error) show('total', Number(data)); });
+  const room = db.channel('hub-online', { config: { presence: { key: id } } });
+  room.on('presence', { event: 'sync' }, () => show('now', Object.keys(room.presenceState()).length))
+      .subscribe(status => { if (status === 'SUBSCRIBED') room.track({}); });
+} catch (e) { console.warn('접속자 수를 불러오지 못했습니다', e); }
 </script>
 </body>
 </html>
