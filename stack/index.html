@@ -6,92 +6,111 @@
 <title>탑 쌓기</title>
 <link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
-<style>
-canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;touch-action:none}
-</style>
 </head>
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-const H = 28;               // 블록 높이(논리 픽셀)
-let cv, ctx, W, VH, tower, cur, dir, speed, cam, raf, alive, last, cuts;
-function hue(i) { return `hsl(${(i * 23 + 200) % 360} 75% 58%)`; }
+const BH = 26, DEP = 14;           // 블록 높이, 옆면 깊이(입체감)
+const { vgrad, text } = Kit.draw;
+let g, tower, cur, dir, speed, cam, alive, cuts, perfect, bestPerfect, stars, scoreTxt;
+const hue = (i, l) => `hsl(${(i * 9 + 190) % 360} 70% ${l || 58}%)`;
 function start() {
-  const stage = document.getElementById('stage');
-  stage.innerHTML = '<canvas aria-label="탑 쌓기 화면. 누르면 블록이 떨어져요"></canvas>';
-  cv = stage.querySelector('canvas');
-  ctx = cv.getContext('2d');
-  size();
-  const w0 = Math.min(W * .6, 260);
-  tower = [{ x: (W - w0) / 2, w: w0 }];
-  cuts = [];
-  speed = 2.4; cam = 0; alive = true;
-  newBlock();
-  Kit.stat('층', 0);
-  cv.onpointerdown = drop;
-  last = performance.now();
-  cancelAnimationFrame(raf);
-  loop(last);
+  g = Kit.canvas('탑 쌓기 화면. 누르면 블록이 떨어져요');
+  const w0 = Math.min(g.W * .58, 250);
+  tower = [{ x: (g.W - w0) / 2, w: w0, t: 1 }];
+  cuts = []; speed = 2.3; cam = 0; alive = true; perfect = 0; bestPerfect = 0;
+  stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.6 + .4 }));
+  newBlock(); Kit.stat('층', 0); Kit.stat('연속', 0);
+  g.cv.onpointerdown = drop;
+  Kit.loop(step);
 }
-function size() {
-  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
-  W = r.width; VH = r.height;
-  cv.width = W * d; cv.height = VH * d;
-  ctx.setTransform(d, 0, 0, d, 0, 0);
-}
-addEventListener('resize', () => cv && size());
-addEventListener('keydown', e => { if (e.code === 'Space' && cv) { e.preventDefault(); drop(); } });
+addEventListener('keydown', e => { if ((e.code === 'Space' || e.key === 'Enter') && g && Kit.playing) { e.preventDefault(); drop(); } });
 function newBlock() {
   const top = tower[tower.length - 1];
   dir = tower.length % 2 ? 1 : -1;
-  cur = { x: dir > 0 ? -top.w : W, w: top.w };
+  cur = { x: dir > 0 ? -top.w : g.W, w: top.w };
 }
+const yOf = i => g.H - 90 - (i + 1) * BH + cam;
 function drop() {
-  if (!alive) return;
-  const top = tower[tower.length - 1];
+  if (!alive || Kit.paused) return;
+  const top = tower[tower.length - 1], i = tower.length;
   const l = Math.max(cur.x, top.x), r = Math.min(cur.x + cur.w, top.x + top.w);
-  if (r - l <= 0) { alive = false; cuts.push({ x: cur.x, w: cur.w, y: tower.length, vy: 0 }); Kit.beep(120, 300, 'sawtooth'); setTimeout(() => Kit.over(tower.length - 1), 700); return; }
-  let nx = l, nw = r - l;
-  if (Math.abs(cur.x - top.x) < 4) { nx = top.x; nw = top.w; Kit.beep(990, 120, 'square'); }   // 거의 딱 맞으면 그대로 인정
-  else {
-    Kit.beep(520 + tower.length * 8, 90);
-    const cx = cur.x < top.x ? cur.x : r, cw = cur.w - nw;
-    cuts.push({ x: cx, w: cw, y: tower.length, vy: 0 });
+  if (r - l <= 0) {
+    alive = false; cuts.push({ x: cur.x, w: cur.w, i, vy: 0, fall: 0, rot: 0, vr: (cur.x < top.x ? -1 : 1) * .05 });
+    Kit.sfx('lose'); g.fx.shake(10);
+    Kit.wait(1100, () => Kit.over(tower.length - 1, `${tower.length - 1}층 탑을 쌓았어요`, { stats: [['최고 연속 완벽', bestPerfect], ['남은 폭', Math.round(top.w / tower[0].w * 100) + '%']] }));
+    return;
   }
-  tower.push({ x: nx, w: nw });
-  Kit.stat('층', tower.length - 1);
-  speed = Math.min(2.4 + tower.length * .09, 7);
+  let nx = l, nw = r - l;
+  const y = yOf(i);
+  if (Math.abs(cur.x - top.x) < 5) {
+    nx = top.x; nw = top.w; perfect++; bestPerfect = Math.max(bestPerfect, perfect);
+    if (perfect >= 3) { const grow = Math.min(14, tower[0].w - nw); nx -= grow / 2; nw += grow; }   // 3연속 완벽부터 블록이 조금씩 다시 커져요
+    Kit.tone(440 * Math.pow(2, Math.min(perfect, 12) / 12), 160, 'triangle', .25);
+    g.fx.ring(nx + nw / 2, y + BH / 2, { color: '#fff', max: nw * .7, width: 5 });
+    g.fx.text(nx + nw / 2, y - 14, perfect >= 3 ? `완벽! ×${perfect} 🔼` : `완벽! ×${perfect}`, { color: '#fde047', size: 22 });
+    g.fx.burst(nx + nw / 2, y, { n: 12, color: ['#fff', '#fde047'], speed: 4, gravity: .05 });
+    Kit.vibrate(25);
+  } else {
+    perfect = 0;
+    Kit.sfx('pop'); Kit.vibrate(10);
+    const cx = cur.x < top.x ? cur.x : r, cw = cur.w - nw;
+    cuts.push({ x: cx, w: cw, i, vy: -1, fall: 0, rot: 0, vr: (cur.x < top.x ? -1 : 1) * (.02 + Math.random() * .03) });
+    g.fx.burst(cur.x < top.x ? l : r, y + BH / 2, { n: 6, color: hue(i), speed: 2 });
+  }
+  tower.push({ x: nx, w: nw, t: 0 });
+  Kit.stat('층', tower.length - 1); Kit.stat('연속', perfect);
+  if ((tower.length - 1) % 25 === 0) { Kit.sfx('levelup'); g.fx.text(g.W / 2, g.H * .3, `${tower.length - 1}층 돌파!`, { color: '#fff', size: 34, decay: .012 }); }
+  speed = Math.min(2.3 + tower.length * .085, 7.5);
   newBlock();
 }
-function loop(t) {
-  const dt = Math.min(32, t - last) / 16.67; last = t;
+function block(c, x, y, w, i, a) {
+  c.globalAlpha = a === undefined ? 1 : a;
+  c.fillStyle = hue(i, 44); c.beginPath(); c.moveTo(x + w, y); c.lineTo(x + w + DEP * .6, y - DEP * .5); c.lineTo(x + w + DEP * .6, y + BH - DEP * .5); c.lineTo(x + w, y + BH); c.fill();
+  c.fillStyle = hue(i, 70); c.beginPath(); c.moveTo(x, y); c.lineTo(x + DEP * .6, y - DEP * .5); c.lineTo(x + w + DEP * .6, y - DEP * .5); c.lineTo(x + w, y); c.fill();
+  c.fillStyle = vgrad(c, y, y + BH, [hue(i, 62), hue(i, 52)]); c.fillRect(x, y, w, BH);
+  c.fillStyle = '#ffffff22'; c.fillRect(x, y, w, 3);
+  c.globalAlpha = 1;
+}
+function step(dt) {
+  const { ctx, W, H } = g;
   if (alive) {
     cur.x += dir * speed * dt;
-    const top = tower[tower.length - 1];
-    if (cur.x > W - cur.w * .2 && dir > 0) dir = -1;
-    if (cur.x < -cur.w * .8 && dir < 0) dir = 1;
+    if (cur.x > W - cur.w * .15 && dir > 0) dir = -1;
+    if (cur.x < -cur.w * .85 && dir < 0) dir = 1;
   }
-  const want = Math.max(0, (tower.length + 1) * H - VH * .55);
-  cam += (want - cam) * .1 * dt;
-  ctx.clearRect(0, 0, W, VH);
-  const g = ctx.createLinearGradient(0, 0, 0, VH);
-  const dark = document.documentElement.dataset.theme === 'dark';
-  g.addColorStop(0, dark ? '#1a1238' : '#bfe3ff'); g.addColorStop(1, dark ? '#0b0620' : '#fdf6ec');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, VH);
-  const yOf = i => VH - (i + 1) * H + cam;
-  tower.forEach((b, i) => { ctx.fillStyle = hue(i); ctx.fillRect(b.x, yOf(i), b.w, H - 2); });
-  if (alive) { ctx.fillStyle = hue(tower.length); ctx.fillRect(cur.x, yOf(tower.length), cur.w, H - 2); }
-  cuts = cuts.filter(c => (c.vy += .5 * dt, c.fall = (c.fall || 0) + c.vy * dt, yOf(c.y) + c.fall < VH + 40));
-  cuts.forEach(c => { ctx.fillStyle = hue(c.y); ctx.globalAlpha = .7; ctx.fillRect(c.x, yOf(c.y) + c.fall, c.w, H - 2); ctx.globalAlpha = 1; });
-  ctx.fillStyle = dark ? '#fff' : '#2a2118';
-  ctx.font = '48px Jua, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(tower.length - 1, W / 2, 64);
-  raf = requestAnimationFrame(loop);
+  const want = Math.max(0, (tower.length + 1) * BH - (H - 90) * .55);
+  cam += (want - cam) * .08 * (dt || 0);
+  // 하늘: 올라갈수록 노을 → 밤 → 우주
+  const h = Math.min(1, tower.length / 80), dark = Kit.dark();
+  const sky = h < .5 ? (dark ? ['#1e1b4b', '#312e81'] : ['#7dd3fc', '#fde68a']) : ['#0f0a2e', '#3b0764'];
+  ctx.fillStyle = vgrad(ctx, 0, H, sky); ctx.fillRect(0, 0, W, H);
+  if (h > .3 || dark) for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, (h - .3) * 3 + (dark ? .6 : 0)) * (.5 + .5 * Math.sin(performance.now() / 500 + s.x * 30))})`; ctx.fillRect(s.x * W, (s.y * H + cam * .1) % H, s.s, s.s); }
+  // 땅
+  const gy = H - 90 + cam;
+  if (gy < H + 10) { ctx.fillStyle = dark ? '#14532d' : '#4ade80'; ctx.fillRect(0, gy, W, H); ctx.fillStyle = dark ? '#166534' : '#22c55e'; ctx.fillRect(0, gy, W, 6); }
+  // 탑
+  const from = Math.max(0, Math.floor(cam / BH) - 2);
+  for (let i = from; i < tower.length; i++) {
+    const b = tower[i]; b.t = Math.min(1, b.t + .15 * (dt || 1));
+    const y = yOf(i) - (1 - b.t) * 10; block(ctx, b.x, y, b.w, i);
+  }
+  if (alive) {
+    const top = tower[tower.length - 1], y = yOf(tower.length);
+    ctx.fillStyle = '#ffffff22'; ctx.fillRect(top.x, y, top.w, BH);  // 놓일 자리 가이드
+    block(ctx, cur.x, y, cur.w, tower.length);
+  }
+  for (const c of cuts) { c.vy += .45 * (dt || 0); c.fall += c.vy * (dt || 0); c.rot += c.vr * (dt || 0); ctx.save(); ctx.translate(c.x + c.w / 2, yOf(c.i) + c.fall + BH / 2); ctx.rotate(c.rot); block(ctx, -c.w / 2, -BH / 2, c.w, c.i, .85); ctx.restore(); }
+  cuts = cuts.filter(c => yOf(c.i) + c.fall < H + 80);
+  text(ctx, String(tower.length - 1), W / 2, 56, 52, '#fff', { stroke: '#0004', lw: 6 });
+  if (perfect >= 2) text(ctx, `완벽 연속 ${perfect}`, W / 2, 92, 16, '#fde047', { stroke: '#0005' });
 }
-Kit.setup({ pausable: false, game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
-  help: '움직이는 블록을 눌러 떨어뜨려요. 아래 블록에서 벗어난 부분은 잘려 나가요. 얼마나 높이 쌓을 수 있을까요?', onStart: start });
+Kit.setup({ game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
+  help: '움직이는 블록을 눌러(스페이스) 떨어뜨려요. 아래 블록에서 벗어난 부분은 잘려 나가요. 얼마나 높이 쌓을 수 있을까요?',
+  tips: ['딱 맞추면 "완벽!" — 잘리지 않아요', '완벽을 3번 이어가면 블록이 다시 조금씩 커져요', '올라갈수록 빨라지고 하늘이 바뀌어요'],
+  onStart: start });
 </script>
 </body>
 </html>

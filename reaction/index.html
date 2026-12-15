@@ -7,13 +7,25 @@
 <link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 <style>
-#pad{position:absolute;inset:12px;border-radius:24px;border:0;color:#fff;font-size:clamp(26px,7vw,44px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:pointer;text-align:center;padding:16px}
+#pad{position:absolute;inset:12px;border-radius:28px;border:0;color:#fff;font-size:clamp(28px,8vw,48px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:pointer;text-align:center;padding:16px;transition:background .12s;overflow:hidden;box-shadow:inset 0 -10px 0 #0002;-webkit-tap-highlight-color:transparent;font-family:Jua,sans-serif}
 #pad small{font-size:clamp(16px,4.5vw,22px);opacity:.9}
-#pad.wait{background:#d63c3c}
-#pad.go{background:#18a957}
-#pad.info{background:#2457f5}
-#dots{display:flex;gap:8px;font-size:16px}
-#dots span{min-width:58px;padding:4px 6px;border-radius:8px;background:#fff3}
+#pad .ic{font-size:clamp(50px,16vw,90px);line-height:1}
+#pad.wait{background:radial-gradient(circle at 50% 40%,#f87171,#b91c1c)}
+#pad.wait .ic{animation:kpulse 1.2s infinite}
+#pad.go{background:radial-gradient(circle at 50% 40%,#4ade80,#15803d)}
+#pad.go .ic{animation:kzoom .25s}
+#pad.info{background:radial-gradient(circle at 50% 40%,#818cf8,#3730a3)}
+#pad.early{background:radial-gradient(circle at 50% 40%,#fb923c,#c2410c)}
+@keyframes kpulse{50%{transform:scale(.9);opacity:.7}}
+@keyframes kzoom{from{transform:scale(2)}}
+#dots{display:flex;gap:6px;font-size:15px;flex-wrap:wrap;justify-content:center}
+#dots span{min-width:58px;padding:5px 7px;border-radius:10px;background:#fff3}
+#dots span.cur{background:#fff;color:#3730a3}
+#dots span.best{background:#fde047;color:#713f12}
+#grade{font-size:clamp(18px,5vw,26px);padding:6px 16px;border-radius:999px;background:#fff3}
+#ring{position:absolute;left:50%;top:50%;width:10px;height:10px;border-radius:50%;border:4px solid #fff;transform:translate(-50%,-50%);opacity:0;pointer-events:none}
+#ring.on{animation:kring .5s ease-out}
+@keyframes kring{from{opacity:1;width:10px;height:10px}to{opacity:0;width:420px;height:420px}}
 </style>
 </head>
 <body>
@@ -22,57 +34,65 @@
 <script src="../kit.js"></script>
 <script>
 const ROUNDS = 5;
-let pad, state, times, goAt, timer;
+let pad, state, times, goAt, cancel, fakes;
+const grade = ms => ms < 180 ? ['🚀', '번개급!'] : ms < 230 ? ['⚡', '아주 빨라요'] : ms < 290 ? ['😎', '빨라요'] : ms < 360 ? ['🙂', '보통'] : ['🐢', '조금 느려요'];
 function start() {
   document.getElementById('stage').innerHTML = '<button id="pad"></button>';
   pad = document.getElementById('pad');
   pad.onpointerdown = press;
-  times = [];
+  times = []; fakes = 0;
   next();
 }
-function draw(cls, big, small) {
+addEventListener('keydown', e => { if ((e.code === 'Space' || e.key === 'Enter') && pad && pad.isConnected && Kit.playing) { e.preventDefault(); press(e); } });
+function draw(cls, ic, big, small, extra) {
   pad.className = cls;
-  const dots = Array.from({ length: ROUNDS }, (_, i) => `<span>${times[i] ? times[i] + 'ms' : (i + 1) + '회'}</span>`).join('');
-  pad.innerHTML = `<div>${big}</div><small>${small}</small><div id="dots">${dots}</div>`;
+  const best = times.length ? Math.min(...times) : 0;
+  const dots = Array.from({ length: ROUNDS }, (_, i) => `<span class="${i === times.length && state !== 'done' ? 'cur' : times[i] === best && best ? 'best' : ''}">${times[i] ? times[i] + 'ms' : (i + 1) + '회'}</span>`).join('');
+  pad.innerHTML = `<div class="ic">${ic}</div><div>${big}</div>${small ? `<small>${small}</small>` : ''}${extra || ''}<div id="dots">${dots}</div><div id="ring"></div>`;
 }
 function next() {
   state = 'wait';
-  draw('wait', '기다려요…', '초록색이 되면 바로 누르세요!');
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    state = 'go';
-    goAt = performance.now();
-    draw('go', '지금!', '');
-    Kit.beep(880, 80);
-  }, 1500 + Math.random() * 2500);
+  draw('wait', '✋', '기다려요…', '초록색이 되면 바로 누르세요!');
+  cancel && cancel();
+  const delay = 1500 + Math.random() * 2500;
+  // 3회차부터 가끔 노란 속임수가 나와요 (누르면 안 돼요)
+  if (times.length >= 2 && Math.random() < .35) Kit.wait(delay * .5, () => { if (state === 'wait') { pad.className = 'early'; pad.querySelector('.ic').textContent = '🟡'; Kit.wait(350, () => { if (state === 'wait') draw('wait', '✋', '기다려요…', '노란색은 속임수!'); }); } });
+  cancel = Kit.wait(delay, () => {
+    state = 'go'; goAt = performance.now();
+    draw('go', '👆', '지금!', '');
+    Kit.sfx('go');
+  });
 }
 function press(e) {
-  e.preventDefault();
+  e.preventDefault && e.preventDefault();
   if (state === 'wait') {
-    clearTimeout(timer);
-    state = 'early';
-    Kit.beep(150, 200, 'sawtooth');
-    draw('info', '너무 빨라요! 😅', '눌러서 이번 회를 다시 해요');
+    cancel && cancel(); state = 'early'; Kit.sfx('error'); Kit.vibrate(100);
+    draw('early', '😅', '너무 빨라요!', '눌러서 이번 회를 다시 해요');
   } else if (state === 'go') {
     const ms = Math.round(performance.now() - goAt);
     times.push(ms);
+    const [ic, word] = grade(ms);
+    Kit.sfx(ms < 230 ? 'good' : 'click');
     if (times.length >= ROUNDS) {
       state = 'done';
-      const avg = Math.round(times.reduce((a, b) => a + b, 0) / times.length);
-      draw('info', `평균 ${avg}ms`, '');
+      const avg = Math.round(times.reduce((a, b) => a + b, 0) / times.length), [ic2, w2] = grade(avg);
       Kit.stat('평균', avg + 'ms');
-      // 사람이 100ms보다 빠르기는 어려워서, 그보다 빠르면 기록으로 치지 않아요.
-      Kit.over(avg < 100 ? null : avg, avg < 100 ? '100ms보다 빠른 기록은 랭킹에 올리지 않아요.' : `기록: ${times.join(', ')}ms`);
+      draw('info', ic2, `평균 ${avg}ms`, '', `<div id="grade">${w2}</div>`);
+      Kit.sfx('win');
+      Kit.wait(900, () => Kit.over(avg < 100 ? null : avg, avg < 100 ? '100ms보다 빠른 기록은 랭킹에 올리지 않아요.' : `${w2} 평균 ${avg}ms`, { stats: [['가장 빠름', Math.min(...times) + 'ms'], ['가장 느림', Math.max(...times) + 'ms']] }));
     } else {
       state = 'shown';
-      draw('info', `${ms}ms`, '눌러서 다음 회로');
+      draw('info', ic, `${ms}ms`, '눌러서 다음 회로', `<div id="grade">${word}</div>`);
     }
+    const r = pad.querySelector('#ring'); r && r.classList.add('on');
   } else if (state === 'early' || state === 'shown') {
-    next();
+    Kit.sfx('tap'); next();
   }
 }
-Kit.setup({ pausable: false, game: 'reaction', title: '반응속도 측정기', emoji: '⚡', unit: 'ms', lowBetter: true,
-  help: '화면이 초록색으로 바뀌는 순간 누르세요. 5번 평균이 기록이고, 숫자가 작을수록 좋아요.', onStart: start });
+Kit.setup({ game: 'reaction', title: '반응속도 측정기', emoji: '⚡', unit: 'ms', lowBetter: true, pausable: false,
+  help: '화면이 초록색으로 바뀌는 순간 누르세요. 5번 평균이 기록이고, 숫자가 작을수록 좋아요.',
+  tips: ['빨간 화면에서 누르면 그 회는 다시 해요', '3회차부터 노란 속임수가 나와요', '스페이스·엔터로도 누를 수 있어요', '200ms 안쪽이면 아주 빠른 편이에요'],
+  onStart: start });
 </script>
 </body>
 </html>

@@ -8,11 +8,18 @@
 <link rel="stylesheet" href="../kit.css">
 <style>
 #wrap{display:grid;gap:14px;justify-items:center}
-#msg{font-size:22px;min-height:30px}
-#board{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:min(86vw,56vh,420px)}
-.pad{aspect-ratio:1;border:0;border-radius:24px;cursor:pointer;opacity:.45;transition:opacity .08s,transform .08s;font-size:40px}
-.pad.on{opacity:1;transform:scale(1.04);box-shadow:0 0 28px currentColor}
+#msg{font-size:22px;min-height:30px;font-weight:700;transition:color .2s}
+#dots{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:min(90vw,420px);min-height:12px}
+#dots b{width:10px;height:10px;border-radius:50%;background:#0002;transition:.15s}
+#dots b.ok{background:#22c55e;transform:scale(1.2)}
+#board{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:14px;width:min(86vw,54vh,420px);padding:16px;border-radius:50%;background:radial-gradient(circle,#2a2350,#16112e);box-shadow:0 14px 34px #0005,inset 0 0 0 6px #3b3270}
+.pad{aspect-ratio:1;border:0;cursor:pointer;filter:brightness(.55) saturate(.8);transition:filter .08s,transform .08s;font-size:clamp(30px,9vw,46px);box-shadow:inset 0 -8px 0 #0003,inset 0 6px 0 #fff3}
+.pad:nth-child(1){border-radius:100% 16px 16px 16px}.pad:nth-child(2){border-radius:16px 100% 16px 16px}.pad:nth-child(3){border-radius:16px 16px 16px 100%}.pad:nth-child(4){border-radius:16px 16px 100% 16px}
+.pad.on{filter:brightness(1.25) saturate(1.2);transform:scale(1.05);box-shadow:0 0 34px currentColor,inset 0 6px 0 #fff6}
+#hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:28%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3b3270,#0f0b22);display:flex;align-items:center;justify-content:center;color:#fff;font:clamp(22px,7vw,36px) Jua,sans-serif;box-shadow:0 0 0 6px #2a2350,0 6px 14px #0006;pointer-events:none}
 #board.lock .pad{cursor:default}
+#board.bad{animation:kbad .4s}
+@keyframes kbad{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 </style>
 </head>
 <body>
@@ -26,65 +33,72 @@ const PADS = [
   { color: '#3b82f6', tone: 494, mark: '💧' },
   { color: '#eab308', tone: 587, mark: '⭐' },
 ];
-let seq, step, lock, pads;
-const wait = ms => new Promise(r => setTimeout(r, ms));
+let seq, step, lock, pads, lives;
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => Kit.wait(ms, r));
 function start() {
-  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="msg"></div><div id="board"></div></div>';
-  const board = document.getElementById('board');
+  $('stage').innerHTML = '<div id="wrap"><div id="msg"></div><div id="board"><div id="hub">0</div></div><div id="dots"></div></div>';
+  const board = $('board');
   pads = PADS.map((p, i) => {
     const b = document.createElement('button');
-    b.className = 'pad';
-    b.style.background = p.color; b.style.color = p.color;
-    b.textContent = p.mark;
-    b.setAttribute('aria-label', p.mark);
-    b.onpointerdown = () => press(i);
-    board.append(b);
+    b.className = 'pad'; b.style.background = p.color; b.style.color = p.color; b.textContent = p.mark; b.setAttribute('aria-label', p.mark);
+    b.onpointerdown = e => { e.preventDefault(); press(i); };
+    board.insertBefore(b, $('hub'));
     return b;
   });
-  seq = [];
-  Kit.stat('단계', 0);
+  seq = []; lives = 1;
+  Kit.stat('단계', 0); Kit.stat('기회', '💚');
   round();
 }
+addEventListener('keydown', e => { const k = '1234'.indexOf(e.key); const k2 = ['q', 'w', 'a', 's'].indexOf(e.key); if (pads && (k >= 0 || k2 >= 0)) press(k >= 0 ? k : k2); });
 async function flash(i, ms) {
   pads[i].classList.add('on');
-  Kit.beep(PADS[i].tone, ms);
+  Kit.tone(PADS[i].tone, ms, 'triangle', .3); Kit.tone(PADS[i].tone * 2, ms, 'sine', .08);
   await wait(ms);
   pads[i].classList.remove('on');
 }
-async function round() {
-  lock = true;
-  document.getElementById('board').classList.add('lock');
-  seq.push(Math.random() * 4 | 0);
-  document.getElementById('msg').textContent = '잘 보세요 👀';
-  await wait(600);
-  const ms = Math.max(220, 520 - seq.length * 18);
-  for (const i of seq) { await flash(i, ms); await wait(ms * .35); }
-  step = 0; lock = false;
-  document.getElementById('board').classList.remove('lock');
-  document.getElementById('msg').textContent = '이제 따라 누르세요!';
+function msg(t, c) { $('msg').textContent = t; $('msg').style.color = c || ''; }
+function dots() { $('dots').innerHTML = seq.map((_, k) => `<b class="${k < step ? 'ok' : ''}"></b>`).join(''); }
+async function round(replay) {
+  lock = true; $('board').classList.add('lock');
+  if (!replay) seq.push(Math.random() * 4 | 0);
+  step = 0; dots(); $('hub').textContent = seq.length;
+  msg(replay ? '한 번 더 보여줄게요 👀' : '잘 보세요 👀');
+  await wait(700);
+  const ms = Math.max(200, 520 - seq.length * 20);
+  for (const i of seq) { if (!pads[0].isConnected) return; await flash(i, ms); await wait(ms * .35); }
+  lock = false; $('board').classList.remove('lock');
+  msg('이제 따라 누르세요!', '#7c3aed');
 }
 async function press(i) {
-  if (lock) return;
-  flash(i, 180);
+  if (lock || !Kit.playing || Kit.paused) return;
+  flash(i, 170);
   if (i !== seq[step]) {
-    lock = true;
-    Kit.beep(110, 400, 'sawtooth');
-    document.getElementById('msg').textContent = '앗, 틀렸어요!';
-    await wait(500);
-    Kit.over(seq.length - 1, `${seq.length - 1}단계까지 성공했어요.`);
+    lock = true; Kit.sfx('error'); Kit.vibrate(120);
+    $('board').classList.remove('bad'); void $('board').offsetWidth; $('board').classList.add('bad');
+    if (lives > 0) { lives--; Kit.stat('기회', '🤍'); msg('앗! 한 번 봐줄게요', '#f97316'); await wait(900); return round(true); }
+    msg('앗, 틀렸어요!', '#ef4444'); Kit.sfx('lose');
+    pads[seq[step]].classList.add('on'); await wait(700); pads[seq[step]].classList.remove('on');
+    Kit.over(seq.length - 1, `${seq.length - 1}단계까지 성공했어요.`, { stats: [['정답 칸', PADS[seq[step]].mark]] });
     return;
   }
-  step++;
+  step++; dots();
   if (step === seq.length) {
     lock = true;
     Kit.stat('단계', seq.length);
-    document.getElementById('msg').textContent = '좋아요! 👍';
-    await wait(700);
+    const big = seq.length % 5 === 0;
+    msg(big ? `🎉 ${seq.length}단계 돌파!` : '좋아요! 👍', '#16a34a');
+    Kit.sfx(big ? 'levelup' : 'good');
+    if (big) { Kit.confetti(40); if (lives < 1) { lives = 1; Kit.stat('기회', '💚'); } }
+    $('hub').animate([{ transform: 'translate(-50%,-50%) scale(1.25)' }, { transform: 'translate(-50%,-50%)' }], { duration: 300 });
+    await wait(750);
     round();
   }
 }
-Kit.setup({ pausable: false, game: 'memory', title: '순서 기억하기', emoji: '🧠', unit: '단계',
-  help: '불이 켜지는 순서를 기억했다가 똑같이 누르세요. 단계마다 하나씩 늘어나요.', onStart: start });
+Kit.setup({ game: 'memory', title: '순서 기억하기', emoji: '🧠', unit: '단계', pausable: false,
+  help: '불이 켜지는 순서를 기억했다가 똑같이 누르세요. 단계마다 하나씩 늘어나요.',
+  tips: ['한 번은 틀려도 다시 보여줘요 (💚)', '5단계마다 기회가 다시 채워져요', '키보드 1·2·3·4 또는 Q·W·A·S로도 눌러요', '단계가 올라갈수록 빨라져요'],
+  onStart: start });
 </script>
 </body>
 </html>
