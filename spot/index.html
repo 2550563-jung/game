@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>숨은 그림 찾기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 8px 8px}
+#time{width:100%;max-width:520px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;flex:none}
+#time i{display:block;height:100%;background:var(--accent)}
+#say{font-size:17px;flex:none}
+#pics{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;width:100%}
+@media (min-aspect-ratio:1/1){#pics{flex-direction:row}}
+canvas{border-radius:12px;box-shadow:0 2px 8px #0003;cursor:pointer;touch-action:manipulation}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const LEN = 90000, DIFFS = 5;
+const THINGS = ['🌳', '🌲', '🌷', '🌻', '🍄', '🐶', '🐱', '🐰', '🐻', '🦊', '🐸', '🐤', '🦋', '🐝', '🏠', '🚗', '⚽', '🎈', '⭐', '☁️', '🍎', '🍌', '🍉', '🎁', '🪁', '🚲', '⛺', '🐢'];
+let items, alt, diffs, found, total, deadline, alive, timer, cvs, W, H, scene;
+const $ = id => document.getElementById(id);
+function start() {
+  $('stage').innerHTML = '<div id="wrap"><div id="time"><i></i></div><div id="say"></div><div id="pics"><canvas id="a" aria-label="원래 그림"></canvas><canvas id="b" aria-label="달라진 그림"></canvas></div></div>';
+  cvs = [$('a'), $('b')]; total = 0; scene = 0; alive = true; deadline = performance.now() + LEN;
+  cvs.forEach(c => c.onpointerdown = tap);
+  Kit.stat('찾음', 0);
+  size(); make();
+  clearInterval(timer);
+  timer = setInterval(() => {
+    const left = Math.max(0, deadline - performance.now());
+    $('time').firstChild.style.width = Math.min(100, left / LEN * 100) + '%';
+    if (left <= 0 && alive) { alive = false; clearInterval(timer); reveal(); setTimeout(() => Kit.over(total, `다른 곳 ${total}개를 찾았어요.`), 1200); }
+  }, 100);
+}
+function size() {
+  const box = $('pics').getBoundingClientRect(), row = innerWidth > innerHeight;
+  W = Math.floor(row ? Math.min((box.width - 6) / 2, box.height * 1.3) : Math.min(box.width, (box.height - 6) / 2 * 1.3));
+  H = Math.floor(W / 1.3);
+  const d = devicePixelRatio || 1;
+  cvs.forEach(c => { c.width = W * d; c.height = H * d; c.style.width = W + 'px'; c.style.height = H + 'px'; c.getContext('2d').setTransform(d, 0, 0, d, 0, 0); });
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+function make() {
+  scene++;
+  // 같은 그림 두 장을 만들고, 오른쪽 그림에서 5군데를 바꾼다 (좌표는 0~1 비율)
+  items = []; let tries = 0;
+  while (items.length < 22 && tries++ < 500) {
+    const it = { e: THINGS[Math.random() * THINGS.length | 0], x: rnd(.07, .93), y: rnd(.1, .92), s: rnd(.07, .12), flip: Math.random() < .5 };
+    if (items.every(o => Math.hypot(o.x - it.x, (o.y - it.y) / 1.3) > (o.s + it.s) * .55)) items.push(it);
+  }
+  alt = items.map(o => ({ ...o }));
+  diffs = []; found = [];
+  const pick = [...items.keys()].sort(() => Math.random() - .5).slice(0, DIFFS);
+  pick.forEach((k, j) => {
+    const o = alt[k], kind = ['gone', 'swap', 'big', 'small', 'swap'][j];   // 좌우 뒤집기는 대칭 그림에서 티가 안 나서 쓰지 않음
+    if (kind === 'gone') o.gone = true;
+    else if (kind === 'swap') { let e; do e = THINGS[Math.random() * THINGS.length | 0]; while (e === o.e); o.e = e; }
+    else if (kind === 'big') o.s *= 1.6;
+    else o.s *= .55;
+    diffs.push({ x: items[k].x, y: items[k].y, r: Math.max(.07, items[k].s * .9) });
+  });
+  $('say').textContent = `${scene}번째 그림 · 다른 곳 ${DIFFS}개를 찾으세요 (0/${DIFFS})`;
+  draw();
+}
+function paint(c, list) {
+  const ctx = c.getContext('2d'), sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#9bd6ff'); sky.addColorStop(.55, '#e6f6ff'); sky.addColorStop(.56, '#9ad57b'); sky.addColorStop(1, '#6fbf54');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const o of list) {
+    if (o.gone) continue;
+    ctx.save(); ctx.translate(o.x * W, o.y * H); if (o.flip) ctx.scale(-1, 1);
+    ctx.font = o.s * W + 'px sans-serif'; ctx.fillText(o.e, 0, 0); ctx.restore();
+  }
+}
+function draw(show) {
+  paint(cvs[0], items); paint(cvs[1], alt);
+  for (const c of cvs) {
+    const ctx = c.getContext('2d'); ctx.lineWidth = 3;
+    diffs.forEach((d, i) => {
+      if (!found.includes(i) && !show) return;
+      ctx.strokeStyle = found.includes(i) ? '#ef4444' : '#2457f5';
+      ctx.beginPath(); ctx.arc(d.x * W, d.y * H, d.r * W, 0, 7); ctx.stroke();
+    });
+  }
+}
+function reveal() { draw(true); }
+function tap(e) {
+  if (!alive) return;
+  const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / W, y = (e.clientY - r.top) / H;
+  const i = diffs.findIndex((d, k) => !found.includes(k) && Math.hypot(d.x - x, (d.y - y) * H / W) < d.r * 1.2);
+  if (i < 0) { deadline -= 3000; Kit.beep(140, 150, 'sawtooth'); $('say').textContent = '❌ 아니에요! (−3초)'; return; }
+  found.push(i); total++; Kit.stat('찾음', total); Kit.beep(900 + found.length * 80, 100, 'triangle');
+  $('say').textContent = `${scene}번째 그림 · 찾았다! (${found.length}/${DIFFS})`;
+  draw();
+  if (found.length === DIFFS) { deadline += 15000; Kit.beep(1300, 300, 'triangle'); $('say').textContent = '🎉 다 찾았어요! +15초'; setTimeout(() => alive && make(), 900); }
+}
+addEventListener('resize', () => { if (cvs && alive) { size(); draw(); } });
+Kit.setup({ game: 'spot', title: '숨은 그림 찾기', emoji: '🔍', unit: '개',
+  help: '위아래(또는 양옆) 두 그림에서 다른 곳 5개를 찾아 눌러요. 다 찾으면 다음 그림과 +15초, 틀리게 누르면 −3초. 90초 동안 몇 개나 찾을까요?', onStart: start });
+</script>
+</body>
+</html>

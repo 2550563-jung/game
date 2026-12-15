@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>꼬리 늘리기 뱀</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const N = 17;
+let g, body, dir, nextDir, food, gold, acc, alive, eaten, touch;
+const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
+function start() {
+  g = Kit.canvas('뱀 게임, 밀어서 방향 바꾸기');
+  body = [[8, 8], [7, 8], [6, 8]]; dir = [1, 0]; nextDir = [[1, 0]]; acc = 0; alive = true; eaten = 0; gold = null;
+  place();
+  g.cv.onpointerdown = e => touch = g.pos(e);
+  g.cv.onpointerup = e => {
+    if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; touch = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) {           // 짧게 누르면: 뱀 머리 기준으로 누른 쪽
+      const { cell, ox, oy } = geo(), hx = ox + (body[0][0] + .5) * cell, hy = oy + (body[0][1] + .5) * cell;
+      const ax = p.x - hx, ay = p.y - hy;
+      turn(Math.abs(ax) > Math.abs(ay) ? [Math.sign(ax), 0] : [0, Math.sign(ay)]);
+    } else turn(Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]);
+  };
+  Kit.stat('길이', body.length);
+  Kit.loop(step);
+}
+addEventListener('keydown', e => { const d = DIRS[e.key]; if (d && g) { e.preventDefault(); turn(d); } });
+function turn(d) {
+  const last = nextDir[nextDir.length - 1] || dir;
+  if ((d[0] === -last[0] && d[1] === -last[1]) || (d[0] === last[0] && d[1] === last[1])) return;
+  if (nextDir.length < 3) nextDir.push(d);
+}
+const free = () => { let p; do p = [Math.random() * N | 0, Math.random() * N | 0]; while (body.some(b => b[0] === p[0] && b[1] === p[1]) || (food && food[0] === p[0] && food[1] === p[1])); return p; };
+function place() { food = free(); if (!gold && Math.random() < .2) gold = { p: free(), t: 60 }; }
+function geo() { const cell = Math.floor(Math.min(g.W, g.H) * .96 / N); return { cell, ox: (g.W - cell * N) / 2, oy: (g.H - cell * N) / 2 }; }
+function move() {
+  if (nextDir.length) dir = nextDir.shift();
+  const h = [body[0][0] + dir[0], body[0][1] + dir[1]];
+  if (h[0] < 0 || h[1] < 0 || h[0] >= N || h[1] >= N || body.slice(0, -1).some(b => b[0] === h[0] && b[1] === h[1])) {
+    alive = false; Kit.beep(110, 400, 'sawtooth'); navigator.vibrate && navigator.vibrate(150);
+    setTimeout(() => Kit.over(eaten, `길이 ${body.length}`), 600); return;
+  }
+  body.unshift(h);
+  if (h[0] === food[0] && h[1] === food[1]) { eaten++; Kit.beep(800, 70, 'square'); place(); }
+  else if (gold && h[0] === gold.p[0] && h[1] === gold.p[1]) { eaten += 5; body.push(body[body.length - 1], body[body.length - 1]); gold = null; Kit.beep(1200, 150, 'triangle'); }
+  else body.pop();
+  if (gold && --gold.t <= 0) gold = null;
+  Kit.stat('길이', body.length); Kit.stat('점수', eaten);
+}
+function step(dt) {
+  if (alive) { acc += dt * 16.67; const ms = Math.max(70, 170 - eaten * 2.5); while (acc > ms && alive) { acc -= ms; move(); } }
+  const { ctx, W, H } = g, { cell, ox, oy } = geo(), dark = Kit.dark();
+  ctx.fillStyle = dark ? '#0b0620' : '#fdf6ec'; ctx.fillRect(0, 0, W, H);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = (x + y) % 2 ? (dark ? '#1a1238' : '#b9e3a0') : (dark ? '#21174a' : '#a8d98c'); ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell); }
+  ctx.font = cell * .9 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🍎', ox + (food[0] + .5) * cell, oy + (food[1] + .55) * cell);
+  if (gold) { ctx.globalAlpha = gold.t < 15 && gold.t % 2 ? .3 : 1; ctx.fillText('⭐', ox + (gold.p[0] + .5) * cell, oy + (gold.p[1] + .55) * cell); ctx.globalAlpha = 1; }
+  body.forEach((b, i) => {
+    ctx.fillStyle = i ? `hsl(${140 + (i * 4) % 60} 60% ${45 - Math.min(15, i)}%)` : '#15803d';
+    const pad = i ? cell * .1 : 0;
+    ctx.fillRect(ox + b[0] * cell + pad, oy + b[1] * cell + pad, cell - pad * 2, cell - pad * 2);
+  });
+  const h = body[0]; ctx.fillStyle = '#fff';
+  for (const side of [-1, 1]) {                 // 눈 두 개: 가는 방향 앞쪽, 좌우로 벌려서
+    const ex = .5 + dir[0] * .18 - dir[1] * side * .2, ey = .5 + dir[1] * .18 + dir[0] * side * .2;
+    ctx.beginPath(); ctx.arc(ox + (h[0] + ex) * cell, oy + (h[1] + ey) * cell, cell * .11, 0, 7); ctx.fill();
+  }
+}
+Kit.setup({ game: 'snake', title: '꼬리 늘리기 뱀', emoji: '🐍', unit: '점',
+  help: '화면을 밀거나(또는 방향키) 뱀이 갈 방향을 바꿔요. 🍎 먹으면 1점, ⭐ 먹으면 5점! 벽이나 자기 몸에 부딪히면 끝나요.', onStart: start });
+</script>
+</body>
+</html>

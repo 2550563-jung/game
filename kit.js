@@ -101,5 +101,31 @@
     } catch (e) {}
   }
 
-  window.Kit = { setup, stat, over, beep, fmt: v => fmt(v), best };
+  // 캔버스 하나를 #stage에 꽉 채워 만든다. g.W, g.H는 화면 크기(논리 픽셀)
+  function canvas(label) {
+    const stage = document.getElementById('stage');
+    stage.innerHTML = `<canvas aria-label="${esc(label || opt.title)}" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas>`;
+    const cv = stage.querySelector('canvas'), ctx = cv.getContext('2d'), g = { cv, ctx, W: 0, H: 0 };
+    g.fit = () => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; g.W = r.width; g.H = r.height; cv.width = r.width * d; cv.height = r.height * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
+    g.fit();
+    if (!canvas.bound) { canvas.bound = true; addEventListener('resize', () => canvas.cur && canvas.cur.fit()); }
+    canvas.cur = g;
+    g.pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    return g;
+  }
+  // 프레임마다 fn(dt) 호출 (dt=1이 60fps 한 프레임). 새로 부르면 앞의 루프는 멈춘다.
+  let loopId = 0;
+  function loop(fn) {
+    const id = ++loopId; let last = performance.now();
+    const step = t => { if (id !== loopId) return; const dt = Math.min(3, (t - last) / 16.67); last = t; if (fn(dt, t) !== false) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+    return () => { if (id === loopId) loopId++; };
+  }
+  const dark = () => document.documentElement.dataset.theme === 'dark';
+  // 키보드: Kit.keys['ArrowLeft'] 등이 눌려 있으면 true
+  const keys = {};
+  addEventListener('keydown', e => { keys[e.key] = true; if (e.key.startsWith('Arrow') || e.key === ' ') { if (document.activeElement === document.body) e.preventDefault(); } });
+  addEventListener('keyup', e => { keys[e.key] = false; });
+
+  window.Kit = { setup, stat, over, beep, fmt: v => fmt(v), best, canvas, loop, dark, keys, esc };
 })();

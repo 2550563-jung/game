@@ -100,6 +100,7 @@
     submitScore: (game, score) => rpc('hub_submit_score', { p_game: game, p_score: Math.round(score) }, true),
     leaderboard: (game, limit) => rpc('hub_leaderboard', { p_game: game, p_limit: limit || 10 }),
     allRankings: limit => rpc('hub_all_rankings', { p_limit: limit || 10 }),
+    totalRanking: limit => rpc('hub_total_ranking', { p_limit: limit || 50 }),
     codeBeat: () => bridge('/rest/v1/rpc/hub_bb_session'),
     ropeEscape: () => bridge('/rest/v1/rpc/hub_rope_session'),
     lastWave: () => bridge('/functions/v1/hub-lw-session'),

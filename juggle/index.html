@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공 튀기기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+let g, balls, fx, score, alive, nextBall, wind;
+function ball(x) { return { x, y: g.H * .3, vx: (Math.random() - .5) * 2, vy: 0, r: Math.max(26, Math.min(g.W, g.H) * .07), rot: 0 }; }
+function start() {
+  g = Kit.canvas('공 튀기기, 공을 눌러 띄우기');
+  balls = [ball(g.W / 2)]; fx = []; score = 0; alive = true; nextBall = 15; wind = 0;
+  g.cv.onpointerdown = tap;
+  Kit.stat('점수', 0);
+  Kit.loop(step);
+}
+function tap(e) {
+  if (!alive) return;
+  const p = g.pos(e);
+  for (const b of balls) {
+    const d = Math.hypot(p.x - b.x, p.y - b.y);
+    if (d > b.r * 1.5) continue;
+    // 공의 아래쪽을 칠수록 더 높이, 옆을 치면 옆으로
+    b.vy = -(11 + Math.min(4, score * .05));
+    b.vx = (b.x - p.x) / b.r * 5;
+    score++; Kit.stat('점수', score); Kit.beep(500 + Math.min(600, score * 8), 60, 'triangle');
+    fx.push({ x: b.x, y: b.y + b.r, t: '+1', life: 1 });
+    if (score === nextBall && balls.length < 3) { balls.push(ball(Math.random() * g.W * .6 + g.W * .2)); nextBall += 25; fx.push({ x: g.W / 2, y: g.H * .2, t: '공이 하나 더!', life: 1.5 }); }
+    return;
+  }
+}
+function step(dt) {
+  const { ctx, W, H } = g, dark = Kit.dark();
+  if (alive) {
+    wind = Math.sin(performance.now() / 3000) * Math.min(.06, score / 2000);
+    for (const b of balls) {
+      b.vy += .32 * dt; b.vx += wind * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx * .03 * dt;
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .8; }
+      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .8; }
+      if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * .5; }
+      if (b.y > H - b.r) { alive = false; Kit.beep(120, 400, 'sawtooth'); navigator.vibrate && navigator.vibrate(150); setTimeout(() => Kit.over(score), 600); }
+    }
+  }
+  ctx.fillStyle = dark ? '#0b0620' : '#e0f2fe'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = dark ? '#3d2a6b' : '#86efac'; ctx.fillRect(0, H - 10, W, 10);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = dark ? '#ffffff22' : '#0284c722'; ctx.font = '120px Jua, sans-serif'; ctx.fillText(score, W / 2, H * .45);
+  for (const b of balls) {
+    ctx.fillStyle = '#0002'; ctx.beginPath(); ctx.ellipse(b.x, H - 8, b.r * (1 - (H - b.y) / H * .7), 5, 0, 0, 7); ctx.fill();
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.font = b.r * 2 + 'px sans-serif'; ctx.fillText('⚽', 0, 2); ctx.restore();
+  }
+  fx = fx.filter(f => (f.life -= .03 * dt) > 0);
+  for (const f of fx) { f.y -= dt; ctx.globalAlpha = Math.min(1, f.life); ctx.fillStyle = dark ? '#fff' : '#0f172a'; ctx.font = '22px Jua, sans-serif'; ctx.fillText(f.t, f.x, f.y); ctx.globalAlpha = 1; }
+}
+Kit.setup({ game: 'juggle', title: '공 튀기기', emoji: '⚽', unit: '번',
+  help: '공을 눌러서 위로 띄우세요. 공 바닥에 떨어지면 끝! 공의 옆을 누르면 반대쪽으로 날아가요. 25번마다 공이 하나씩 늘어나요.', onStart: start });
+</script>
+</body>
+</html>

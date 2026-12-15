@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>미로 탈출</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#pad{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,52px);gap:4px;opacity:.85}
+#pad button{height:52px;border-radius:12px;border:0;background:var(--card);color:inherit;font-size:22px;box-shadow:0 2px 6px #0003}
+#time{position:absolute;top:6px;left:12px;right:12px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;z-index:2}
+#time i{display:block;height:100%;background:var(--accent)}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const LEN = 90000, D = { U: [0, -1, 1, 4], R: [1, 0, 2, 8], D: [0, 1, 4, 1], L: [-1, 0, 8, 2] }; // dx, dy, 이 칸의 열린 벽, 옆 칸의 열린 벽
+let g, n, open, me, goal, solved, deadline, alive, trail, touch;
+function start() {
+  g = Kit.canvas('미로, 밀어서 움직이기');
+  const st = document.getElementById('stage');
+  st.insertAdjacentHTML('beforeend', '<div id="time"><i></i></div><div id="pad"><span></span><button data-d="U">⬆️</button><span></span><button data-d="L">⬅️</button><button data-d="D">⬇️</button><button data-d="R">➡️</button></div>');
+  document.getElementById('pad').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.d); };
+  g.cv.onpointerdown = e => touch = g.pos(e);
+  g.cv.onpointerup = e => { if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) > 20) go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); };
+  solved = 0; alive = true; deadline = performance.now() + LEN;
+  Kit.stat('탈출', 0);
+  make();
+  Kit.loop(step);
+}
+addEventListener('keydown', e => { const d = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[e.key]; if (d && g && alive) { e.preventDefault(); go(d); } });
+function make() {
+  n = Math.min(21, 6 + solved * 2);
+  open = Array(n * n).fill(0);
+  const seen = new Set([0]), st = [0];
+  while (st.length) {                                // 막다른 길까지 파고 되돌아오는 방식(항상 길이 하나뿐인 미로)
+    const c = st[st.length - 1], x = c % n, y = c / n | 0;
+    const opts = Object.values(D).filter(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < n && y + dy < n && !seen.has((y + dy) * n + x + dx));
+    if (!opts.length) { st.pop(); continue; }
+    const [dx, dy, a, b] = opts[Math.random() * opts.length | 0], nc = (y + dy) * n + x + dx;
+    open[c] |= a; open[nc] |= b; seen.add(nc); st.push(nc);
+  }
+  me = 0; goal = n * n - 1; trail = [0];
+}
+function go(dir) {
+  if (!alive) return;
+  const [dx, dy, a] = D[dir];
+  let moved = false;
+  // 갈림길이나 막다른 곳이 나올 때까지 미끄러지듯 이동
+  while (open[me] & a) {
+    me = me + dy * n + dx; trail.push(me); moved = true;
+    const exits = [1, 2, 4, 8].filter(b => open[me] & b).length;
+    if (me === goal || exits !== 2 || !(open[me] & a)) break;
+  }
+  if (!moved) return Kit.beep(150, 40, 'square');
+  Kit.beep(500, 30);
+  if (me === goal) {
+    solved++; Kit.stat('탈출', solved); deadline += 8000; Kit.beep(1100, 250, 'triangle');
+    make();
+  }
+}
+function step() {
+  const { ctx, W, H } = g, dark = Kit.dark();
+  const left = Math.max(0, deadline - performance.now());
+  document.querySelector('#time i').style.width = Math.min(100, left / LEN * 100) + '%';
+  if (alive && left <= 0) { alive = false; Kit.over(solved, `미로 ${solved}개 탈출!`); }
+  const size = Math.min(W - 16, H - 150), cell = size / n, ox = (W - size) / 2, oy = Math.max(20, (H - 130 - size) / 2 + 10);
+  ctx.fillStyle = dark ? '#0b0620' : '#fdf6ec'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = dark ? '#1a1238' : '#fff'; ctx.fillRect(ox, oy, size, size);
+  ctx.fillStyle = dark ? '#ff4fd833' : '#2457f522';
+  for (const c of trail) ctx.fillRect(ox + (c % n) * cell, oy + (c / n | 0) * cell, cell, cell);
+  ctx.strokeStyle = dark ? '#a78bfa' : '#2a2118'; ctx.lineWidth = Math.max(2, cell * .12); ctx.lineCap = 'round'; ctx.beginPath();
+  for (let c = 0; c < n * n; c++) {
+    const x = ox + (c % n) * cell, y = oy + (c / n | 0) * cell;
+    if (!(open[c] & 1)) { ctx.moveTo(x, y); ctx.lineTo(x + cell, y); }
+    if (!(open[c] & 8)) { ctx.moveTo(x, y); ctx.lineTo(x, y + cell); }
+    if (!(open[c] & 4) && (c / n | 0) === n - 1) { ctx.moveTo(x, y + cell); ctx.lineTo(x + cell, y + cell); }
+    if (!(open[c] & 2) && c % n === n - 1) { ctx.moveTo(x + cell, y); ctx.lineTo(x + cell, y + cell); }
+  }
+  ctx.stroke();
+  ctx.font = cell * .8 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🚪', ox + (goal % n + .5) * cell, oy + ((goal / n | 0) + .5) * cell);
+  ctx.fillText('🐭', ox + (me % n + .5) * cell, oy + ((me / n | 0) + .5) * cell);
+}
+Kit.setup({ game: 'maze', title: '미로 탈출', emoji: '🐭', unit: '개',
+  help: '밀거나 버튼(방향키)으로 🐭를 움직여 🚪까지 가세요. 한 번 밀면 갈림길까지 쭉 가요. 90초 동안 몇 개나 탈출할까요? 탈출하면 +8초, 미로는 점점 커져요.', onStart: start });
+</script>
+</body>
+</html>

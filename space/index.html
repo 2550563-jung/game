@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우주선 슈팅</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+let g, ship, shots, foes, bombs, items, stars, fx, score, lives, power, t, fireAt, spawnAt, inv, alive, tx;
+const FOE = { small: { hp: 1, face: '👾', pts: 10, r: 16 }, mid: { hp: 4, face: '🛸', pts: 40, r: 22 }, big: { hp: 25, face: '👽', pts: 300, r: 34 } };
+function start() {
+  g = Kit.canvas('우주선 슈팅, 끌어서 움직이기');
+  ship = { x: g.W / 2, y: g.H - 80 }; tx = null;
+  shots = []; foes = []; bombs = []; items = []; fx = []; score = 0; lives = 3; power = 1; t = 0; fireAt = 0; spawnAt = 30; inv = 60; alive = true;
+  stars = Array.from({ length: 60 }, () => ({ x: Math.random() * g.W, y: Math.random() * g.H, s: .5 + Math.random() * 2 }));
+  g.cv.onpointerdown = g.cv.onpointermove = e => { if (e.type === 'pointerdown' || e.buttons || e.pointerType === 'mouse') tx = g.pos(e); };
+  Kit.stat('점수', 0); hearts();
+  Kit.loop(step);
+}
+function hearts() { Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives))); }
+function spawn() {
+  const lvl = t / 1800;                     // 30초마다 1씩
+  const r = Math.random();
+  const kind = lvl > 1 && r < .03 ? 'big' : lvl > .3 && r < .3 ? 'mid' : 'small';
+  const f = FOE[kind], hp = Math.ceil(f.hp * (1 + lvl * .4));
+  foes.push({ kind, x: f.r + Math.random() * (g.W - f.r * 2), y: -f.r, hp, max: hp, vy: (kind === 'big' ? .6 : 1.5 + Math.random()) * (1 + lvl * .15), ph: Math.random() * 6, fire: 60 + Math.random() * 120 });
+  spawnAt = t + Math.max(10, 45 - lvl * 8) * (.5 + Math.random());
+}
+function hit() {
+  if (inv > 0) return;
+  lives--; hearts(); inv = 120; power = Math.max(1, power - 1);
+  Kit.beep(100, 400, 'sawtooth'); navigator.vibrate && navigator.vibrate(150);
+  if (lives <= 0) { alive = false; setTimeout(() => Kit.over(score), 700); }
+}
+function step(dt) {
+  const { ctx, W, H } = g;
+  if (alive) {
+    t += dt; inv -= dt;
+    let vx = (Kit.keys.ArrowRight ? 1 : 0) - (Kit.keys.ArrowLeft ? 1 : 0), vy = (Kit.keys.ArrowDown ? 1 : 0) - (Kit.keys.ArrowUp ? 1 : 0);
+    if (vx || vy) { ship.x += vx * 7 * dt; ship.y += vy * 7 * dt; tx = null; }
+    else if (tx) { ship.x += (tx.x - ship.x) * .25 * dt; ship.y += (tx.y - 60 - ship.y) * .25 * dt; }
+    ship.x = Math.max(20, Math.min(W - 20, ship.x)); ship.y = Math.max(H * .3, Math.min(H - 30, ship.y));
+    if (t > fireAt) {                         // 자동 발사
+      fireAt = t + 9;
+      const n = Math.min(5, power);
+      for (let i = 0; i < n; i++) shots.push({ x: ship.x + (i - (n - 1) / 2) * 12, y: ship.y - 20, vx: (i - (n - 1) / 2) * .8 });
+      if (Math.random() < .3) Kit.beep(900, 20, 'square');
+    }
+    if (t > spawnAt) spawn();
+    shots.forEach(s => { s.y -= 12 * dt; s.x += s.vx * dt; });
+    for (const f of foes) {
+      f.y += f.vy * dt; f.ph += .03 * dt; f.x += Math.sin(f.ph) * .8 * dt;
+      if ((f.fire -= dt) < 0 && f.y < H * .7) { f.fire = 90 + Math.random() * 120; const a = Math.atan2(ship.y - f.y, ship.x - f.x); bombs.push({ x: f.x, y: f.y, vx: Math.cos(a) * 3.2, vy: Math.sin(a) * 3.2 }); }
+      for (const s of shots) if (!s.dead && Math.abs(s.x - f.x) < FOE[f.kind].r && Math.abs(s.y - f.y) < FOE[f.kind].r) { s.dead = true; f.hp--; }
+      if (f.hp <= 0 && !f.dead) {
+        f.dead = true; score += FOE[f.kind].pts; Kit.stat('점수', score); Kit.beep(300, 80, 'square');
+        for (let k = 0; k < 8; k++) fx.push({ x: f.x, y: f.y, vx: Math.random() * 6 - 3, vy: Math.random() * 6 - 3, life: 1 });
+        if (Math.random() < (f.kind === 'small' ? .05 : .4)) items.push({ x: f.x, y: f.y, kind: Math.random() < .7 ? 'power' : 'life' });
+      }
+      if (!f.dead && Math.hypot(f.x - ship.x, f.y - ship.y) < FOE[f.kind].r + 14) { f.dead = true; hit(); }
+    }
+    bombs.forEach(b => { b.x += b.vx * dt; b.y += b.vy * dt; if (Math.hypot(b.x - ship.x, b.y - ship.y) < 12) { b.dead = true; hit(); } });
+    items.forEach(i => { i.y += 2 * dt; if (Math.hypot(i.x - ship.x, i.y - ship.y) < 28) { i.dead = true; Kit.beep(1200, 150, 'triangle'); if (i.kind === 'power') power = Math.min(5, power + 1); else { lives = Math.min(5, lives + 1); hearts(); } } });
+    shots = shots.filter(s => !s.dead && s.y > -10);
+    foes = foes.filter(f => !f.dead && f.y < H + 40);
+    bombs = bombs.filter(b => !b.dead && b.y < H + 10 && b.y > -10 && b.x > -10 && b.x < W + 10);
+    items = items.filter(i => !i.dead && i.y < H + 20);
+  }
+  ctx.fillStyle = '#05030f'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#fff';
+  for (const s of stars) { s.y += s.s * dt; if (s.y > H) { s.y = 0; s.x = Math.random() * W; } ctx.globalAlpha = s.s / 2.5; ctx.fillRect(s.x, s.y, s.s, s.s); }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#fde047'; for (const s of shots) ctx.fillRect(s.x - 2, s.y - 8, 4, 12);
+  ctx.fillStyle = '#f472b6'; for (const b of bombs) { ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, 7); ctx.fill(); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of foes) {
+    const r = FOE[f.kind].r; ctx.font = r * 2 + 'px sans-serif'; ctx.fillText(FOE[f.kind].face, f.x, f.y);
+    if (f.max > 1) { ctx.fillStyle = '#0008'; ctx.fillRect(f.x - r, f.y - r - 8, r * 2, 4); ctx.fillStyle = '#22c55e'; ctx.fillRect(f.x - r, f.y - r - 8, r * 2 * f.hp / f.max, 4); }
+  }
+  ctx.font = '26px sans-serif'; for (const i of items) ctx.fillText(i.kind === 'power' ? '⚡' : '💖', i.x, i.y);
+  fx = fx.filter(p => (p.life -= .04 * dt) > 0);
+  for (const p of fx) { p.x += p.vx * dt; p.y += p.vy * dt; ctx.globalAlpha = p.life; ctx.fillStyle = '#fb923c'; ctx.fillRect(p.x, p.y, 4, 4); }
+  ctx.globalAlpha = alive && inv > 0 && Math.floor(inv / 6) % 2 ? .3 : 1;
+  if (alive) { ctx.font = '38px sans-serif'; ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(-Math.PI / 4); ctx.fillText('🚀', 0, 0); ctx.restore(); }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#fff'; ctx.font = '16px Jua, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('⚡'.repeat(power), 10, 20);
+}
+Kit.setup({ game: 'space', title: '우주선 슈팅', emoji: '🚀', unit: '점',
+  help: '화면을 끌어서(또는 방향키) 우주선을 움직여요. 총알은 자동으로 나가요. ⚡ 먹으면 총알이 늘고 💖는 목숨 +1. 적과 분홍 총알을 피하세요!', onStart: start });
+</script>
+</body>
+</html>

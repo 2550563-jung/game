@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>지뢰 찾기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{display:grid;gap:10px;justify-items:center}
+#bar{display:flex;gap:10px;align-items:center;font-size:20px}
+#mode{min-height:46px;font-size:18px}
+#board{display:grid;grid-template-columns:repeat(9,1fr);gap:3px;width:min(94vw,62vh,460px);aspect-ratio:1}
+.c{border:0;border-radius:6px;background:#8fb8e8;font:inherit;font-size:clamp(14px,5vw,26px);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;color:#2a2118}
+:root[data-theme="dark"] .c{background:#3b3080;color:#fff}
+.c.open{background:#f1ece2;cursor:default}
+:root[data-theme="dark"] .c.open{background:#1a1238}
+.c.boom{background:#ef4444}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const N = 9, MINES = 10, NUM = ['', '#2563eb', '#16a34a', '#dc2626', '#7c3aed', '#b45309', '#0891b2', '#111', '#666'];
+let mine, open, flag, first, alive, t0, timer, flagMode, pressT;
+const $ = id => document.getElementById(id);
+const around = i => { const x = i % N, y = i / N | 0, r = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && x + dx >= 0 && x + dx < N && y + dy >= 0 && y + dy < N) r.push((y + dy) * N + x + dx); return r; };
+const count = i => around(i).filter(j => mine[j]).length;
+function start() {
+  $('stage').innerHTML = `<div id="wrap"><div id="bar"><span id="left"></span><button class="kit-btn sub" id="mode"></button></div><div id="board"></div></div>`;
+  mine = Array(N * N).fill(false); open = Array(N * N).fill(false); flag = Array(N * N).fill(false);
+  first = true; alive = true; flagMode = false; t0 = 0; clearInterval(timer);
+  $('board').innerHTML = mine.map((_, i) => `<button class="c" data-i="${i}" aria-label="칸 ${i + 1}"></button>`).join('');
+  $('board').oncontextmenu = e => e.preventDefault();
+  $('board').onpointerdown = e => { const b = e.target.closest('.c'); if (!b) return; if (e.button === 2) { toggle(+b.dataset.i); return; } pressT = setTimeout(() => { pressT = null; toggle(+b.dataset.i); }, 400); };
+  $('board').onpointerup = e => { const b = e.target.closest('.c'); if (!b || e.button === 2) return; if (pressT) { clearTimeout(pressT); pressT = null; flagMode ? toggle(+b.dataset.i) : dig(+b.dataset.i); } };
+  $('board').onpointerleave = () => { clearTimeout(pressT); pressT = null; };
+  $('mode').onclick = () => { flagMode = !flagMode; draw(); };
+  Kit.stat('시간', '0초');
+  draw();
+}
+function toggle(i) { if (!alive || open[i]) return; flag[i] = !flag[i]; Kit.beep(300, 40); draw(); }
+function dig(i) {
+  if (!alive || flag[i] || open[i]) return;
+  if (first) {                                   // 첫 칸과 그 주변에는 지뢰를 두지 않아요
+    first = false; const safe = new Set([i, ...around(i)]); let n = 0;
+    while (n < MINES) { const j = Math.random() * N * N | 0; if (!mine[j] && !safe.has(j)) { mine[j] = true; n++; } }
+    t0 = performance.now(); timer = setInterval(() => Kit.stat('시간', Math.floor((performance.now() - t0) / 1000) + '초'), 250);
+  }
+  if (mine[i]) {
+    alive = false; clearInterval(timer); open = open.map((o, j) => o || mine[j]); draw(i);
+    Kit.beep(90, 500, 'sawtooth'); navigator.vibrate && navigator.vibrate(200);
+    setTimeout(() => Kit.over(null, '💥 지뢰를 밟았어요! 다 찾아야 기록이 남아요.'), 900); return;
+  }
+  const stack = [i];
+  while (stack.length) { const j = stack.pop(); if (open[j]) continue; open[j] = true; flag[j] = false; if (!count(j)) around(j).forEach(k => !open[k] && !mine[k] && stack.push(k)); }
+  Kit.beep(600, 30);
+  draw();
+  if (open.filter(Boolean).length === N * N - MINES) {
+    alive = false; clearInterval(timer);
+    const sec = Math.max(3, Math.round((performance.now() - t0) / 1000));
+    Kit.beep(1200, 300, 'triangle'); setTimeout(() => Kit.over(sec, '🎉 지뢰를 모두 피했어요!'), 500);
+  }
+}
+function draw(boom) {
+  $('left').textContent = `💣 ${MINES - flag.filter(Boolean).length}`;
+  $('mode').textContent = flagMode ? '🚩 깃발 꽂기 중' : '⛏️ 파는 중';
+  document.querySelectorAll('.c').forEach((b, i) => {
+    b.className = 'c' + (open[i] ? ' open' : '') + (i === boom ? ' boom' : '');
+    if (open[i]) { const n = mine[i] ? 0 : count(i); b.textContent = mine[i] ? '💣' : n || ''; b.style.color = NUM[n] || ''; }
+    else { b.textContent = flag[i] ? '🚩' : ''; b.style.color = ''; }
+  });
+}
+Kit.setup({ game: 'mines', title: '지뢰 찾기', emoji: '💣', unit: '초', lowBetter: true,
+  help: '9×9 판에 지뢰 10개. 숫자는 주변 8칸의 지뢰 수예요. 길게 누르거나(오른쪽 클릭) 🚩 버튼으로 깃발! 지뢰 아닌 칸을 모두 열면 성공, 빠를수록 좋아요.', onStart: start });
+</script>
+</body>
+</html>

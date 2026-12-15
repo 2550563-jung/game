@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>점프 러너</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+let g, p, obs, coins, dist, speed, nextAt, ground, alive, jumps, clouds;
+function start() {
+  g = Kit.canvas('점프 러너, 누르면 점프');
+  ground = () => g.H * .78;
+  p = { y: 0, vy: 0, size: 44 };
+  obs = []; coins = []; dist = 0; speed = 6; nextAt = 40; alive = true; jumps = 0;
+  clouds = Array.from({ length: 5 }, (_, i) => ({ x: i * 200, y: 40 + Math.random() * 120 }));
+  g.cv.onpointerdown = jump;
+  Kit.stat('거리', '0m');
+  Kit.loop(step);
+}
+addEventListener('keydown', e => { if ((e.code === 'Space' || e.key === 'ArrowUp') && g && alive) { e.preventDefault(); jump(); } });
+function jump() {
+  if (!alive || jumps >= 2) return;          // 2단 점프까지
+  p.vy = jumps ? -12 : -14; jumps++;
+  Kit.beep(jumps === 1 ? 520 : 700, 80, 'triangle');
+}
+function spawn() {
+  const r = Math.random(), x = g.W + 40;
+  if (dist > 150 && r < .25) obs.push({ x, y: ground() - 95 - Math.random() * 30, w: 40, h: 30, bird: true });
+  else { const n = 1 + (Math.random() < Math.min(.5, dist / 3000) ? 1 : 0); obs.push({ x, y: ground() - 40 * n, w: 30, h: 40 * n }); }
+  if (Math.random() < .5) coins.push({ x: x + 120, y: ground() - 130 - Math.random() * 60, t: 0 });
+  nextAt = dist + (260 + Math.random() * 260) / 10 * (1 + speed / 12);
+}
+function step(dt) {
+  const dark = Kit.dark();
+  if (alive) {
+    speed = Math.min(16, 6 + dist / 400);
+    dist += speed * dt / 10;
+    if (dist > nextAt) spawn();
+    p.vy += .7 * dt; p.y += p.vy * dt;
+    if (p.y >= 0) { p.y = 0; p.vy = 0; jumps = 0; }
+    obs.forEach(o => o.x -= speed * dt); coins.forEach(c => c.x -= speed * dt);
+    obs = obs.filter(o => o.x > -60); coins = coins.filter(c => c.x > -40 && !c.got);
+    const px = 70, py = ground() + p.y - p.size, ps = p.size * .7;
+    for (const o of obs) if (px + ps > o.x + 4 && px + 8 < o.x + o.w - 4 && py + p.size > o.y + 6 && py + 10 < o.y + o.h) {
+      alive = false; Kit.beep(110, 400, 'sawtooth'); navigator.vibrate && navigator.vibrate(150);
+      setTimeout(() => Kit.over(Math.floor(dist)), 600);
+    }
+    for (const c of coins) if (Math.abs(c.x - (px + 18)) < 30 && Math.abs(c.y - (py + 20)) < 34) { c.got = true; dist += 30; Kit.beep(1100, 70, 'square'); }
+    Kit.stat('거리', Math.floor(dist) + 'm');
+  }
+  const { ctx, W, H } = g;
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, dark ? '#0b0620' : '#8fd3ff'); sky.addColorStop(1, dark ? '#2b1d5c' : '#fdf6ec');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = dark ? '#ffffff22' : '#ffffffcc';
+  clouds.forEach(c => { if (alive) c.x -= speed * .2 * dt; if (c.x < -100) c.x = W + 50; ctx.beginPath(); ctx.ellipse(c.x, c.y, 50, 16, 0, 0, 7); ctx.fill(); });
+  ctx.fillStyle = dark ? '#3d2a6b' : '#7cb85a'; ctx.fillRect(0, ground(), W, H - ground());
+  ctx.fillStyle = dark ? '#2b1d5c' : '#5b8c3a';
+  for (let x = -(dist * 10 % 40); x < W; x += 40) ctx.fillRect(x, ground(), 20, 6);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  for (const o of obs) {
+    if (o.bird) { ctx.font = '34px sans-serif'; ctx.fillText('🦅', o.x + o.w / 2, o.y + o.h + 4); }
+    else { ctx.fillStyle = '#8b95a1'; ctx.fillRect(o.x, o.y, o.w, o.h); ctx.fillStyle = '#6b7480'; ctx.fillRect(o.x + 4, o.y + 4, o.w - 8, 6); }
+  }
+  ctx.font = '26px sans-serif';
+  for (const c of coins) ctx.fillText('🪙', c.x, c.y + 14);
+  ctx.save(); ctx.translate(70 + p.size / 2, ground() + p.y + 4); ctx.scale(-1, 1);
+  ctx.font = p.size + 'px sans-serif'; ctx.fillText(alive ? '🐕' : '😵', 0, 0); ctx.restore();
+  return alive || true;
+}
+Kit.setup({ game: 'runner', title: '점프 러너', emoji: '🐕', unit: 'm',
+  help: '자동으로 달려요. 화면이나 스페이스를 눌러 점프, 공중에서 한 번 더 누르면 2단 점프! 🪙 동전은 +30m.', onStart: start });
+</script>
+</body>
+</html>

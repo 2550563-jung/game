@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오목</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{display:grid;gap:10px;justify-items:center;padding:8px}
+#say{font-size:20px;min-height:28px;text-align:center}
+#board{width:min(96vw,70vh,560px);aspect-ratio:1;touch-action:manipulation;cursor:pointer;border-radius:10px;box-shadow:0 2px 10px #0004}
+.modes{display:grid;gap:12px;justify-items:center;text-align:center}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const N = 15, DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
+let b, turn, vsAI, wins, alive, last, cv, ctx, S, thinking;
+const $ = id => document.getElementById(id);
+function start() {
+  $('stage').innerHTML = `<div class="modes"><p style="font-size:20px">어떻게 둘까요?</p>
+    <button class="kit-btn" id="m1">🤖 컴퓨터와 대결 (연승 랭킹)</button><button class="kit-btn sub" id="m2">👥 둘이서 번갈아 두기</button></div>`;
+  $('m1').onclick = () => { vsAI = true; wins = 0; Kit.stat('연승', 0); game(); };
+  $('m2').onclick = () => { vsAI = false; game(); };
+}
+function game() {
+  $('stage').innerHTML = '<div id="wrap"><div id="say"></div><canvas id="board" aria-label="오목판"></canvas></div>';
+  cv = $('board'); ctx = cv.getContext('2d');
+  const px = cv.getBoundingClientRect().width, d = devicePixelRatio || 1;
+  cv.width = cv.height = px * d; ctx.setTransform(d, 0, 0, d, 0, 0); S = px / N;
+  b = Array(N * N).fill(0); turn = 1; alive = true; last = -1; thinking = false;
+  cv.onclick = e => {
+    const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / S), y = Math.floor((e.clientY - r.top) / S);
+    if (!alive || thinking || x < 0 || y < 0 || x >= N || y >= N || b[y * N + x]) return;
+    if (vsAI && turn !== 1) return;
+    put(y * N + x);
+  };
+  say(); draw();
+}
+function say(t) { $('say').textContent = t || (vsAI ? `${wins + 1}번째 판 · 내 차례 ⚫ (컴퓨터 ⚪ 레벨 ${Math.min(5, wins + 1)})` : `${turn === 1 ? '⚫ 흑' : '⚪ 백'} 차례`); }
+function line(i, p, dx, dy) {     // i에서 (dx,dy) 방향 양쪽으로 이어진 p 돌 수와 열린 끝 수
+  const x = i % N, y = i / N | 0; let n = 1, open = 0;
+  for (const s of [1, -1]) {
+    let k = 1;
+    while (true) { const xx = x + dx * k * s, yy = y + dy * k * s; if (xx < 0 || yy < 0 || xx >= N || yy >= N) break; const v = b[yy * N + xx]; if (v === p) { n++; k++; continue; } if (!v) open++; break; }
+  }
+  return [n, open];
+}
+const five = i => DIRS.some(([dx, dy]) => line(i, b[i], dx, dy)[0] >= 5);
+function put(i) {
+  b[i] = turn; last = i; Kit.beep(turn === 1 ? 300 : 420, 50, 'square'); draw();
+  if (five(i)) return end(turn);
+  if (!b.includes(0)) return end(0);
+  turn = 3 - turn; say();
+  if (vsAI && turn === 2) { thinking = true; setTimeout(() => { thinking = false; put(ai()); }, 350); }
+}
+function value(i, p) {
+  let v = 0;
+  for (const [dx, dy] of DIRS) {
+    const [n, open] = line(i, p, dx, dy);
+    if (n >= 5) v += 100000;
+    else if (n === 4) v += open === 2 ? 10000 : open ? 1200 : 0;
+    else if (n === 3) v += open === 2 ? 1000 : open ? 120 : 0;
+    else if (n === 2) v += open === 2 ? 100 : open ? 12 : 0;
+    else v += open;
+  }
+  return v;
+}
+function ai() {
+  if (!b.some(Boolean)) return 7 * N + 7;
+  const noise = Math.max(0, 600 - wins * 150);      // 연승할수록 컴퓨터가 실수를 덜 해요
+  let best = -1, bestV = -1;
+  for (let i = 0; i < N * N; i++) {
+    if (b[i]) continue;
+    const x = i % N, y = i / N | 0; let nearOne = false;
+    for (let dy = -2; dy <= 2 && !nearOne; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < N && yy < N && b[yy * N + xx]) { nearOne = true; break; } }
+    if (!nearOne) continue;
+    b[i] = 2; const atk = value(i, 2); b[i] = 1; const def = value(i, 1); b[i] = 0;
+    const v = atk * 1.1 + def + Math.random() * noise;
+    if (v > bestV) { bestV = v; best = i; }
+  }
+  return best;
+}
+function end(w) {
+  alive = false; draw();
+  if (!vsAI) { say(w ? `🎉 ${w === 1 ? '⚫ 흑' : '⚪ 백'} 승리!` : '무승부'); setTimeout(() => Kit.over(null, w ? `${w === 1 ? '흑' : '백'}이 이겼어요. (둘이서 모드는 랭킹이 없어요)` : '무승부예요.'), 1200); return; }
+  if (w === 1 || w === 0) {
+    if (w === 1) { wins++; Kit.stat('연승', wins); Kit.beep(1200, 300, 'triangle'); }
+    say(w ? `🎉 이겼어요! ${wins}연승 · 눌러서 다음 판` : '무승부 · 눌러서 다음 판');
+    cv.onclick = () => game();
+  } else { Kit.beep(120, 400, 'sawtooth'); say('컴퓨터가 이겼어요…'); setTimeout(() => Kit.over(wins, `${wins}연승으로 끝났어요.`), 1200); }
+}
+function draw() {
+  const W = S * N;
+  ctx.fillStyle = '#e8b86b'; ctx.fillRect(0, 0, W, W);
+  ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 1;
+  for (let k = 0; k < N; k++) { ctx.beginPath(); ctx.moveTo(S / 2, S * (k + .5)); ctx.lineTo(W - S / 2, S * (k + .5)); ctx.moveTo(S * (k + .5), S / 2); ctx.lineTo(S * (k + .5), W - S / 2); ctx.stroke(); }
+  ctx.fillStyle = '#6b4a2f'; for (const [x, y] of [[3, 3], [11, 3], [7, 7], [3, 11], [11, 11]]) { ctx.beginPath(); ctx.arc(S * (x + .5), S * (y + .5), S * .12, 0, 7); ctx.fill(); }
+  b.forEach((v, i) => {
+    if (!v) return; const x = S * (i % N + .5), y = S * ((i / N | 0) + .5);
+    const gr = ctx.createRadialGradient(x - S * .12, y - S * .12, S * .05, x, y, S * .45);
+    gr.addColorStop(0, v === 1 ? '#666' : '#fff'); gr.addColorStop(1, v === 1 ? '#000' : '#cfcfcf');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, S * .44, 0, 7); ctx.fill();
+    if (i === last) { ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(x, y, S * .1, 0, 7); ctx.fill(); }
+  });
+}
+Kit.setup({ game: 'gomoku', title: '오목', emoji: '⚫', unit: '연승',
+  help: '가로·세로·대각선으로 내 돌 5개를 먼저 이으면 이겨요. 컴퓨터와 대결하면 연승 기록이 랭킹에 올라가고, 이길수록 컴퓨터가 강해져요. 둘이서 번갈아 둘 수도 있어요.', onStart: start });
+</script>
+</body>
+</html>

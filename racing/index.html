@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>레이싱 피하기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const LANES = 4, CARS = ['🚗', '🚕', '🚙', '🚌', '🚓', '🚚'];
+let g, lane, carX, cars, coins, dist, speed, nextAt, alive, stripe, near;
+const road = () => { const w = Math.min(g.W * .94, 420); return { x: (g.W - w) / 2, w, lw: w / LANES }; };
+const laneX = i => road().x + road().lw * (i + .5);
+function start() {
+  g = Kit.canvas('레이싱, 왼쪽 오른쪽 눌러 차선 바꾸기');
+  lane = 1; carX = laneX(1); cars = []; coins = []; dist = 0; speed = 6; nextAt = 30; alive = true; stripe = 0; near = 0;
+  g.cv.onpointerdown = e => move(g.pos(e).x < g.W / 2 ? -1 : 1);
+  Kit.stat('거리', '0m');
+  Kit.loop(step);
+}
+addEventListener('keydown', e => { if (!g || !alive) return; if (e.key === 'ArrowLeft' || e.key === 'a') move(-1); if (e.key === 'ArrowRight' || e.key === 'd') move(1); });
+function move(d) { if (!alive) return; const n = Math.max(0, Math.min(LANES - 1, lane + d)); if (n !== lane) { lane = n; Kit.beep(400, 40); } }
+function spawn() {
+  const busy = new Set(), n = Math.random() < Math.min(.6, dist / 4000) ? 2 : 1;
+  while (busy.size < n) busy.add(Math.random() * LANES | 0);
+  busy.forEach(l => cars.push({ lane: l, y: -60, face: CARS[Math.random() * CARS.length | 0], v: .3 + Math.random() * .3 }));
+  if (Math.random() < .4) { let l; do l = Math.random() * LANES | 0; while (busy.has(l)); coins.push({ lane: l, y: -60 }); }
+  nextAt = dist + Math.max(8, 26 - dist / 300) * (.7 + Math.random() * .6);
+}
+function step(dt) {
+  const { ctx, W, H } = g, R = road(), py = H - 90;
+  if (alive) {
+    speed = Math.min(20, 6 + dist / 250);
+    dist += speed * dt / 10; stripe = (stripe + speed * dt) % 60;
+    if (dist > nextAt) spawn();
+    carX += (laneX(lane) - carX) * .35 * dt;
+    for (const c of cars) {
+      c.y += speed * (1 - c.v) * dt;
+      if (Math.abs(c.y - py) < 52 && Math.abs(laneX(c.lane) - carX) < R.lw * .6) {
+        alive = false; Kit.beep(90, 500, 'sawtooth'); navigator.vibrate && navigator.vibrate(200);
+        setTimeout(() => Kit.over(Math.floor(dist), `아슬아슬 피하기 ${near}번`), 700);
+      }
+      if (!c.passed && c.y > py + 50) { c.passed = true; if (Math.abs(c.lane - lane) === 1) { near++; dist += 5; } }
+    }
+    for (const c of coins) { c.y += speed * dt; if (!c.got && Math.abs(c.y - py) < 40 && c.lane === lane) { c.got = true; dist += 25; Kit.beep(1100, 70, 'square'); } }
+    cars = cars.filter(c => c.y < H + 80); coins = coins.filter(c => !c.got && c.y < H + 40);
+    Kit.stat('거리', Math.floor(dist) + 'm');
+  }
+  ctx.fillStyle = Kit.dark() ? '#14361f' : '#4ade80'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#374151'; ctx.fillRect(R.x, 0, R.w, H);
+  ctx.fillStyle = '#fff';
+  for (let i = 1; i < LANES; i++) for (let y = -60 + stripe; y < H; y += 60) ctx.fillRect(R.x + R.lw * i - 2, y, 4, 30);
+  ctx.fillStyle = '#facc15'; ctx.fillRect(R.x, 0, 4, H); ctx.fillRect(R.x + R.w - 4, 0, 4, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const fs = Math.min(56, R.lw * .8);
+  ctx.font = fs * .6 + 'px sans-serif'; for (const c of coins) ctx.fillText('🪙', laneX(c.lane), c.y);
+  ctx.font = fs + 'px sans-serif';
+  for (const c of cars) { ctx.save(); ctx.translate(laneX(c.lane), c.y); ctx.rotate(Math.PI / 2); ctx.fillText(c.face, 0, 0); ctx.restore(); }
+  // 차 그림은 왼쪽을 보고 있어서 90도 돌려 위를 보게
+  ctx.save(); ctx.translate(carX, py); ctx.rotate(Math.PI / 2); ctx.fillText(alive ? '🏎️' : '💥', 0, 0); ctx.restore();
+}
+Kit.setup({ game: 'racing', title: '레이싱 피하기', emoji: '🏎️', unit: 'm',
+  help: '화면 왼쪽/오른쪽(또는 ←→)을 눌러 차선을 바꿔 다른 차를 피하세요. 🪙 +25m, 바로 옆 차선으로 아슬아슬 피하면 +5m. 점점 빨라져요!', onStart: start });
+</script>
+</body>
+</html>

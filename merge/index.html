@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>숫자 합치기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{display:grid;gap:12px;justify-items:center;touch-action:none}
+#board{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:6px;background:#bfae99;border-radius:14px;width:min(94vw,64vh,480px);aspect-ratio:1;touch-action:none}
+:root[data-theme="dark"] #board{background:#2b1d5c}
+.t{border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:clamp(16px,6vw,32px);color:#2a2118;background:#d8cbb9;transition:transform .08s}
+:root[data-theme="dark"] .t{background:#1a1238}
+.t.pop{transform:scale(1.12)}
+.t.new{animation:grow .15s}
+@keyframes grow{from{transform:scale(.3)}}
+#tip{font-size:16px;opacity:.8}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const N = 5;
+let cells, score, alive, touch, biggest;
+const color = v => v ? `hsl(${(Math.log2(v) * 37) % 360} 85% ${Math.max(45, 82 - Math.log2(v) * 3)}%)` : '';
+function start() {
+  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="board" aria-label="숫자 판, 밀어서 합치기"></div><div id="tip">밀거나 방향키로 움직여요</div></div>';
+  cells = Array(N * N).fill(0); score = 0; alive = true; biggest = 2;
+  add(); add(); draw([]);
+  const b = document.getElementById('board');
+  b.onpointerdown = e => touch = { x: e.clientX, y: e.clientY };
+  b.onpointerup = e => {
+    if (!touch) return; const dx = e.clientX - touch.x, dy = e.clientY - touch.y; touch = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    Math.abs(dx) > Math.abs(dy) ? move(dx > 0 ? 'R' : 'L') : move(dy > 0 ? 'D' : 'U');
+  };
+  Kit.stat('점수', 0);
+}
+addEventListener('keydown', e => { const m = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D' }[e.key]; if (m && cells) { e.preventDefault(); move(m); } });
+function add() { const free = cells.map((v, i) => v ? -1 : i).filter(i => i >= 0); if (!free.length) return -1; const i = free[Math.random() * free.length | 0]; cells[i] = Math.random() < .85 ? 2 : 4; return i; }
+function line(k, dir) { // k번째 줄을 움직이는 방향 순서대로의 칸 번호
+  return Array.from({ length: N }, (_, j) => dir === 'L' ? k * N + j : dir === 'R' ? k * N + (N - 1 - j) : dir === 'U' ? j * N + k : (N - 1 - j) * N + k);
+}
+function move(dir) {
+  if (!alive) return;
+  let moved = false; const popped = [];
+  for (let k = 0; k < N; k++) {
+    const idx = line(k, dir), vals = idx.map(i => cells[i]).filter(Boolean), out = [];
+    for (let j = 0; j < vals.length; j++) {
+      if (vals[j] === vals[j + 1]) { const v = vals[j] * 2; out.push(v); score += v; biggest = Math.max(biggest, v); popped.push(idx[out.length - 1]); j++; }
+      else out.push(vals[j]);
+    }
+    idx.forEach((i, j) => { const v = out[j] || 0; if (cells[i] !== v) moved = true; cells[i] = v; });
+  }
+  if (!moved) return;
+  Kit.beep(popped.length ? 600 + Math.log2(biggest) * 30 : 300, 50, 'triangle');
+  const n = add(); draw(popped, n);
+  Kit.stat('점수', score);
+  if (!canMove()) { alive = false; setTimeout(() => Kit.over(score, `가장 큰 숫자 ${biggest}`), 600); }
+}
+function canMove() {
+  if (cells.includes(0)) return true;
+  for (let i = 0; i < N * N; i++) { if (i % N < N - 1 && cells[i] === cells[i + 1]) return true; if (i < N * (N - 1) && cells[i] === cells[i + N]) return true; }
+  return false;
+}
+function draw(popped, fresh) {
+  document.getElementById('board').innerHTML = cells.map((v, i) =>
+    `<div class="t${popped.includes(i) ? ' pop' : ''}${i === fresh ? ' new' : ''}" style="${v ? `background:${color(v)};font-size:${v >= 1024 ? 'clamp(12px,4.4vw,24px)' : ''}` : ''}">${v || ''}</div>`).join('');
+  setTimeout(() => document.querySelectorAll('.t.pop').forEach(e => e.classList.remove('pop')), 90);
+}
+Kit.setup({ game: 'merge', title: '숫자 합치기', emoji: '🔢', unit: '점',
+  help: '5×5 판을 밀면 모든 숫자가 한쪽으로 모이고, 같은 숫자끼리 부딪히면 합쳐져요. 합친 숫자만큼 점수! 더 움직일 수 없으면 끝나요.', onStart: start });
+</script>
+</body>
+</html>
