@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>정우의 게임 · 계정</title>
+<link rel="icon" href="favicon-32.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<style>
+:root{--bg:#fdf6ec;--fg:#2a2118;--card:#fff;--accent:#1d63d8}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0620;--fg:#fff;--card:#1a1238;--accent:#2f8cff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:'Jua',sans-serif}
+main{max-width:400px;margin:0 auto;padding:24px 16px}
+a{color:inherit}
+h1{font-weight:400;font-size:30px}
+form,#me{display:grid;gap:12px;background:var(--card);padding:18px;border-radius:16px}
+label{display:grid;gap:4px}
+input,button{font:inherit;font-size:17px;min-height:48px;border-radius:10px;padding:0 12px}
+input{border:2px solid #8884;background:transparent;color:inherit}
+button{border:0;background:var(--accent);color:#fff;cursor:pointer}
+button.sub{background:none;color:inherit;border:2px solid #8886}
+#msg{min-height:24px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<a href="./">← 게임 목록</a>
+<h1 id="title">로그인</h1>
+<form id="form">
+  <label>아이디 (2~12자)<input id="username" required maxlength="12" autocomplete="username"></label>
+  <label>비밀번호 (6자 이상)<input id="password" type="password" required minlength="6" maxlength="72" autocomplete="current-password"></label>
+  <button id="submit">로그인</button>
+  <button type="button" class="sub" id="switch">처음이에요 (가입하기)</button>
+</form>
+<div id="me" hidden><p id="hello"></p><button id="logout" class="sub">로그아웃</button></div>
+<p id="msg" role="status"></p>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const say = t => $('msg').textContent = t;
+const NAME = /^[가-힣A-Za-z0-9_]{2,12}$/;
+let db, signup = false;
+try {
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  db = createClient('https://nkeeayhodmauifevmaga.supabase.co', 'sb_publishable_u7M3MApb_n-h-5gAUe4rTg_fN2kj4yW', { auth: { storageKey: 'hub-auth' } });
+} catch { say('연결하지 못했어요. 잠시 뒤 새로고침해 주세요.'); throw new Error('offline'); }
+
+// 화면에는 아이디만 쓰고, 로그인 서버에는 아이디로 만든 내부 주소를 보낸다. (hub-signup 함수와 같은 규칙)
+async function address(username) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(username.toLowerCase()));
+  return 'u' + [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40) + '@id.example.com';
+}
+const ERR = { taken: '이미 쓰는 아이디예요.', limit: '가입 시도가 너무 많아요. 한 시간 뒤에 다시 해 주세요.' };
+async function show() {
+  const { data: { session } } = await db.auth.getSession();
+  $('form').hidden = !!session;
+  $('me').hidden = !session;
+  if (!session) return;
+  $('title').textContent = '내 계정';
+  $('hello').textContent = `${session.user.user_metadata?.username ?? ''} 님, 반가워요!`;
+}
+$('switch').onclick = () => {
+  signup = !signup;
+  $('title').textContent = $('submit').textContent = signup ? '가입하기' : '로그인';
+  $('switch').textContent = signup ? '계정이 있어요 (로그인)' : '처음이에요 (가입하기)';
+  $('password').autocomplete = signup ? 'new-password' : 'current-password';
+  say('');
+};
+$('form').onsubmit = async ev => {
+  ev.preventDefault();
+  const username = $('username').value.normalize('NFC').trim(), password = $('password').value;
+  if (!NAME.test(username)) return say('아이디는 한글, 영어, 숫자, 밑줄로 2~12자예요.');
+  say('처리 중…');
+  if (signup) {
+    const { error } = await db.functions.invoke('hub-signup', { body: { username, password } });
+    if (error) {
+      const code = (await error.context?.json?.().catch(() => null))?.error;
+      return say(ERR[code] ?? '가입하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    }
+  }
+  const { error } = await db.auth.signInWithPassword({ email: await address(username), password });
+  if (error) return say(error.code === 'invalid_credentials' ? '아이디나 비밀번호가 맞지 않아요.' : '로그인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+  say(''); show();
+};
+$('logout').onclick = async () => { await db.auth.signOut(); $('title').textContent = '로그인'; say(''); show(); };
+show();
+</script>
+</body>
+</html>
