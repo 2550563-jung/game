@@ -8,12 +8,23 @@
 <link rel="stylesheet" href="../kit.css">
 <style>
 #wrap{display:grid;gap:10px;justify-items:center}
-#time{width:min(94vw,460px);height:8px;border-radius:4px;background:var(--line);overflow:hidden}
-#time i{display:block;height:100%;background:var(--accent)}
-#board{display:grid;gap:3px;width:min(94vw,62vh,460px);aspect-ratio:1;position:relative}
-.p{border:0;padding:0;background:#3b2a1c;border-radius:6px;cursor:pointer}
-.p svg{width:100%;height:100%;display:block;transition:transform .12s}
-#say{font-size:20px;min-height:28px}
+#time{width:min(94vw,460px);height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+#time i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#22d3ee);transition:width .1s linear}
+#time.low i{background:linear-gradient(90deg,#ef4444,#f97316)}
+#board{display:grid;gap:3px;width:min(94vw,60vh,460px);aspect-ratio:1;position:relative;padding:8px;border-radius:18px;background:linear-gradient(145deg,#44403c,#1c1917);box-shadow:0 14px 40px #0005}
+.p{border:0;padding:0;background:radial-gradient(circle at 30% 30%,#57534e,#292524);border-radius:8px;cursor:pointer;overflow:hidden;position:relative}
+.p svg{width:100%;height:100%;display:block;transition:transform .16s cubic-bezier(.2,1.4,.4,1)}
+.p .pipe{stroke:#a8a29e;transition:stroke .2s}
+.p .core{fill:#a8a29e;transition:fill .2s}
+.p .hl{stroke:#fff5}
+.p.wet .pipe{stroke:#0ea5e9}
+.p.wet .core{fill:#0ea5e9}
+.p.wet .flow{stroke:#bae6fd;stroke-dasharray:8 14;animation:flowA .6s linear infinite}
+@keyframes flowA{to{stroke-dashoffset:-22}}
+.p.end{box-shadow:inset 0 0 0 3px #facc15}
+#board.done .p.wet{animation:doneA .5s}
+@keyframes doneA{50%{filter:brightness(1.6)}}
+#say{font-size:19px;min-height:28px;text-align:center}
 </style>
 </head>
 <body>
@@ -22,20 +33,22 @@
 <script src="../kit.js"></script>
 <script>
 const LEN = 120000, U = 1, R = 2, D = 4, L = 8, DIRS = [[U, 0, -1, D], [R, 1, 0, L], [D, 0, 1, U], [L, -1, 0, R]];
-let n, pipe, rot, start_, end_, solved, deadline, timer, busy;
+let n, pipe, rot, acc, start_, end_, solved, deadline, timer, busy, taps;
 const $ = id => document.getElementById(id);
 const turn = (m, k) => { for (let i = 0; i < k; i++) m = ((m << 1) | (m >> 3)) & 15; return m; };
 const shape = i => turn(pipe[i], rot[i]);
 function start() {
   $('stage').innerHTML = '<div id="wrap"><div id="time"><i></i></div><div id="say"></div><div id="board"></div></div>';
-  solved = 0; deadline = performance.now() + LEN; busy = false;
+  solved = 0; deadline = performance.now() + LEN; busy = false; taps = 0;
   Kit.stat('완성', 0);
   next();
   clearInterval(timer);
   timer = setInterval(() => {
     const left = Math.max(0, deadline - performance.now());
-    $('time').firstChild.style.width = left / LEN * 100 + '%';
-    if (left <= 0) { clearInterval(timer); busy = true; Kit.over(solved, `파이프 ${solved}판 완성!`); }
+    $('time').firstChild.style.width = Math.min(100, left / LEN * 100) + '%'; $('time').classList.toggle('low', left < 15000);
+    Kit.stat('⏱', Math.ceil(left / 1000) + '초');
+    if (left < 10000 && Math.ceil(left / 1000) !== Math.ceil((left + 100) / 1000)) Kit.sfx('tick');
+    if (left <= 0) { clearInterval(timer); busy = true; Kit.over(solved, `파이프 ${solved}판 완성!`, { stats: [['돌린 횟수', taps]] }); }
   }, 100);
 }
 function next() {
@@ -51,11 +64,12 @@ function next() {
     pipe[c] |= nx === undefined ? R : dirTo(c, nx);
   });
   for (let i = 0; i < n * n; i++) if (!pipe[i]) pipe[i] = [U | D, U | R, U | R | D, U | R | D | L, R][Math.random() * 5 | 0];
-  rot = pipe.map(() => Math.random() * 4 | 0);
+  rot = pipe.map(() => Math.random() * 4 | 0); acc = rot.slice();
   start_ = path[0]; end_ = path[path.length - 1];
-  if (flow().has(end_) && (shape(end_) & R)) rot[end_] = (rot[end_] + 1) % 4;   // 처음부터 풀려 있지 않게
+  if (flow().has(end_) && (shape(end_) & R)) { rot[end_] = (rot[end_] + 1) % 4; acc[end_]++; }   // 처음부터 풀려 있지 않게
   $('board').style.gridTemplateColumns = `repeat(${n},1fr)`;
-  $('board').innerHTML = pipe.map((_, i) => `<button class="p" data-i="${i}" aria-label="파이프 돌리기"></button>`).join('');
+  $('board').classList.remove('done');
+  $('board').innerHTML = pipe.map((_, i) => `<button class="p${i === start_ || i === end_ ? ' end' : ''}" data-i="${i}" aria-label="파이프 돌리기">${svg(pipe[i], i)}</button>`).join('');
   $('board').onclick = e => { const b = e.target.closest('.p'); if (b && !busy) spin(+b.dataset.i); };
   $('say').textContent = `${solved + 1}번째 판 · 왼쪽 ▶ 에서 오른쪽 ▶ 까지 물길을 이어요`;
   draw();
@@ -91,24 +105,25 @@ function flow() {
   return wet;
 }
 function spin(i) {
-  rot[i] = (rot[i] + 1) % 4; Kit.beep(500, 30, 'square'); draw();
+  rot[i] = (rot[i] + 1) % 4; acc[i]++; taps++; Kit.sfx('click'); Kit.tone(340 + Math.random() * 60, 40, 'triangle', .1); draw();
   const wet = flow();
   if (wet.has(end_) && (shape(end_) & R)) {
-    busy = true; solved++; Kit.stat('완성', solved); Kit.beep(1100, 250, 'triangle');
+    busy = true; solved++; Kit.stat('완성', solved); Kit.sfx('splash'); Kit.sfx('good');
+    $('board').classList.add('done'); Kit.pop('💧 연결 성공! +10초', $('board'), '#7dd3fc', 28);
     $('say').textContent = '💧 연결 성공! +10초';
     deadline += 10000;
     setTimeout(() => { busy = false; next(); }, 700);
   }
 }
-function svg(m, wet, i) {
-  const col = wet ? '#38bdf8' : '#a8a29e', seg = { [U]: 'M50 50V0', [R]: 'M50 50H100', [D]: 'M50 50V100', [L]: 'M50 50H0' };
+// 파이프는 돌리기 전 모양으로 한 번만 그리고, 돌리기는 CSS 회전으로 부드럽게
+function svg(m, i) {
+  const seg = { [U]: 'M50 50V0', [R]: 'M50 50H100', [D]: 'M50 50V100', [L]: 'M50 50H0' };
   let d = ''; for (const k of [U, R, D, L]) if (m & k) d += seg[k];
-  const arrow = (i === start_ ? '<path d="M0 38L14 50L0 62Z" fill="#facc15"/>' : '') + (i === end_ ? '<path d="M86 38L100 50L86 62Z" fill="#facc15"/>' : '');
-  return `<svg viewBox="0 0 100 100"><path d="${d}" stroke="${col}" stroke-width="26" stroke-linecap="round"/><circle cx="50" cy="50" r="13" fill="${col}"/>${arrow}</svg>`;
+  return `<svg viewBox="0 0 100 100" style="transform:rotate(${acc[i] * 90}deg)"><path class="pipe" d="${d}" stroke-width="30" stroke-linecap="round"/><path class="hl" d="${d}" stroke-width="4" transform="translate(-7,-7)" stroke-linecap="round"/><path class="flow" d="${d}" stroke="transparent" stroke-width="8" stroke-linecap="round"/><circle class="core" cx="50" cy="50" r="16"/></svg>`;
 }
 function draw() {
   const wet = flow();
-  document.querySelectorAll('.p').forEach((b, i) => b.innerHTML = svg(shape(i), wet.has(i), i));
+  document.querySelectorAll('.p').forEach((b, i) => { b.classList.toggle('wet', wet.has(i)); b.firstChild.style.transform = `rotate(${acc[i] * 90}deg)`; });
 }
 Kit.setup({ pausable: false, game: 'pipes', title: '파이프 연결', emoji: '🚰', unit: '판',
   help: '파이프를 눌러 돌려서 왼쪽 ▶ 입구부터 오른쪽 ▶ 출구까지 물길을 이으세요. 2분 동안 몇 판이나 완성할까요? 한 판 완성할 때마다 +10초!', onStart: start });
