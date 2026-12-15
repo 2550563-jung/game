@@ -113,6 +113,9 @@
     forgeTable: () => rpc('hub_forge_table', {}),
     forgeUp: protect => rpc('hub_forge_up', { p_protect: !!protect }, true),
     forgeSell: () => rpc('hub_forge_sell', {}, true),
+    // 예전 게임(테트리스·똥피하기·방탈출): 이름은 허브 아이디로 정해짐 → 겹치지 않음
+    legacySubmit: (game, score, extra) => rpc('hub_legacy_submit', { p_game: game, p_score: Math.round(score), p_extra: extra || {} }, true),
+    sudokuClaim: runId => rpc('hub_sudoku_claim', { p_run_id: runId }, true),
     codeBeat: () => bridge('/rest/v1/rpc/hub_bb_session'),
     ropeEscape: () => bridge('/rest/v1/rpc/hub_rope_session'),
     lastWave: () => bridge('/functions/v1/hub-lw-session'),
