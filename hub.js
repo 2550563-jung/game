@@ -116,6 +116,16 @@
     // 예전 게임(테트리스·똥피하기·방탈출): 이름은 허브 아이디로 정해짐 → 겹치지 않음
     legacySubmit: (game, score, extra) => rpc('hub_legacy_submit', { p_game: game, p_score: Math.round(score), p_extra: extra || {} }, true),
     sudokuClaim: runId => rpc('hub_sudoku_claim', { p_run_id: runId }, true),
+    // 예전 자체 계정 옮기기 (2027-01-15까지, 주인만: 예전 아이디·비밀번호 확인 → 기록을 게임 모음 계정으로 → 예전 계정 삭제)
+    importDeadline: '2027-01-15',
+    importCodeBeat: (nick, pass) => rpc('hub_bb_import', { p_nick: nick, p_pass: pass }, true),
+    importRope: (id, pass, finish) => rpc('hub_rope_import', { p_id: id, p_pass: pass, p_finish: !!finish }, true),
+    async importLastWave(username, password) {
+      const t = await token().catch(() => null);
+      if (!t) throw fail('wrong');
+      const r = await call('/functions/v1/accounts', { action: 'hubImport', hubToken: t, username, password });
+      return r.data || { ok: false };
+    },
     codeBeat: () => bridge('/rest/v1/rpc/hub_bb_session'),
     ropeEscape: () => bridge('/rest/v1/rpc/hub_rope_session'),
     lastWave: () => bridge('/functions/v1/hub-lw-session'),
