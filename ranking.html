@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>정우의 게임 · 모든 게임 랭킹</title>
+<link rel="icon" href="favicon-32.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<style>
+:root{--bg:#fdf6ec;--fg:#2a2118;--card:#fff;--line:#2a211814;--accent:#2457f5}
+:root[data-theme="dark"]{--bg:#0b0620;--fg:#fff;--card:#1a1238;--line:#ffffff14;--accent:#ff9f1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:'Jua',sans-serif}
+main{max-width:960px;margin:0 auto;padding:20px 14px 40px}
+a{color:inherit}
+h1{font-weight:400;font-size:clamp(26px,7vw,36px);margin:10px 0 4px}
+#me{margin:0 0 14px;opacity:.85}
+#jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+#jump a{text-decoration:none;padding:6px 12px;border-radius:999px;background:var(--card);border:2px solid var(--line)}
+#grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+section{background:var(--card);border-radius:18px;padding:14px 16px;scroll-margin-top:12px}
+section:target{outline:3px solid var(--accent)}
+section h2{font-weight:400;font-size:22px;margin:0 0 2px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+section h2 a{font-size:15px;text-decoration:none;color:var(--accent);white-space:nowrap}
+section .how{font-size:14px;opacity:.7;margin:0 0 8px}
+ol{list-style:none;padding:0;margin:0}
+li{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px}
+li:nth-child(odd){background:var(--line)}
+li.me{outline:2px solid var(--accent)}
+li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.medal{display:inline-block;width:1.6em}
+#msg{min-height:24px}
+</style>
+</head>
+<body>
+<main>
+<a href="./">← 게임 목록</a>
+<h1>🏆 모든 게임 랭킹</h1>
+<p id="me"></p>
+<nav id="jump" aria-label="게임 바로 가기"></nav>
+<p id="msg" role="status">불러오는 중…</p>
+<div id="grid"></div>
+</main>
+<script src="hub.js"></script>
+<script>
+let saved = null;
+try { saved = localStorage.getItem('theme'); } catch (e) {}
+document.documentElement.dataset.theme = (saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+
+// key는 hub_all_rankings 결과의 이름, url은 게임 주소
+const GAMES = [
+  { key: 'Last_wave', name: '🌊 라스트 웨이브', url: '../Last_wave/', unit: '점', how: '일반 모드 최고 점수' },
+  { key: 'code-beat', name: '🎵 코드비트', url: '../code-beat/', unit: '점', how: '모든 곡 점수 합계' },
+  { key: 'rope-escape', name: '🪢 줄줄이 방탈출', url: '../rope-escape/', unit: '개', how: '혼자 모드에서 깬 레벨 수' },
+  { key: 'sudoku', name: '🔢 스도쿠', url: '../sudoku/', unit: '점', how: '최고 점수' },
+  { key: 'teris', name: '🧱 테트리스', url: '../teris/', unit: '점', how: '최고 점수' },
+  { key: 'poop', name: '💩 똥피하기', url: '../poop/', unit: '점', how: '최고 점수' },
+  { key: 'mole', name: '🐹 두더지 팡팡', url: 'mole/', unit: '점', how: '30초 최고 점수' },
+  { key: 'reaction', name: '⚡ 반응속도 측정기', url: 'reaction/', unit: 'ms', how: '5회 평균, 작을수록 좋아요' },
+  { key: 'stack', name: '🏗️ 탑 쌓기', url: 'stack/', unit: '층', how: '가장 높이 쌓은 층' },
+  { key: 'memory', name: '🧠 순서 기억하기', url: 'memory/', unit: '단계', how: '가장 멀리 간 단계' },
+  { key: 'balloon', name: '🎈 풍선 터뜨리기', url: 'balloon/', unit: '점', how: '최고 점수' },
+];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const me = Hub.user();
+document.getElementById('me').innerHTML = me
+  ? `${esc(me.name)} 님의 이름이 보이면 테두리로 표시돼요.`
+  : '<a href="account.html">로그인</a>하고 새 게임을 하면 이 랭킹에 이름이 올라가요.';
+document.getElementById('jump').innerHTML = GAMES.map(g => `<a href="#${g.key}">${esc(g.name)}</a>`).join('');
+
+Hub.allRankings(10).then(all => {
+  document.getElementById('msg').textContent = '';
+  document.getElementById('grid').innerHTML = GAMES.map(g => {
+    const rows = all[g.key] || [];
+    let pos = 0, prev = null;
+    const list = rows.length ? rows.map((r, i) => {
+      if (r.score !== prev) { pos = i + 1; prev = r.score; }
+      const medal = ['🥇', '🥈', '🥉'][pos - 1] || pos + '.';
+      return `<li class="${me && r.name === me.name ? 'me' : ''}"><span><span class="medal">${medal}</span>${esc(r.name)}</span><span>${Number(r.score).toLocaleString('ko-KR')}${g.unit}</span></li>`;
+    }).join('') : '<li>아직 기록이 없어요.</li>';
+    return `<section id="${g.key}"><h2>${esc(g.name)}<a href="${g.url}">하러 가기 →</a></h2><p class="how">${esc(g.how)}</p><ol>${list}</ol></section>`;
+  }).join('');
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}).catch(() => { document.getElementById('msg').textContent = '랭킹을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.'; });
+</script>
+</body>
+</html>

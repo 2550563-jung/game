@@ -81,8 +81,25 @@
     if (!r.ok) throw fail('server');
     return r.data;
   }
+  // 랭킹: 읽기는 누구나, 올리기는 로그인한 사람만
+  async function rpc(name, body, needLogin) {
+    const t = await token().catch(() => null);
+    if (needLogin && !t) throw fail('wrong');
+    const headers = { apikey: KEY, 'Content-Type': 'application/json' };
+    if (t) headers.Authorization = 'Bearer ' + t;
+    let res;
+    try {
+      res = await fetch(URL_ + '/rest/v1/rpc/' + name, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+    } catch (e) { throw fail('network'); }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw fail('server');
+    return data;
+  }
   window.Hub = {
     NAME, address, login, signup, logout, user, token,
+    submitScore: (game, score) => rpc('hub_submit_score', { p_game: game, p_score: Math.round(score) }, true),
+    leaderboard: (game, limit) => rpc('hub_leaderboard', { p_game: game, p_limit: limit || 10 }),
+    allRankings: limit => rpc('hub_all_rankings', { p_limit: limit || 10 }),
     codeBeat: () => bridge('/rest/v1/rpc/hub_bb_session'),
     ropeEscape: () => bridge('/rest/v1/rpc/hub_rope_session'),
     lastWave: () => bridge('/functions/v1/hub-lw-session'),

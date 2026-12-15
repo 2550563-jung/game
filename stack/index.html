@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>탑 쌓기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;touch-action:none}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const H = 28;               // 블록 높이(논리 픽셀)
+let cv, ctx, W, VH, tower, cur, dir, speed, cam, raf, alive, last, cuts;
+function hue(i) { return `hsl(${(i * 23 + 200) % 360} 75% 58%)`; }
+function start() {
+  const stage = document.getElementById('stage');
+  stage.innerHTML = '<canvas aria-label="탑 쌓기 화면. 누르면 블록이 떨어져요"></canvas>';
+  cv = stage.querySelector('canvas');
+  ctx = cv.getContext('2d');
+  size();
+  const w0 = Math.min(W * .6, 260);
+  tower = [{ x: (W - w0) / 2, w: w0 }];
+  cuts = [];
+  speed = 2.4; cam = 0; alive = true;
+  newBlock();
+  Kit.stat('층', 0);
+  cv.onpointerdown = drop;
+  last = performance.now();
+  cancelAnimationFrame(raf);
+  loop(last);
+}
+function size() {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  W = r.width; VH = r.height;
+  cv.width = W * d; cv.height = VH * d;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+addEventListener('resize', () => cv && size());
+addEventListener('keydown', e => { if (e.code === 'Space' && cv) { e.preventDefault(); drop(); } });
+function newBlock() {
+  const top = tower[tower.length - 1];
+  dir = tower.length % 2 ? 1 : -1;
+  cur = { x: dir > 0 ? -top.w : W, w: top.w };
+}
+function drop() {
+  if (!alive) return;
+  const top = tower[tower.length - 1];
+  const l = Math.max(cur.x, top.x), r = Math.min(cur.x + cur.w, top.x + top.w);
+  if (r - l <= 0) { alive = false; cuts.push({ x: cur.x, w: cur.w, y: tower.length, vy: 0 }); Kit.beep(120, 300, 'sawtooth'); setTimeout(() => Kit.over(tower.length - 1), 700); return; }
+  let nx = l, nw = r - l;
+  if (Math.abs(cur.x - top.x) < 4) { nx = top.x; nw = top.w; Kit.beep(990, 120, 'square'); }   // 거의 딱 맞으면 그대로 인정
+  else {
+    Kit.beep(520 + tower.length * 8, 90);
+    const cx = cur.x < top.x ? cur.x : r, cw = cur.w - nw;
+    cuts.push({ x: cx, w: cw, y: tower.length, vy: 0 });
+  }
+  tower.push({ x: nx, w: nw });
+  Kit.stat('층', tower.length - 1);
+  speed = Math.min(2.4 + tower.length * .09, 7);
+  newBlock();
+}
+function loop(t) {
+  const dt = Math.min(32, t - last) / 16.67; last = t;
+  if (alive) {
+    cur.x += dir * speed * dt;
+    const top = tower[tower.length - 1];
+    if (cur.x > W - cur.w * .2 && dir > 0) dir = -1;
+    if (cur.x < -cur.w * .8 && dir < 0) dir = 1;
+  }
+  const want = Math.max(0, (tower.length + 1) * H - VH * .55);
+  cam += (want - cam) * .1 * dt;
+  ctx.clearRect(0, 0, W, VH);
+  const g = ctx.createLinearGradient(0, 0, 0, VH);
+  const dark = document.documentElement.dataset.theme === 'dark';
+  g.addColorStop(0, dark ? '#1a1238' : '#bfe3ff'); g.addColorStop(1, dark ? '#0b0620' : '#fdf6ec');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, VH);
+  const yOf = i => VH - (i + 1) * H + cam;
+  tower.forEach((b, i) => { ctx.fillStyle = hue(i); ctx.fillRect(b.x, yOf(i), b.w, H - 2); });
+  if (alive) { ctx.fillStyle = hue(tower.length); ctx.fillRect(cur.x, yOf(tower.length), cur.w, H - 2); }
+  cuts = cuts.filter(c => (c.vy += .5 * dt, c.fall = (c.fall || 0) + c.vy * dt, yOf(c.y) + c.fall < VH + 40));
+  cuts.forEach(c => { ctx.fillStyle = hue(c.y); ctx.globalAlpha = .7; ctx.fillRect(c.x, yOf(c.y) + c.fall, c.w, H - 2); ctx.globalAlpha = 1; });
+  ctx.fillStyle = dark ? '#fff' : '#2a2118';
+  ctx.font = '48px Jua, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(tower.length - 1, W / 2, 64);
+  raf = requestAnimationFrame(loop);
+}
+Kit.setup({ game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
+  help: '움직이는 블록을 눌러 떨어뜨려요. 아래 블록에서 벗어난 부분은 잘려 나가요. 얼마나 높이 쌓을 수 있을까요?', onStart: start });
+</script>
+</body>
+</html>

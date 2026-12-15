@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>두더지 팡팡</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#field{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(8px,3vw,18px);width:min(92vw,62vh,480px)}
+.hole{aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 65%,#3b2a1c 0 55%,#6b4a2f 56% 100%);position:relative;overflow:hidden;border:0;padding:0;cursor:pointer}
+.hole span{position:absolute;left:0;right:0;bottom:-80%;font-size:clamp(40px,12vw,70px);line-height:1;transition:bottom .12s;pointer-events:none}
+.hole.up span{bottom:12%}
+.hole.hit span{transform:scale(.8) rotate(-15deg);filter:grayscale(.6)}
+#time{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:min(92vw,480px);height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#time i{display:block;height:100%;background:var(--accent);width:100%}
+.pop{position:absolute;font-size:24px;pointer-events:none;animation:up .6s forwards;color:var(--accent)}
+@keyframes up{to{transform:translateY(-40px);opacity:0}}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const LEN = 30000;
+let score, end, timer, holes, raf;
+function start() {
+  const stage = document.getElementById('stage');
+  stage.innerHTML = '<div id="time"><i></i></div><div id="field"></div>';
+  const field = document.getElementById('field');
+  holes = [];
+  for (let i = 0; i < 9; i++) {
+    const b = document.createElement('button');
+    b.className = 'hole';
+    b.setAttribute('aria-label', '구멍 ' + (i + 1));
+    b.innerHTML = '<span></span>';
+    b.onpointerdown = e => whack(i, e);
+    field.append(b);
+    holes.push({ el: b, kind: null, until: 0 });
+  }
+  score = 0;
+  Kit.stat('점수', 0);
+  end = performance.now() + LEN;
+  clearTimeout(timer);
+  spawn();
+  cancelAnimationFrame(raf);
+  tick();
+}
+function tick() {
+  const now = performance.now(), left = Math.max(0, end - now);
+  document.querySelector('#time i').style.width = (left / LEN * 100) + '%';
+  for (const h of holes) if (h.kind && now > h.until) down(h);
+  if (left <= 0) { clearTimeout(timer); holes.forEach(down); Kit.over(score); return; }
+  raf = requestAnimationFrame(tick);
+}
+function spawn() {
+  const now = performance.now();
+  const passed = 1 - (end - now) / LEN;          // 0 → 1, 갈수록 빨라짐
+  const free = holes.filter(h => !h.kind);
+  if (free.length) {
+    const h = free[Math.random() * free.length | 0];
+    const r = Math.random();
+    h.kind = r < .1 ? 'gold' : r < .25 ? 'bomb' : 'mole';
+    h.until = now + (900 - passed * 450);
+    h.el.querySelector('span').textContent = { mole: '🐹', gold: '🌟', bomb: '💣' }[h.kind];
+    h.el.classList.remove('hit');
+    h.el.classList.add('up');
+  }
+  timer = setTimeout(spawn, 650 - passed * 330 + Math.random() * 200);
+}
+function down(h) { h.kind = null; h.el.classList.remove('up'); }
+function whack(i, e) {
+  const h = holes[i];
+  if (!h.kind || h.el.classList.contains('hit')) return;
+  const gain = { mole: 1, gold: 3, bomb: -3 }[h.kind];
+  score = Math.max(0, score + gain);
+  Kit.stat('점수', score);
+  Kit.beep(gain > 0 ? 660 + gain * 120 : 140, 120, gain > 0 ? 'square' : 'sawtooth');
+  if (navigator.vibrate && gain < 0) navigator.vibrate(80);
+  h.el.classList.add('hit');
+  h.until = performance.now() + 150;
+  const p = document.createElement('div');
+  p.className = 'pop';
+  p.textContent = gain > 0 ? '+' + gain : gain;
+  p.style.left = e.clientX - 10 + 'px';
+  p.style.top = e.clientY - 30 + 'px';
+  document.body.append(p);
+  setTimeout(() => p.remove(), 600);
+}
+Kit.setup({ game: 'mole', title: '두더지 팡팡', emoji: '🐹', unit: '점',
+  help: '30초 동안 튀어나오는 두더지를 눌러요. 🐹 +1, 🌟 +3, 💣 −3!', onStart: start });
+</script>
+</body>
+</html>

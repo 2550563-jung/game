@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>순서 기억하기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{display:grid;gap:14px;justify-items:center}
+#msg{font-size:22px;min-height:30px}
+#board{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:min(86vw,56vh,420px)}
+.pad{aspect-ratio:1;border:0;border-radius:24px;cursor:pointer;opacity:.45;transition:opacity .08s,transform .08s;font-size:40px}
+.pad.on{opacity:1;transform:scale(1.04);box-shadow:0 0 28px currentColor}
+#board.lock .pad{cursor:default}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const PADS = [
+  { color: '#ef4444', tone: 330, mark: '🍓' },
+  { color: '#22c55e', tone: 392, mark: '🍀' },
+  { color: '#3b82f6', tone: 494, mark: '💧' },
+  { color: '#eab308', tone: 587, mark: '⭐' },
+];
+let seq, step, lock, pads;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function start() {
+  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="msg"></div><div id="board"></div></div>';
+  const board = document.getElementById('board');
+  pads = PADS.map((p, i) => {
+    const b = document.createElement('button');
+    b.className = 'pad';
+    b.style.background = p.color; b.style.color = p.color;
+    b.textContent = p.mark;
+    b.setAttribute('aria-label', p.mark);
+    b.onpointerdown = () => press(i);
+    board.append(b);
+    return b;
+  });
+  seq = [];
+  Kit.stat('단계', 0);
+  round();
+}
+async function flash(i, ms) {
+  pads[i].classList.add('on');
+  Kit.beep(PADS[i].tone, ms);
+  await wait(ms);
+  pads[i].classList.remove('on');
+}
+async function round() {
+  lock = true;
+  document.getElementById('board').classList.add('lock');
+  seq.push(Math.random() * 4 | 0);
+  document.getElementById('msg').textContent = '잘 보세요 👀';
+  await wait(600);
+  const ms = Math.max(220, 520 - seq.length * 18);
+  for (const i of seq) { await flash(i, ms); await wait(ms * .35); }
+  step = 0; lock = false;
+  document.getElementById('board').classList.remove('lock');
+  document.getElementById('msg').textContent = '이제 따라 누르세요!';
+}
+async function press(i) {
+  if (lock) return;
+  flash(i, 180);
+  if (i !== seq[step]) {
+    lock = true;
+    Kit.beep(110, 400, 'sawtooth');
+    document.getElementById('msg').textContent = '앗, 틀렸어요!';
+    await wait(500);
+    Kit.over(seq.length - 1, `${seq.length - 1}단계까지 성공했어요.`);
+    return;
+  }
+  step++;
+  if (step === seq.length) {
+    lock = true;
+    Kit.stat('단계', seq.length);
+    document.getElementById('msg').textContent = '좋아요! 👍';
+    await wait(700);
+    round();
+  }
+}
+Kit.setup({ game: 'memory', title: '순서 기억하기', emoji: '🧠', unit: '단계',
+  help: '불이 켜지는 순서를 기억했다가 똑같이 누르세요. 단계마다 하나씩 늘어나요.', onStart: start });
+</script>
+</body>
+</html>

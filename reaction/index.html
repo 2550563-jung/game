@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>반응속도 측정기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#pad{position:absolute;inset:12px;border-radius:24px;border:0;color:#fff;font-size:clamp(26px,7vw,44px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:pointer;text-align:center;padding:16px}
+#pad small{font-size:clamp(16px,4.5vw,22px);opacity:.9}
+#pad.wait{background:#d63c3c}
+#pad.go{background:#18a957}
+#pad.info{background:#2457f5}
+#dots{display:flex;gap:8px;font-size:16px}
+#dots span{min-width:58px;padding:4px 6px;border-radius:8px;background:#fff3}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const ROUNDS = 5;
+let pad, state, times, goAt, timer;
+function start() {
+  document.getElementById('stage').innerHTML = '<button id="pad"></button>';
+  pad = document.getElementById('pad');
+  pad.onpointerdown = press;
+  times = [];
+  next();
+}
+function draw(cls, big, small) {
+  pad.className = cls;
+  const dots = Array.from({ length: ROUNDS }, (_, i) => `<span>${times[i] ? times[i] + 'ms' : (i + 1) + '회'}</span>`).join('');
+  pad.innerHTML = `<div>${big}</div><small>${small}</small><div id="dots">${dots}</div>`;
+}
+function next() {
+  state = 'wait';
+  draw('wait', '기다려요…', '초록색이 되면 바로 누르세요!');
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    state = 'go';
+    goAt = performance.now();
+    draw('go', '지금!', '');
+    Kit.beep(880, 80);
+  }, 1500 + Math.random() * 2500);
+}
+function press(e) {
+  e.preventDefault();
+  if (state === 'wait') {
+    clearTimeout(timer);
+    state = 'early';
+    Kit.beep(150, 200, 'sawtooth');
+    draw('info', '너무 빨라요! 😅', '눌러서 이번 회를 다시 해요');
+  } else if (state === 'go') {
+    const ms = Math.round(performance.now() - goAt);
+    times.push(ms);
+    if (times.length >= ROUNDS) {
+      state = 'done';
+      const avg = Math.round(times.reduce((a, b) => a + b, 0) / times.length);
+      draw('info', `평균 ${avg}ms`, '');
+      Kit.stat('평균', avg + 'ms');
+      // 사람이 100ms보다 빠르기는 어려워서, 그보다 빠르면 기록으로 치지 않아요.
+      Kit.over(avg < 100 ? null : avg, avg < 100 ? '100ms보다 빠른 기록은 랭킹에 올리지 않아요.' : `기록: ${times.join(', ')}ms`);
+    } else {
+      state = 'shown';
+      draw('info', `${ms}ms`, '눌러서 다음 회로');
+    }
+  } else if (state === 'early' || state === 'shown') {
+    next();
+  }
+}
+Kit.setup({ game: 'reaction', title: '반응속도 측정기', emoji: '⚡', unit: 'ms', lowBetter: true,
+  help: '화면이 초록색으로 바뀌는 순간 누르세요. 5번 평균이 기록이고, 숫자가 작을수록 좋아요.', onStart: start });
+</script>
+</body>
+</html>
