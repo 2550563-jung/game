@@ -8,14 +8,25 @@
 <link rel="stylesheet" href="../kit.css">
 <style>
 #q{display:grid;gap:14px;justify-items:center;width:min(94vw,440px)}
-#time{width:100%;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
-#time i{display:block;height:100%;background:var(--accent)}
-#flag{width:min(80vw,300px);aspect-ratio:3/2;object-fit:contain;border-radius:8px;box-shadow:0 2px 12px #0004;background:#fff}
+#time{width:100%;height:12px;border-radius:6px;background:#0001;overflow:hidden;box-shadow:inset 0 1px 3px #0002}
+#time i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#2563eb)}
+#time.low i{background:linear-gradient(90deg,#f97316,#ef4444)}
+#card{position:relative;padding:14px;border-radius:22px;background:var(--card);box-shadow:0 10px 28px #0002;perspective:800px}
+#flag{display:block;width:min(76vw,300px);aspect-ratio:3/2;object-fit:contain;border-radius:8px;box-shadow:0 4px 14px #0003;background:#f1f5f9;transform-origin:left center}
+#flag.in{animation:kwave .5s ease-out}
+@keyframes kwave{from{transform:rotateY(70deg);opacity:0}}
+#pole{position:absolute;left:4px;top:6px;bottom:6px;width:5px;border-radius:3px;background:linear-gradient(90deg,#94a3b8,#e2e8f0,#94a3b8)}
+#streak{position:absolute;right:-8px;top:-12px;padding:4px 10px;border-radius:999px;background:linear-gradient(#fb923c,#ea580c);color:#fff;font-size:15px;box-shadow:0 3px 8px #0003;transform:scale(0);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+#streak.on{transform:scale(1)}
 #opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
-#opts button{min-height:60px;font-size:20px}
-#opts button.right{background:#22c55e}
-#opts button.wrong{background:#ef4444}
-#say{min-height:28px;font-size:20px}
+#opts button{min-height:62px;font-size:19px;animation:kup .3s backwards}
+#opts button:nth-child(2){animation-delay:.04s}#opts button:nth-child(3){animation-delay:.08s}#opts button:nth-child(4){animation-delay:.12s}
+@keyframes kup{from{transform:translateY(14px);opacity:0}}
+#opts button.right{background:linear-gradient(#4ade80,#16a34a)!important;transform:scale(1.05)}
+#opts button.wrong{background:linear-gradient(#f87171,#dc2626)!important;animation:kbad .3s}
+#opts button.dim{opacity:.45}
+@keyframes kbad{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#say{min-height:28px;font-size:20px;font-weight:700}
 </style>
 </head>
 <body>
@@ -25,47 +36,65 @@
 <script>
 // 국기 그림은 flagcdn.com에서 불러와요 (나라 코드 → 이름)
 const C = { kr: '대한민국', kp: '북한', jp: '일본', cn: '중국', tw: '대만', mn: '몽골', vn: '베트남', th: '태국', ph: '필리핀', id: '인도네시아', my: '말레이시아', sg: '싱가포르', in: '인도', pk: '파키스탄', np: '네팔', sa: '사우디아라비아', ae: '아랍에미리트', tr: '튀르키예', il: '이스라엘', ir: '이란', eg: '이집트', za: '남아프리카공화국', ng: '나이지리아', ke: '케냐', gh: '가나', ma: '모로코', et: '에티오피아', us: '미국', ca: '캐나다', mx: '멕시코', br: '브라질', ar: '아르헨티나', cl: '칠레', co: '콜롬비아', pe: '페루', cu: '쿠바', jm: '자메이카', gb: '영국', ie: '아일랜드', fr: '프랑스', de: '독일', it: '이탈리아', es: '스페인', pt: '포르투갈', nl: '네덜란드', be: '벨기에', ch: '스위스', at: '오스트리아', se: '스웨덴', no: '노르웨이', fi: '핀란드', dk: '덴마크', is: '아이슬란드', pl: '폴란드', cz: '체코', hu: '헝가리', gr: '그리스', ua: '우크라이나', ru: '러시아', au: '오스트레일리아', nz: '뉴질랜드' };
-const KEYS = Object.keys(C), LEN = 60000;
-let ans, score, streak, deadline, timer, alive, lock, asked;
+// 헷갈리기 쉬운 국기끼리 묶음 (보기에 같이 나오게)
+const LOOK = [['id', 'pl', 'sg', 'jp'], ['ie', 'it', 'mx', 'ng'], ['nl', 'ru', 'fr', 'cz'], ['se', 'no', 'fi', 'dk', 'is'], ['au', 'nz', 'gb'], ['ro', 'td'], ['co', 'ua', 'se'], ['at', 'pe', 'ca', 'dk'], ['ar', 'gr', 'il', 'fi'], ['cn', 'vn', 'tr', 'ma'], ['in', 'ie', 'ne'], ['th', 'cr', 'cu'], ['us', 'my', 'cl', 'cu']];
+const KEYS = Object.keys(C), LEN = 60;
+let ans, score, streak, best, left, alive, lock, asked, lowTick, wrongs;
 const $ = id => document.getElementById(id);
 const img = k => `https://flagcdn.com/w320/${k}.png`;
 function start() {
-  $('stage').innerHTML = '<div id="q"><div id="time"><i></i></div><img id="flag" alt="어느 나라 국기일까요?"><div id="opts"></div><div id="say"></div></div>';
-  score = 0; streak = 0; alive = true; asked = new Set(); deadline = performance.now() + LEN;
+  $('stage').innerHTML = '<div id="q"><div id="time"><i></i></div><div id="card"><div id="pole"></div><img id="flag" alt="어느 나라 국기일까요?"><div id="streak"></div></div><div id="opts"></div><div id="say"></div></div>';
+  score = 0; streak = 0; best = 0; alive = true; asked = new Set(); left = LEN; lowTick = 99; wrongs = [];
   Kit.stat('정답', 0);
   next();
-  clearInterval(timer);
-  timer = setInterval(() => {
-    const left = Math.max(0, deadline - performance.now());
-    $('time').firstChild.style.width = Math.min(100, left / LEN * 100) + '%';
-    if (left <= 0 && alive) { alive = false; clearInterval(timer); Kit.over(score, `마지막 국기: ${C[ans]}`); }
-  }, 100);
+  Kit.loop(step);
+}
+addEventListener('keydown', e => { const k = '1234'.indexOf(e.key); if (k >= 0 && $('opts')) { const b = $('opts').children[k]; b && pick(b); } });
+function step(dt) {
+  if (!$('time')) return false;
+  if (!alive || !dt || lock) return;
+  left -= dt / 60;
+  const s = Math.ceil(left); if (left < 10 && s !== lowTick && s > 0) { lowTick = s; Kit.sfx('tick'); }
+  $('time').firstChild.style.width = Math.max(0, Math.min(100, left / LEN * 100)) + '%'; $('time').classList.toggle('low', left < 10);
+  if (left <= 0) { alive = false; Kit.sfx('lose'); Kit.over(score, `마지막 국기: ${C[ans]}`, { stats: [['최고 연속', best], ['틀린 나라', wrongs.length ? wrongs.slice(-3).join(', ') : '없음']] }); }
 }
 function next() {
   lock = false;
-  do ans = KEYS[Math.random() * KEYS.length | 0]; while (asked.has(ans) && asked.size < KEYS.length);
+  do ans = Kit.pick(KEYS); while (asked.has(ans) && asked.size < KEYS.length);
   asked.add(ans);
-  const opts = new Set([ans]); while (opts.size < 4) opts.add(KEYS[Math.random() * KEYS.length | 0]);
-  $('flag').src = img(ans);
-  $('opts').innerHTML = [...opts].sort(() => Math.random() - .5).map(k => `<button class="kit-btn" data-k="${k}">${C[k]}</button>`).join('');
+  const opts = new Set([ans]);
+  const fam = LOOK.find(f => f.includes(ans));
+  if (fam && score >= 3) Kit.shuffle(fam.filter(k => C[k] && k !== ans)).slice(0, 2).forEach(k => opts.add(k));   // 3문제부터는 비슷한 국기가 보기로
+  while (opts.size < 4) opts.add(Kit.pick(KEYS));
+  const f = $('flag'); f.classList.remove('in'); f.src = img(ans); void f.offsetWidth; f.classList.add('in');
+  $('opts').innerHTML = Kit.shuffle([...opts]).map(k => `<button class="kit-btn" data-k="${k}">${C[k]}</button>`).join('');
   $('opts').querySelectorAll('button').forEach(b => b.onclick = () => pick(b));
-  const pre = new Image(); pre.src = img(KEYS[Math.random() * KEYS.length | 0]);   // 다음 그림 미리 받기
+  new Image().src = img(Kit.pick(KEYS));
 }
 function pick(b) {
-  if (lock || !alive) return; lock = true;
-  if (b.dataset.k === ans) {
-    streak++; score++; Kit.stat('정답', score); b.classList.add('right'); Kit.beep(900, 100, 'triangle');
-    const bonus = streak % 5 === 0 ? 5000 : 1000; deadline += bonus;
-    $('say').textContent = streak % 5 === 0 ? `🔥 ${streak}연속 정답! +5초` : '⭕ 정답! +1초';
+  if (lock || !alive || !Kit.playing) return; lock = true;
+  const ok = b.dataset.k === ans;
+  $('opts').querySelectorAll('button').forEach(x => x !== b && x.dataset.k !== ans && x.classList.add('dim'));
+  if (ok) {
+    streak++; best = Math.max(best, streak); score++; Kit.stat('정답', score); b.classList.add('right');
+    const bonus = streak % 5 === 0 ? 5 : 1; left += bonus;
+    Kit.sfx(streak % 5 === 0 ? 'levelup' : streak >= 3 ? 'combo' : 'good', { n: streak });
+    const r = b.getBoundingClientRect(); Kit.pop(`+${bonus}초`, r.left + r.width / 2, r.top, '#16a34a', 22);
+    if (streak % 5 === 0) Kit.confetti(30);
+    say(streak % 5 === 0 ? `🔥 ${streak}연속 정답! +5초` : '⭕ 정답!', '#16a34a');
   } else {
-    streak = 0; b.classList.add('wrong'); deadline -= 3000; Kit.beep(150, 200, 'sawtooth');
+    streak = 0; b.classList.add('wrong'); left -= 3; Kit.sfx('bad'); Kit.vibrate(80); wrongs.push(C[ans]);
     $('opts').querySelector(`[data-k="${ans}"]`).classList.add('right');
-    $('say').textContent = `❌ ${C[ans]}였어요 (−3초)`;
+    say(`❌ ${C[ans]}였어요 (−3초)`, '#ef4444');
   }
-  setTimeout(() => alive && next(), b.dataset.k === ans ? 350 : 900);
+  $('streak').textContent = `🔥 ${streak}연속`; $('streak').classList.toggle('on', streak >= 2);
+  Kit.wait(ok ? 420 : 1100, () => { if (alive) { if (left <= 0) { lock = false; return; } next(); } });
 }
-Kit.setup({ pausable: false, game: 'flags', title: '국기 퀴즈', emoji: '🏳️', unit: '개',
-  help: '국기를 보고 어느 나라인지 4개 중에서 고르세요. 60초 동안 몇 개나 맞힐까요? 맞히면 +1초, 5연속이면 +5초, 틀리면 −3초.', onStart: start });
+function say(t, c) { $('say').textContent = t; $('say').style.color = c || ''; }
+Kit.setup({ game: 'flags', title: '국기 퀴즈', emoji: '🏳️', unit: '개',
+  help: '국기를 보고 어느 나라인지 4개 중에서 고르세요. 60초 동안 몇 개나 맞힐까요?',
+  tips: ['맞히면 +1초, 5연속이면 +5초', '틀리면 −3초', '3문제부터는 비슷하게 생긴 국기가 보기로 나와요', '키보드 1~4로도 고를 수 있어요'],
+  onStart: start });
 </script>
 </body>
 </html>

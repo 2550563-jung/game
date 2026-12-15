@@ -8,13 +8,13 @@
 <link rel="stylesheet" href="../kit.css">
 <style>
 #box{position:absolute;inset:0;display:flex;flex-direction:column}
-#sky{flex:1;position:relative;overflow:hidden;background:linear-gradient(#0b1340,#2b1d5c)}
-.w{position:absolute;transform:translateX(-50%);padding:4px 10px;border-radius:10px;background:#fff;color:#2a2118;font-size:clamp(16px,4.5vw,22px);white-space:nowrap;box-shadow:0 2px 6px #0006}
-.w.gold{background:#facc15}
-.w.hot{outline:3px solid #22c55e}
-#city{height:38px;background:#334155;display:flex;align-items:flex-end;justify-content:space-around;font-size:26px}
-#f{display:flex;gap:6px;padding:8px}
-#in{flex:1;font:inherit;font-size:22px;min-height:52px;border-radius:12px;border:3px solid var(--line);background:var(--card);color:inherit;padding:0 12px}
+#sky{flex:1;position:relative}
+#f{display:flex;gap:6px;padding:8px;background:#0f172a}
+#f .kit-btn{flex:none;padding:0 16px}
+#in{flex:1;min-width:0;font:inherit;font-size:22px;min-height:52px;border-radius:14px;border:3px solid #6366f1;background:#1e1b4b;color:#fff;padding:0 14px;outline:none}
+#in:focus{box-shadow:0 0 0 4px #6366f155}
+#in.bad{border-color:#ef4444;animation:kbad .3s}
+@keyframes kbad{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 </style>
 </head>
 <body>
@@ -24,54 +24,114 @@
 <script src="../kit.js"></script>
 <script>
 const pool = Object.values(WORDS).flat();
-let words, score, lives, alive, spawnAt, t0, typed;
+const { vgrad, rr, text } = Kit.draw;
+let g, words, score, lives, alive, spawnAt, time, typed, lasers, stars, combo, best, freeze, kills;
 const $ = id => document.getElementById(id);
 function start() {
-  $('stage').innerHTML = '<div id="box"><div id="sky"></div><div id="city" aria-hidden="true"></div><form id="f"><input id="in" autocomplete="off" autocapitalize="off" placeholder="떨어지는 낱말을 입력하세요" aria-label="낱말 입력"><button class="kit-btn">쏘기</button></form></div>';
-  words = []; score = 0; lives = 5; alive = true; t0 = performance.now(); spawnAt = 0; typed = 0;
-  houses();
-  $('f').onsubmit = e => { e.preventDefault(); fire(); };
-  $('in').oninput = () => { const v = $('in').value.trim(); words.forEach(w => w.el.classList.toggle('hot', !!v && w.text.startsWith(v))); if (words.some(w => w.text === v)) fire(); };
-  Kit.stat('점수', 0);
+  $('stage').innerHTML = '<div id="box"><div id="sky"></div><form id="f"><input id="in" autocomplete="off" autocapitalize="off" placeholder="떨어지는 낱말을 입력하세요" aria-label="낱말 입력"><button class="kit-btn">발사</button></form></div>';
+  // Kit.canvas는 #stage를 채우므로, 하늘 영역에 직접 캔버스를 만든다
+  const sky = $('sky'); sky.innerHTML = '<canvas aria-label="하늘" style="position:absolute;inset:0;width:100%;height:100%"></canvas>';
+  const cv = sky.querySelector('canvas'), ctx = cv.getContext('2d');
+  g = { cv, ctx }; g.fit = () => { const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); g.W = r.width; g.H = r.height; cv.width = r.width * d; cv.height = r.height * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
+  g.fit(); onresize = () => g.fit();
+  g.fx = Kit.canvas.fx ? Kit.canvas.fx(g) : fxLite();
+  words = []; score = 0; lives = 5; alive = true; time = 0; spawnAt = 0; typed = 0; lasers = []; combo = 0; best = 0; freeze = 0; kills = 0;
+  stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.5 + .3 }));
+  $('f').onsubmit = e => { e.preventDefault(); fire(true); };
+  $('in').oninput = () => { const v = $('in').value.trim(); if (words.some(w => w.text === v)) fire(); };
+  Kit.stat('점수', 0); hearts();
   $('in').focus();
   Kit.loop(step);
 }
-function houses() { $('city').textContent = '🏠'.repeat(Math.max(0, lives)) + '🏚️'.repeat(5 - Math.max(0, lives)); }
-function spawn(now) {
-  const lvl = (now - t0) / 1000;
-  const text = pool[Math.random() * pool.length | 0];
-  if (words.some(w => w.text === text)) return;
-  const el = document.createElement('div');
-  const gold = Math.random() < .08;
-  el.className = 'w' + (gold ? ' gold' : ''); el.textContent = text;
-  $('sky').append(el);
-  words.push({ text, el, x: 12 + Math.random() * 76, y: -30, v: (.35 + lvl * .006 + Math.random() * .15) * (gold ? 1.5 : 1), gold });
-  spawnAt = now + Math.max(700, 2600 - lvl * 25);
+// kit의 fx를 이 캔버스에도 쓰기 위한 작은 대체물
+function fxLite() {
+  const P = [], T = [];
+  return {
+    burst(x, y, o) { for (let i = 0; i < (o.n || 12); i++) { const a = Math.random() * 7, s = (o.speed || 4) * (.3 + Math.random()); P.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1, c: [].concat(o.color)[i % [].concat(o.color).length] }); } },
+    text(x, y, s, o) { T.push({ x, y, s, c: o.color || '#fff', z: o.size || 20, l: 1 }); },
+    draw(c, dt) {
+      for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += .1 * dt; p.l -= .03 * dt; if (p.l <= 0) { P.splice(i, 1); continue; } c.globalAlpha = p.l; c.fillStyle = p.c; c.fillRect(p.x - 2, p.y - 2, 4, 4); }
+      for (let i = T.length - 1; i >= 0; i--) { const t = T[i]; t.y -= dt; t.l -= .02 * dt; if (t.l <= 0) { T.splice(i, 1); continue; } c.globalAlpha = Math.min(1, t.l * 2); text(c, t.s, t.x, t.y, t.z, t.c, { stroke: '#0008' }); }
+      c.globalAlpha = 1;
+    },
+  };
 }
-function fire() {
-  const v = $('in').value.trim(); if (!v || !alive) return;
+const hearts = () => Kit.stat('기지', '🏠'.repeat(Math.max(0, lives)) || '💥');
+function spawn() {
+  const lv = time, t = Kit.pick(pool);
+  if (words.some(w => w.text === t)) return;
+  const k = Math.random(), type = k < .07 ? 'gold' : k < .11 ? 'ice' : k < .14 && lives < 5 ? 'heal' : 'n';
+  words.push({ text: t, x: .18 + Math.random() * .64, y: -20, v: (.32 + lv * .005 + Math.random() * .15) * (type === 'gold' ? 1.4 : 1), type, wob: Math.random() * 6 });
+  spawnAt = time + Math.max(.75, 2.6 - lv * .022);
+}
+function fire(enter) {
+  const v = $('in').value.trim(); if (!v || !alive || !Kit.playing) return;
   const i = words.findIndex(w => w.text === v);
-  if (i < 0) { Kit.beep(160, 120, 'sawtooth'); $('in').select(); return; }
-  const w = words[i]; words.splice(i, 1); w.el.remove();
-  const pts = w.text.length * 10 * (w.gold ? 3 : 1);
-  score += pts; typed += w.text.length; Kit.stat('점수', score); Kit.beep(800, 80, 'square');
+  if (i < 0) { if (enter) { Kit.sfx('error'); combo = 0; const el = $('in'); el.classList.remove('bad'); void el.offsetWidth; el.classList.add('bad'); el.select(); } return; }
+  const w = words[i]; words.splice(i, 1);
+  combo++; best = Math.max(best, combo); kills++;
+  const mult = combo >= 10 ? 2 : combo >= 5 ? 1.5 : 1;
+  const pts = Math.round(w.text.length * 10 * (w.type === 'gold' ? 3 : 1) * mult);
+  score += pts; typed += w.text.length; Kit.stat('점수', score);
+  const x = w.x * g.W, y = w.y;
+  lasers.push({ x, y, l: 1 });
+  Kit.sfx('laser'); Kit.sfx(w.type === 'gold' ? 'coin' : 'pop');
+  g.fx.burst(x, y, { n: 20, color: w.type === 'gold' ? ['#facc15', '#fff'] : ['#a5b4fc', '#f0abfc', '#fff'], speed: 5 });
+  g.fx.text(x, y - 18, '+' + pts + (mult > 1 ? ` ×${mult}` : ''), { color: w.type === 'gold' ? '#facc15' : '#fff', size: 20 });
+  if (w.type === 'ice') { freeze = 4; Kit.sfx('splash'); g.fx.text(g.W / 2, g.H * .4, '❄️ 4초 동안 느려져요', { color: '#7dd3fc', size: 24 }); }
+  if (w.type === 'heal') { lives = Math.min(5, lives + 1); hearts(); Kit.sfx('levelup'); g.fx.text(x, y - 40, '🏠 복구!', { color: '#86efac', size: 22 }); }
   $('in').value = '';
-  words.forEach(o => o.el.classList.remove('hot'));
 }
-function step(dt, now) {
-  if (!alive) return false;
-  if (now > spawnAt) spawn(now);
-  const H = $('sky').clientHeight;
-  for (const w of words) {
-    w.y += w.v * dt;
-    w.el.style.left = w.x + '%'; w.el.style.top = w.y + 'px';
-    if (w.y > H - 30) { w.dead = true; w.el.remove(); lives--; houses(); Kit.beep(100, 300, 'sawtooth'); navigator.vibrate && navigator.vibrate(100); }
+function step(dt) {
+  if (!g.cv.isConnected) return false;
+  const { ctx, W, H } = g;
+  if (alive && dt) {
+    time += dt / 60; if (freeze > 0) freeze -= dt / 60;
+    if (time > spawnAt) spawn();
+    const sp = freeze > 0 ? .35 : 1;
+    for (const w of words) {
+      w.y += w.v * dt * sp; w.wob += .03 * dt;
+      if (w.y > H - 40) {
+        w.dead = true; lives--; combo = 0; hearts(); Kit.sfx('boom'); Kit.vibrate(100); Kit.shake();
+        g.fx.burst(w.x * W, H - 30, { n: 26, color: ['#f97316', '#ef4444', '#facc15'], speed: 6 });
+      }
+    }
+    words = words.filter(w => !w.dead);
+    if (lives <= 0) { alive = false; $('in').blur(); Kit.sfx('lose'); Kit.wait(800, () => Kit.over(score, `${Math.round(time)}초 버텼어요`, { stats: [['맞힌 낱말', kills + '개'], ['친 글자', typed + '자'], ['최고 연속', best]] })); }
   }
-  words = words.filter(w => !w.dead);
-  if (lives <= 0) { alive = false; $('in').blur(); Kit.over(score, `${Math.round((performance.now() - t0) / 1000)}초 버텼어요 · 글자 ${typed}개`); return false; }
+  // 배경: 밤하늘 + 별 + 도시
+  ctx.fillStyle = vgrad(ctx, 0, H, freeze > 0 ? ['#0c4a6e', '#164e63'] : ['#0b1340', '#2b1d5c', '#4c1d95']); ctx.fillRect(0, 0, W, H);
+  for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${.4 + .4 * Math.sin(performance.now() / 600 + s.x * 40)})`; ctx.fillRect(s.x * W, s.y * H * .8, s.s, s.s); }
+  ctx.fillStyle = '#0f172a';
+  for (let k = 0; k < 14; k++) { const bw = W / 14, bh = 18 + ((k * 37) % 30); ctx.fillRect(k * bw, H - bh, bw - 2, bh); }
+  for (let k = 0; k < 5; k++) { const hx = W * (k + .5) / 5; ctx.font = '26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#000'; ctx.fillText(k < lives ? '🏠' : '🏚️', hx, H - 2); }
+  // 낱말(운석)
+  const v = alive ? $('in').value.trim() : '';
+  for (const w of words) {
+    const x = w.x * W + Math.sin(w.wob) * 6, y = w.y;
+    ctx.font = 'clamp(16px,4.5vw,22px) Jua, sans-serif';
+    ctx.font = `${Math.max(16, Math.min(22, W * .045))}px Jua, sans-serif`;
+    const tw = ctx.measureText(w.text).width + 22, hot = v && w.text.startsWith(v);
+    // 꼬리 불꽃
+    ctx.fillStyle = vgrad(ctx, y - 40, y, ['#f9731600', w.type === 'gold' ? '#facc15aa' : '#f97316aa']);
+    ctx.beginPath(); ctx.moveTo(x - tw * .3, y); ctx.lineTo(x, y - 46); ctx.lineTo(x + tw * .3, y); ctx.fill();
+    rr(ctx, x - tw / 2, y - 16, tw, 32, 12);
+    ctx.fillStyle = w.type === 'gold' ? '#facc15' : w.type === 'ice' ? '#bae6fd' : w.type === 'heal' ? '#bbf7d0' : '#fff'; ctx.fill();
+    if (hot) { ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3; ctx.stroke(); }
+    const icon = { ice: '❄️ ', heal: '🏠 ', gold: '⭐ ' }[w.type] || '';
+    text(ctx, icon + w.text, x, y + 1, Math.max(16, Math.min(22, W * .045)), '#1e1b4b');
+    if (hot) { ctx.save(); rr(ctx, x - tw / 2, y - 16, tw, 32, 12); ctx.clip(); ctx.fillStyle = '#22c55e44'; ctx.fillRect(x - tw / 2, y - 16, tw * Math.min(1, v.length / w.text.length), 32); ctx.restore(); }
+  }
+  // 레이저
+  for (const l of lasers) { l.l -= .08 * (dt || 1); ctx.strokeStyle = `rgba(167,139,250,${l.l})`; ctx.lineWidth = 6 * l.l; ctx.shadowColor = '#a78bfa'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.moveTo(W / 2, H); ctx.lineTo(l.x, l.y); ctx.stroke(); ctx.shadowBlur = 0; }
+  lasers = lasers.filter(l => l.l > 0);
+  if (g.fx.draw) g.fx.draw(ctx, dt || 0);
+  if (combo >= 3) text(ctx, `🔥 ${combo} 연속` + (combo >= 10 ? ' ×2' : combo >= 5 ? ' ×1.5' : ''), W / 2, 26, 18, '#fde047', { stroke: '#0008' });
 }
 Kit.setup({ game: 'typing', title: '타자 방어전', emoji: '⌨️', unit: '점',
-  help: '하늘에서 떨어지는 낱말을 땅에 닿기 전에 똑같이 입력하세요. 긴 낱말일수록 점수가 높고 🟡 노란 낱말은 3배! 집 5채가 다 무너지면 끝나요.', onStart: start });
+  help: '하늘에서 떨어지는 낱말을 땅에 닿기 전에 똑같이 입력하세요. 긴 낱말일수록 점수가 높아요. 집 5채가 다 무너지면 끝나요.',
+  tips: ['⭐ 노란 낱말은 3배 점수', '❄️ 얼음 낱말은 4초 동안 모두 느리게', '🏠 초록 낱말은 무너진 집을 복구', '5연속 ×1.5, 10연속 ×2 점수'],
+  onStart: start });
 </script>
 </body>
 </html>

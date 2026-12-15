@@ -8,14 +8,22 @@
 <link rel="stylesheet" href="../kit.css">
 <style>
 #q{display:grid;gap:12px;justify-items:center;width:min(94vw,440px);text-align:center}
-#time{width:100%;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
-#time i{display:block;height:100%;background:var(--accent)}
-#cat{font-size:20px;opacity:.8}
-#cho{font-size:clamp(48px,16vw,84px);letter-spacing:8px;color:var(--accent)}
-#hint{min-height:26px;font-size:20px}
-#ans{font:inherit;font-size:26px;width:100%;min-height:56px;border-radius:14px;border:3px solid var(--line);background:var(--card);color:inherit;text-align:center}
+#time{width:100%;height:12px;border-radius:6px;background:#0001;overflow:hidden;box-shadow:inset 0 1px 3px #0002}
+#time i{display:block;height:100%;background:linear-gradient(90deg,#a78bfa,#7c3aed)}
+#time.low i{background:linear-gradient(90deg,#f97316,#ef4444)}
+#cat{font-size:16px;padding:4px 14px;border-radius:999px;background:var(--card);box-shadow:0 2px 6px #0001}
+#cho{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;perspective:600px;min-height:clamp(70px,20vw,96px)}
+#cho b{width:clamp(56px,17vw,84px);aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:18px;font-size:clamp(34px,11vw,54px);color:#fff;background:linear-gradient(160deg,#a78bfa,#6d28d9);box-shadow:0 6px 0 #4c1d95,0 10px 20px #0003;animation:kin .35s cubic-bezier(.3,1.6,.5,1) backwards;transition:transform .4s,background .3s}
+#cho b.open{background:linear-gradient(160deg,#fde68a,#f59e0b);box-shadow:0 6px 0 #b45309,0 10px 20px #0003;color:#5b3a00;transform:rotateY(360deg)}
+#cho b.done{background:linear-gradient(160deg,#86efac,#16a34a);box-shadow:0 6px 0 #166534,0 10px 20px #0003}
+@keyframes kin{from{transform:translateY(-30px) rotate(-10deg);opacity:0}}
+#ans{font:inherit;font-size:26px;width:100%;min-height:58px;border-radius:16px;border:3px solid #c4b5fd;background:var(--card);color:inherit;text-align:center;outline:none;transition:border-color .2s}
+#ans:focus{border-color:#7c3aed;box-shadow:0 0 0 4px #7c3aed22}
+#ans.bad{border-color:#ef4444;animation:kbad .3s}
+@keyframes kbad{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .row{display:flex;gap:8px}
-#say{min-height:30px;font-size:22px}
+#say{min-height:30px;font-size:20px;font-weight:700}
+#streak{font-size:15px;min-height:20px;color:#f97316}
 </style>
 </head>
 <body>
@@ -24,50 +32,73 @@
 <script src="../words.js"></script>
 <script src="../kit.js"></script>
 <script>
-const LEN = 60000;
-let word, cat, score, deadline, timer, used, hints, alive;
+const LEN = 60;
+let word, cat, score, left, used, hints, alive, streak, best, lowTick, missed;
 const $ = id => document.getElementById(id);
 const all = Object.entries(WORDS).flatMap(([c, ws]) => ws.map(w => [c, w]));
 function start() {
-  $('stage').innerHTML = `<div id="q"><div id="time"><i></i></div><div id="cat"></div><div id="cho"></div><div id="hint"></div>
+  $('stage').innerHTML = `<div id="q"><div id="time"><i></i></div><div id="cat"></div><div id="cho"></div><div id="streak"></div>
     <form id="f" style="width:100%"><input id="ans" autocomplete="off" autocapitalize="off" placeholder="정답 입력 후 엔터" aria-label="정답"></form>
     <div class="row"><button class="kit-btn sub" id="hb">💡 힌트 (−2초)</button><button class="kit-btn sub" id="pass">⏭️ 넘기기 (−3초)</button></div><div id="say"></div></div>`;
-  score = 0; used = new Set(); alive = true; deadline = performance.now() + LEN;
-  $('f').onsubmit = e => { e.preventDefault(); check(); };
-  $('ans').oninput = () => { if ($('ans').value.trim() === word) check(); };   // 다 치면 엔터 없이도 정답
-  $('hb').onclick = hint; $('pass').onclick = () => { deadline -= 3000; $('say').textContent = `정답은 "${word}"였어요`; next(); };
+  score = 0; used = new Set(); alive = true; left = LEN; streak = 0; best = 0; lowTick = 99; missed = [];
+  $('f').onsubmit = e => { e.preventDefault(); check(true); };
+  $('ans').oninput = () => { if ($('ans').value.trim() === word) check(); };
+  $('hb').onclick = hint;
+  $('pass').onclick = () => { if (!alive) return; left -= 3; streak = 0; missed.push(word); Kit.sfx('whoosh'); say(`정답은 "${word}"였어요`, '#64748b'); next(); $('ans').focus(); };
   Kit.stat('정답', 0);
   next(); $('ans').focus();
-  clearInterval(timer);
-  timer = setInterval(() => {
-    const left = Math.max(0, deadline - performance.now());
-    $('time').firstChild.style.width = Math.min(100, left / LEN * 100) + '%';
-    if (left <= 0 && alive) { alive = false; clearInterval(timer); $('ans').blur(); Kit.over(score, `마지막 문제 정답: ${word}`); }
-  }, 100);
+  Kit.loop(step);
 }
+function step(dt) {
+  if (!$('time')) return false;
+  if (!alive || !dt) return;
+  left -= dt / 60;
+  const s = Math.ceil(left); if (left < 10 && s !== lowTick && s > 0) { lowTick = s; Kit.sfx('tick'); }
+  $('time').firstChild.style.width = Math.max(0, Math.min(100, left / LEN * 100)) + '%'; $('time').classList.toggle('low', left < 10);
+  if (left <= 0) {
+    alive = false; $('ans').blur(); Kit.sfx('lose');
+    [...$('cho').children].forEach((b, i) => { b.textContent = word[i]; b.classList.add('open'); });
+    say(`⏰ 정답은 "${word}"`, '#ef4444');
+    Kit.wait(1200, () => Kit.over(score, `마지막 문제 정답: ${word}`, { stats: [['최고 연속', best], ['넘긴 문제', missed.length ? missed.slice(-3).join(', ') : '없음']] }));
+  }
+}
+function say(t, c) { $('say').textContent = t; $('say').style.color = c || ''; }
 function next() {
-  let k; do k = all[Math.random() * all.length | 0]; while (used.has(k[1]) && used.size < all.length - 1);
+  let k; do k = Kit.pick(all); while (used.has(k[1]) && used.size < all.length - 1);
   [cat, word] = k; used.add(word); hints = 0;
-  $('cat').textContent = `분류: ${cat} · ${word.length}글자`;
-  $('cho').textContent = chosung(word);
-  $('hint').textContent = ''; $('ans').value = '';
+  $('cat').textContent = `📂 ${cat} · ${word.length}글자`;
+  $('cho').innerHTML = [...chosung(word)].map((c, i) => `<b style="animation-delay:${i * 60}ms">${c}</b>`).join('');
+  $('ans').value = '';
+  $('streak').textContent = streak >= 2 ? `🔥 ${streak}연속 정답 중` : '';
 }
 function hint() {
-  if (hints >= word.length - 1) return;
-  hints++; deadline -= 2000;
-  $('hint').textContent = [...word].map((c, i) => i < hints ? c : '○').join('');
+  if (!alive || hints >= word.length - 1) return Kit.sfx('error');
+  const b = $('cho').children[hints]; b.textContent = word[hints]; b.classList.add('open');
+  hints++; left -= 2; Kit.sfx('power'); $('ans').focus();
 }
-function check() {
+function check(enter) {
   if (!alive) return;
   const a = $('ans').value.trim();
   if (!a) return;
   if (a === word) {
-    score++; Kit.stat('정답', score); deadline += 3000; Kit.beep(900, 120, 'triangle');
-    $('say').textContent = `⭕ 정답! ${word} (+3초)`; next();
-  } else if (a.length >= word.length) { Kit.beep(160, 150, 'sawtooth'); $('say').textContent = '❌ 아니에요'; $('ans').select(); }
+    score++; streak++; best = Math.max(best, streak); Kit.stat('정답', score);
+    const bonus = 3 + (streak % 5 === 0 ? 3 : 0); left += bonus;
+    Kit.sfx(streak >= 3 ? 'combo' : 'good', { n: streak });
+    [...$('cho').children].forEach((b, i) => { b.textContent = word[i]; b.classList.add('done'); });
+    const r = $('cho').getBoundingClientRect(); Kit.pop(`+${bonus}초`, r.left + r.width / 2, r.top, '#16a34a', 24);
+    if (streak % 5 === 0) Kit.confetti(30);
+    say(`⭕ 정답! ${word}`, '#16a34a');
+    $('ans').value = ''; alive = false;
+    Kit.wait(450, () => { alive = left > 0; if (alive) { next(); $('ans').focus(); } });
+  } else if (enter || a.length >= word.length) {
+    Kit.sfx('bad'); streak = 0; say('❌ 아니에요', '#ef4444');
+    $('ans').classList.remove('bad'); void $('ans').offsetWidth; $('ans').classList.add('bad'); $('ans').select();
+  }
 }
-Kit.setup({ pausable: false, game: 'chosung', title: '초성 퀴즈', emoji: '🔤', unit: '개',
-  help: '초성(예: ㅅㄱ → 사과)을 보고 낱말을 맞혀요. 60초 동안 몇 개나 맞힐까요? 맞히면 +3초, 힌트는 −2초, 넘기기는 −3초.', onStart: start });
+Kit.setup({ game: 'chosung', title: '초성 퀴즈', emoji: '🔤', unit: '개',
+  help: '초성(예: ㅅㄱ → 사과)을 보고 낱말을 맞혀요. 60초 동안 몇 개나 맞힐까요?',
+  tips: ['맞히면 +3초, 5연속마다 +3초 더', '💡 힌트는 한 글자씩 열어 줘요 (−2초)', '⏭️ 넘기기는 −3초', '다 치면 엔터 없이도 정답 처리돼요'],
+  onStart: start });
 </script>
 </body>
 </html>
