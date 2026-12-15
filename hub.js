@@ -1,0 +1,90 @@
+// 정우의 게임 통합 계정. 각 게임이 이 파일 하나로 가입·로그인한다.
+// 저장 형식은 supabase-js와 같아서(키 'hub-auth') 계정 화면·스도쿠와 로그인이 이어진다.
+(function () {
+  const URL_ = 'https://nkeeayhodmauifevmaga.supabase.co';
+  const KEY = 'sb_publishable_u7M3MApb_n-h-5gAUe4rTg_fN2kj4yW';
+  const STORE = 'hub-auth';
+  const NAME = /^[가-힣A-Za-z0-9_]{2,12}$/;
+  const MSG = {
+    name: '아이디는 한글, 영어, 숫자, 밑줄로 2~12자예요.',
+    password: '비밀번호는 6자 이상이에요.',
+    taken: '이미 쓰는 아이디예요.',
+    wrong: '아이디나 비밀번호가 맞지 않아요.',
+    limit: '시도가 너무 많아요. 잠시 뒤에 다시 해 주세요.',
+    network: '서버에 연결하지 못했어요.',
+    server: '처리하지 못했어요. 잠시 뒤 다시 해 주세요.',
+  };
+  const fail = code => Object.assign(new Error(MSG[code] || MSG.server), { code });
+  const read = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } };
+  const write = s => { try { s ? localStorage.setItem(STORE, JSON.stringify(s)) : localStorage.removeItem(STORE); } catch (e) {} };
+
+  async function call(path, body, token) {
+    let res;
+    try {
+      res = await fetch(URL_ + path, {
+        method: 'POST',
+        headers: { apikey: KEY, Authorization: 'Bearer ' + (token || KEY), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {}),
+      });
+    } catch (e) { throw fail('network'); }
+    const data = await res.json().catch(() => null);
+    return { ok: res.ok, status: res.status, data };
+  }
+  async function address(name) {
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(name.toLowerCase()));
+    return 'u' + [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40) + '@id.example.com';
+  }
+  function keep(data) {
+    write({ ...data, expires_at: data.expires_at || Math.floor(Date.now() / 1000) + data.expires_in });
+    return data.access_token;
+  }
+  async function token() {
+    const s = read();
+    if (!s || !s.refresh_token) return null;
+    if (s.expires_at - 60 > Date.now() / 1000) return s.access_token;
+    const r = await call('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh_token });
+    if (r.ok) return keep(r.data);
+    if (r.status === 400 || r.status === 401 || r.status === 403) write(null);
+    return null;
+  }
+  const clean = v => String(v || '').normalize('NFC').trim();
+  async function login(username, password) {
+    const name = clean(username);
+    if (!NAME.test(name)) throw fail('name');
+    const r = await call('/auth/v1/token?grant_type=password', { email: await address(name), password });
+    if (!r.ok) throw fail(r.status === 429 ? 'limit' : r.status === 400 ? 'wrong' : 'server');
+    keep(r.data);
+    return { name: r.data.user.user_metadata.username || name };
+  }
+  async function signup(username, password) {
+    const name = clean(username);
+    if (!NAME.test(name)) throw fail('name');
+    if (String(password).length < 6) throw fail('password');
+    const r = await call('/functions/v1/hub-signup', { username: name, password });
+    if (!r.ok) throw fail(r.data && r.data.error);
+    return login(name, password);
+  }
+  async function logout() {
+    const t = await token().catch(() => null);
+    write(null);
+    if (t) await call('/auth/v1/logout?scope=local', {}, t).catch(() => {});
+  }
+  function user() {
+    const s = read();
+    return s && s.user ? { id: s.user.id, name: (s.user.user_metadata || {}).username || '' } : null;
+  }
+  // 게임별 내부 로그인 정보를 받는다.
+  async function bridge(path) {
+    const t = await token();
+    if (!t) throw fail('wrong');
+    const r = await call(path, {}, t);
+    if (!r.ok) throw fail('server');
+    return r.data;
+  }
+  window.Hub = {
+    NAME, address, login, signup, logout, user, token,
+    codeBeat: () => bridge('/rest/v1/rpc/hub_bb_session'),
+    ropeEscape: () => bridge('/rest/v1/rpc/hub_rope_session'),
+    lastWave: () => bridge('/functions/v1/hub-lw-session'),
+  };
+})();
