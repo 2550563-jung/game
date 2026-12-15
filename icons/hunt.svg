@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#581c87"/><stop offset="1" stop-color="#14031f"/></linearGradient>
+<radialGradient id="gl" cx=".5" cy=".45" r=".55"><stop offset="0" stop-color="#c084fc" stop-opacity=".55"/><stop offset="1" stop-color="#c084fc" stop-opacity="0"/></radialGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="ds" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#000" flood-opacity=".45"/></filter>
+<filter id="neon" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="192" height="192" fill="url(#bg)"/>
+<circle cx="96" cy="88" r="100" fill="url(#gl)"/>
+<g filter="url(#ds)">
+<path d="M96 40c30 0 52 22 52 52 0 22-12 36-26 44l6 20H64l6-20c-14-8-26-22-26-44 0-30 22-52 52-52Z" fill="#7c3aed"/>
+<path d="M62 52 44 24l30 18ZM130 52l18-28-30 18Z" fill="#facc15"/>
+<path d="M66 88l22 10-22 6Z M126 88l-22 10 22 6Z" fill="#fde047" filter="url(#neon)"/>
+<path d="M76 130h40l-6 10h-6l-2-6-4 6h-4l-2-6-4 6h-6Z" fill="#fff"/>
+<path d="M40 140c-10-20-4-50 10-60M152 140c10-20 4-50-10-60" stroke="#a855f7" stroke-width="8" fill="none" stroke-linecap="round"/>
+<path d="M30 168l24-24" stroke="#e5e7eb" stroke-width="6" stroke-linecap="round"/></g>
+<rect width="192" height="96" fill="url(#sh)"/>
+</svg>

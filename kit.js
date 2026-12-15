@@ -23,6 +23,7 @@
   function setup(o) {
     opt = o;
     document.title = o.title + ' · 정우의 게임';
+    { const l = document.createElement('link'); l.rel = 'icon'; l.type = 'image/svg+xml'; l.href = '../icons/' + o.game + '.svg'; document.head.appendChild(l); }
     const top = document.createElement('header');
     top.className = 'kit-top';
     top.innerHTML = `<a href="../" aria-label="게임 목록으로">←</a><h1>${esc(o.emoji)} ${esc(o.title)}</h1><div class="kit-stat" id="kit-stat"></div>`;

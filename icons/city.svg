@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#1e1b4b"/></linearGradient>
+<radialGradient id="gl" cx=".5" cy=".45" r=".55"><stop offset="0" stop-color="#a3e635" stop-opacity=".55"/><stop offset="1" stop-color="#a3e635" stop-opacity="0"/></radialGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="ds" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#000" flood-opacity=".45"/></filter>
+<filter id="neon" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="192" height="192" fill="url(#bg)"/>
+<circle cx="96" cy="88" r="100" fill="url(#gl)"/>
+<g filter="url(#ds)">
+<rect x="28" y="96" width="34" height="72" fill="#334155"/><rect x="64" y="56" width="38" height="112" fill="#475569"/><rect x="104" y="80" width="30" height="88" fill="#334155"/><rect x="136" y="110" width="30" height="58" fill="#1e293b"/>
+<rect x="80" y="40" width="6" height="16" fill="#94a3b8"/>
+<g fill="#fde047"><rect x="80" y="66" width="6" height="8"/><rect x="90" y="66" width="6" height="8"/><rect x="70" y="82" width="6" height="8"/><rect x="80" y="82" width="6" height="8"/><rect x="70" y="98" width="6" height="8"/><rect x="90" y="98" width="6" height="8"/><rect x="80" y="114" width="6" height="8"/><rect x="90" y="114" width="6" height="8"/><rect x="70" y="130" width="6" height="8"/><rect x="80" y="130" width="6" height="8"/><rect x="70" y="146" width="6" height="8"/><rect x="90" y="146" width="6" height="8"/>
+<rect x="36" y="106" width="6" height="8"/><rect x="48" y="122" width="6" height="8"/><rect x="36" y="138" width="6" height="8"/><rect x="112" y="92" width="6" height="8"/><rect x="122" y="112" width="6" height="8"/><rect x="144" y="122" width="6" height="8"/><rect x="154" y="138" width="6" height="8"/></g>
+<path d="M0 168h192v24H0Z" fill="#65a30d"/><circle cx="150" cy="40" r="14" fill="#fef9c3"/></g>
+<rect width="192" height="96" fill="url(#sh)"/>
+</svg>

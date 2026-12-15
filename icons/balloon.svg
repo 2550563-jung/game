@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9f1239"/><stop offset="1" stop-color="#3b0716"/></linearGradient>
+<radialGradient id="gl" cx=".5" cy=".45" r=".55"><stop offset="0" stop-color="#fb7185" stop-opacity=".55"/><stop offset="1" stop-color="#fb7185" stop-opacity="0"/></radialGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="ds" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#000" flood-opacity=".45"/></filter>
+<filter id="neon" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="192" height="192" fill="url(#bg)"/>
+<circle cx="96" cy="88" r="100" fill="url(#gl)"/>
+<g filter="url(#ds)">
+<path d="M70 120q-6 30 10 50" stroke="#fff" stroke-width="2" fill="none"/>
+<path d="M120 112q10 30-4 56" stroke="#fff" stroke-width="2" fill="none"/>
+<ellipse cx="70" cy="80" rx="32" ry="38" fill="#3b82f6"/><path d="M64 118l6 6 6-6Z" fill="#3b82f6"/>
+<ellipse cx="122" cy="74" rx="34" ry="40" fill="#f43f5e"/><path d="M116 114l6 6 6-6Z" fill="#f43f5e"/>
+<ellipse cx="110" cy="58" rx="8" ry="12" fill="#fff" opacity=".5"/><ellipse cx="60" cy="64" rx="7" ry="11" fill="#fff" opacity=".5"/>
+<path d="M150 140l14-8M152 152l16 2M144 162l8 12" stroke="#fde047" stroke-width="4" stroke-linecap="round"/></g>
+<rect width="192" height="96" fill="url(#sh)"/>
+</svg>

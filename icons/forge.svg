@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset="1" stop-color="#0b1020"/></linearGradient>
+<radialGradient id="gl" cx=".5" cy=".45" r=".55"><stop offset="0" stop-color="#60a5fa" stop-opacity=".55"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/></radialGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="ds" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#000" flood-opacity=".45"/></filter>
+<filter id="neon" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="192" height="192" fill="url(#bg)"/>
+<circle cx="96" cy="88" r="100" fill="url(#gl)"/>
+<g filter="url(#ds)">
+<g transform="rotate(-45 96 96)">
+<path d="M90 20h12l6 100H84Z" fill="#e5e7eb"/><path d="M96 20h6l6 100H96Z" fill="#9ca3af"/>
+<rect x="66" y="118" width="60" height="10" rx="4" fill="#facc15"/>
+<rect x="90" y="128" width="12" height="32" rx="3" fill="#7c2d12"/><circle cx="96" cy="166" r="8" fill="#facc15"/></g>
+<path d="M148 36L150.8 43.2L158 46L150.8 48.8L148 56L145.2 48.8L138 46L145.2 43.2Z" fill="#bae6fd"/><path d="M44 54L45.68 58.32L50 60L45.68 61.68L44 66L42.32 61.68L38 60L42.32 58.32Z" fill="#fff"/><path d="M150 134L151.68 138.32L156 140L151.68 141.68L150 146L148.32 141.68L144 140L148.32 138.32Z" fill="#93c5fd"/>
+<text x="150" y="176" font-family="Arial Black,Arial" font-weight="900" font-size="30" fill="#facc15" text-anchor="middle" stroke="#422006" stroke-width="2">+20</text></g>
+<rect width="192" height="96" fill="url(#sh)"/>
+</svg>
