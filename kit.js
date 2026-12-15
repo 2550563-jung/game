@@ -32,7 +32,7 @@
     over.id = 'kit-over';
     over.hidden = true;
     document.body.append(over);
-    stat('최고', fmt(best()));
+    if (!o.noScore) stat('최고', fmt(best()));
     showStart();
   }
   const stats = {};
@@ -55,8 +55,9 @@
   async function over(score, note) {
     const box = document.getElementById('kit-over');
     const old = best();
-    const isBest = score !== null && better(score, old);
-    if (isBest) { try { localStorage.setItem(bestKey(), score); } catch (e) {} stat('최고', fmt(score)); }
+    const isBest = score !== null && (old === null ? (opt.lowBetter || score > 0) : better(score, old));
+    const first = score !== null && old === null;
+    if (isBest || first) { try { localStorage.setItem(bestKey(), score); } catch (e) {} stat('최고', fmt(score)); }
     const who = window.Hub && Hub.user();
     box.innerHTML = `<div class="kit-card">
       <h2>${isBest ? '🎉 최고 기록!' : '게임 끝'}</h2>

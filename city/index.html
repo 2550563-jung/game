@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도시 건설</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:0 10px 10px;align-items:center}
+#info{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:17px;width:100%}
+#info span{background:var(--card);padding:4px 10px;border-radius:10px}
+#info button{min-height:36px;font-size:16px;padding:0 12px}
+#grid{flex:1;min-height:0;aspect-ratio:1;max-width:100%;display:grid;grid-template-columns:repeat(10,1fr);gap:2px;background:#5b8c3a;padding:4px;border-radius:12px}
+.c{position:relative;border:0;padding:0;border-radius:4px;background:#7cb85a;font-size:clamp(14px,5.2vw,30px);line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
+.c.road{background:#6b7280}
+.c small{position:absolute;right:1px;bottom:0;font-size:clamp(8px,2.4vw,12px);color:#fff;text-shadow:0 0 2px #000}
+.c.off::after{content:'⚠️';position:absolute;left:0;top:0;font-size:clamp(8px,2.4vw,12px)}
+.c.r-h{border-radius:0}
+#tools{display:flex;gap:6px;overflow-x:auto;width:100%;padding:2px}
+#tools button{flex:none;min-width:64px;height:64px;border-radius:12px;border:3px solid transparent;background:var(--card);color:inherit;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;padding:0 4px}
+#tools button b{font-size:24px;font-weight:400}
+#tools button.on{border-color:var(--accent)}
+#tools button:disabled{opacity:.4}
+#say{min-height:20px;font-size:15px;text-align:center}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const N = 10, DAYS = 180;
+const B = {
+  road:    { icon: '🛣️', name: '도로', cost: 10 },
+  house:   { icon: '🏠', name: '집', cost: 60, cap: 6 },
+  shop:    { icon: '🏪', name: '가게', cost: 150, jobs: 6 },
+  factory: { icon: '🏭', name: '공장', cost: 250, jobs: 14 },
+  park:    { icon: '🌳', name: '공원', cost: 80 },
+  apt:     { icon: '🏢', name: '아파트', cost: 500, cap: 30, need: 80 },
+  bulldoze:{ icon: '🚜', name: '철거', cost: 0 },
+};
+let grid, pops, money, day, tool, timer, speed, popMax;
+const $ = id => document.getElementById(id);
+const at = (x, y) => x >= 0 && y >= 0 && x < N && y < N ? grid[y * N + x] : null;
+const near = (i, r, f) => { const x = i % N, y = i / N | 0; let n = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if ((dx || dy) && f(at(x + dx, y + dy))) n++; return n; };
+const linked = i => { const x = i % N, y = i / N | 0; return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => at(x + dx, y + dy) === 'road'); };
+function cap(i) {
+  const k = grid[i]; if (!B[k] || !B[k].cap || !linked(i)) return 0;
+  const parks = Math.min(2, near(i, 2, v => v === 'park'));
+  const smoke = near(i, 1, v => v === 'factory');
+  const c = B[k].cap * (1 + parks * .35) * (smoke ? .5 : 1);
+  return Math.round(c);
+}
+const jobsOf = i => B[grid[i]] && B[grid[i]].jobs && linked(i) ? B[grid[i]].jobs : 0;
+function totals() {
+  let pop = 0, jobs = 0, shops = 0, factories = 0, parks = 0;
+  grid.forEach((k, i) => { pop += pops[i]; jobs += jobsOf(i); if (k === 'shop' && linked(i)) shops++; if (k === 'factory' && linked(i)) factories++; if (k === 'park') parks++; });
+  return { pop, jobs, shops, factories, parks };
+}
+function start() {
+  grid = Array(N * N).fill(null); pops = Array(N * N).fill(0);
+  for (let x = 0; x < N; x++) grid[5 * N + x] = 'road';      // 처음에는 가운데 도로 하나
+  money = 500; day = 0; tool = 'road'; speed = 1; popMax = 0;
+  $('stage').innerHTML = `<div id="wrap"><div id="info"><span id="dd"></span><span id="mm"></span><span id="pp"></span><span id="jj"></span><button class="kit-btn sub" id="spd"></button></div>
+    <div id="grid"></div><div id="say" role="status">도로 옆에 집을 지으면 사람들이 이사 와요. 일자리도 필요해요!</div><div id="tools"></div></div>`;
+  $('grid').innerHTML = grid.map((_, i) => `<button class="c" data-i="${i}"></button>`).join('');
+  $('grid').onclick = e => { const b = e.target.closest('.c'); if (b) place(+b.dataset.i); };
+  $('tools').innerHTML = Object.entries(B).map(([k, b]) => `<button data-k="${k}"><b>${b.icon}</b>${b.name}<span>${b.cost ? b.cost + '💰' : '반값 환불'}</span></button>`).join('');
+  $('tools').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { tool = b.dataset.k; draw(); } };
+  $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0 : 1; loop(); draw(); };
+  fit(); addEventListener('resize', fit);
+  draw(); loop();
+}
+function fit() { const g = $('grid'); if (!g) return; const r = g.parentElement.getBoundingClientRect(); g.style.width = Math.min(r.width - 20, g.getBoundingClientRect().height) + 'px'; }
+function loop() { clearInterval(timer); if (speed) timer = setInterval(tickDay, speed === 2 ? 450 : 900); }
+function say(t) { $('say').textContent = t; }
+function place(i) {
+  if (day >= DAYS) return;
+  const cur = grid[i];
+  if (tool === 'bulldoze') {
+    if (!cur) return;
+    money += Math.floor(B[cur].cost / 2); grid[i] = null; pops[i] = 0; Kit.beep(160, 120, 'sawtooth'); return draw();
+  }
+  const b = B[tool];
+  if (cur) return say('이미 지어진 곳이에요. 🚜 철거한 다음 지으세요.');
+  if (b.need && totals().pop < b.need) return say(`${b.name}는 인구 ${b.need}명부터 지을 수 있어요.`);
+  if (money < b.cost) return say('돈이 모자라요. 💰 세금이 들어올 때까지 기다리세요.');
+  money -= b.cost; grid[i] = tool; Kit.beep(520, 70, 'square');
+  if (tool !== 'road' && !linked(i)) say(`⚠️ ${b.name}가 도로에 붙어 있지 않으면 쓸모가 없어요.`);
+  draw();
+}
+function tickDay() {
+  day++;
+  let t = totals();
+  // 이사 오기: 일자리가 남아 있으면(또는 처음 10명까지) 집마다 하루 1명씩
+  grid.forEach((k, i) => {
+    const c = cap(i);
+    if (pops[i] > c) pops[i] = c;
+    else if (pops[i] < c && t.pop < t.jobs + 10) { pops[i]++; t.pop++; }
+  });
+  t = totals();
+  const workers = Math.min(t.pop, t.jobs);
+  const income = Math.ceil(t.pop / 2) + workers + t.shops * 3 + t.factories * 5 - t.parks;   // 주민세 + 일하는 사람 + 가게·공장 수입 - 공원 관리비
+  money += Math.max(0, income);
+  popMax = Math.max(popMax, t.pop);
+  if (t.pop > t.jobs + 10) say('😟 일자리가 모자라서 더 이사 오지 않아요. 🏪 가게나 🏭 공장을 지어요.');
+  draw(income);
+  if (day >= DAYS) { clearInterval(timer); setTimeout(() => Kit.over(t.pop, `${DAYS}일 동안 인구 ${t.pop.toLocaleString()}명 도시를 만들었어요! (돈 ${money.toLocaleString()}💰)`), 400); }
+}
+function draw(income) {
+  const t = totals();
+  $('dd').textContent = `📅 ${day}/${DAYS}일`;
+  $('mm').textContent = `💰 ${money.toLocaleString()}` + (income !== undefined ? ` (+${Math.max(0, income)})` : '');
+  $('pp').textContent = `👥 ${t.pop}`;
+  $('jj').textContent = `💼 일자리 ${t.jobs}`;
+  $('spd').textContent = speed === 0 ? '⏸️ 멈춤' : speed === 2 ? '⏩ 2배' : '▶️ 보통';
+  Kit.stat('인구', t.pop);
+  $('grid').querySelectorAll('.c').forEach((el, i) => {
+    const k = grid[i];
+    el.className = 'c' + (k === 'road' ? ' road' : '') + (k && k !== 'road' && k !== 'park' && !linked(i) ? ' off' : '');
+    el.innerHTML = k && k !== 'road' ? B[k].icon + (B[k].cap ? `<small>${pops[i]}/${cap(i)}</small>` : '') : '';
+    el.setAttribute('aria-label', k ? B[k].name : '빈 땅');
+  });
+  $('tools').querySelectorAll('button').forEach(b => {
+    const k = b.dataset.k;
+    b.classList.toggle('on', k === tool);
+    b.disabled = !!(B[k].need && t.pop < B[k].need);
+  });
+}
+Kit.setup({ game: 'city', title: '도시 건설', emoji: '🏙️', unit: '명',
+  help: '180일 동안 도시를 키워요. 도로 옆에 🏠 집을 지으면 사람이 이사 오고, 🏪 가게와 🏭 공장이 일자리와 돈을 만들어요. 🌳 공원 근처 집은 더 많이 살고, 공장 옆 집은 반만 살아요. 마지막 날 인구가 점수!', onStart: start });
+</script>
+</body>
+</html>

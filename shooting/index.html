@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사격장</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:none}
+#hud{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:12px;align-items:center;pointer-events:none}
+#ammo{font-size:26px;letter-spacing:2px;background:#0006;color:#fff;padding:6px 14px;border-radius:12px}
+#reload{pointer-events:auto}
+#time{position:absolute;top:8px;left:12px;right:12px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#time i{display:block;height:100%;background:var(--accent)}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const LEN = 45000, MAG = 6;
+let cv, ctx, W, VH, targets, fx, score, ammo, reloading, end, nextAt, raf, last, aim, alive, shots, hits;
+function start() {
+  const stage = document.getElementById('stage');
+  stage.innerHTML = '<canvas aria-label="사격장"></canvas><div id="time"><i></i></div><div id="hud"><span id="ammo"></span><button class="kit-btn" id="reload">🔄 재장전</button></div>';
+  cv = stage.querySelector('canvas'); ctx = cv.getContext('2d'); size();
+  targets = []; fx = []; score = 0; ammo = MAG; reloading = 0; shots = 0; hits = 0; alive = true;
+  aim = { x: W / 2, y: VH / 2 };
+  last = performance.now(); end = last + LEN; nextAt = last;
+  cv.onpointermove = e => { const r = cv.getBoundingClientRect(); aim = { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  cv.onpointerdown = e => { cv.onpointermove(e); fire(); };
+  document.getElementById('reload').onclick = reload;
+  Kit.stat('점수', 0); drawAmmo();
+  cancelAnimationFrame(raf); loop(last);
+}
+addEventListener('keydown', e => { if (alive && (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ')) reload(); });
+function size() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = r.width; VH = r.height; cv.width = W * d; cv.height = VH * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
+addEventListener('resize', () => cv && size());
+function drawAmmo() { document.getElementById('ammo').textContent = reloading ? '장전 중…' : '•'.repeat(ammo) + '◦'.repeat(MAG - ammo); }
+function reload() {
+  if (!alive || reloading || ammo === MAG) return;
+  reloading = performance.now() + 900; drawAmmo(); Kit.beep(300, 80, 'square');
+}
+function spawn(now) {
+  const passed = 1 - (end - now) / LEN;
+  const lane = Math.random() * 3 | 0, dir = Math.random() < .5 ? 1 : -1;
+  const r = Math.max(22, Math.min(W, VH) * (.07 - passed * .02));
+  const kind = Math.random() < .15 ? 'friend' : Math.random() < .12 ? 'gold' : 'target';
+  targets.push({ kind, r: kind === 'gold' ? r * .7 : r, x: dir > 0 ? -r : W + r, y: VH * (.22 + lane * .22),
+    vx: dir * (1.4 + passed * 2.6 + Math.random()) * (kind === 'gold' ? 1.8 : 1) * (W / 500) });
+  nextAt = now + 700 - passed * 350;
+}
+function fire() {
+  if (!alive) return;
+  if (reloading) return;
+  if (ammo <= 0) { Kit.beep(90, 60, 'square'); fx.push({ x: aim.x, y: aim.y - 30, t: '재장전! (R)', life: 1 }); return; }
+  ammo--; shots++; drawAmmo(); Kit.beep(180, 70, 'sawtooth');
+  for (let i = targets.length - 1; i >= 0; i--) {
+    const t = targets[i], d = Math.hypot(aim.x - t.x, aim.y - t.y);
+    if (d > t.r) continue;
+    targets.splice(i, 1);
+    let gain;
+    if (t.kind === 'friend') gain = -20;
+    else if (t.kind === 'gold') gain = 30;
+    else gain = d < t.r * .25 ? 10 : d < t.r * .6 ? 5 : 2;
+    if (gain > 0) hits++;
+    score = Math.max(0, score + gain); Kit.stat('점수', score);
+    fx.push({ x: t.x, y: t.y, t: (gain > 0 ? '+' : '') + gain + (gain === 10 ? ' 명중!' : ''), life: 1, bad: gain < 0 });
+    if (gain < 0) navigator.vibrate && navigator.vibrate(100);
+    return;
+  }
+  fx.push({ x: aim.x, y: aim.y, hole: true, life: 1 });
+}
+function drawTarget(t) {
+  if (t.kind === 'friend') {
+    ctx.font = t.r * 1.8 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🐰', t.x, t.y);
+    return;
+  }
+  const rings = t.kind === 'gold' ? ['#f59e0b', '#fde68a', '#f59e0b'] : ['#ef4444', '#fff', '#ef4444'];
+  [1, .6, .25].forEach((k, i) => { ctx.fillStyle = rings[i]; ctx.beginPath(); ctx.arc(t.x, t.y, t.r * k, 0, 6.29); ctx.fill(); });
+  ctx.strokeStyle = '#0004'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 6.29); ctx.stroke();
+  ctx.fillStyle = '#6b4a2f'; ctx.fillRect(t.x - 3, t.y + t.r, 6, VH * .22 - t.r * 1.2);
+}
+function loop(now) {
+  const dt = Math.min(32, now - last) / 16.67; last = now;
+  const left = Math.max(0, end - now);
+  document.querySelector('#time i').style.width = left / LEN * 100 + '%';
+  if (alive && left <= 0) { alive = false; Kit.over(score, `${shots}발 중 ${hits}발 명중 (${shots ? Math.round(hits / shots * 100) : 0}%)`); }
+  if (reloading && now > reloading) { reloading = 0; ammo = MAG; drawAmmo(); Kit.beep(600, 60, 'square'); }
+  if (alive && now > nextAt) spawn(now);
+  targets.forEach(t => t.x += t.vx * dt);
+  targets = targets.filter(t => t.x > -t.r * 2 && t.x < W + t.r * 2);
+  const dark = document.documentElement.dataset.theme === 'dark';
+  ctx.fillStyle = dark ? '#140c2c' : '#e9dcc4'; ctx.fillRect(0, 0, W, VH);
+  for (let i = 0; i < 3; i++) { ctx.fillStyle = dark ? '#2a1d52' : '#c9b48f'; ctx.fillRect(0, VH * (.22 + i * .22) + VH * .1, W, 8); }
+  targets.forEach(drawTarget);
+  fx = fx.filter(f => (f.life -= (f.hole ? .01 : .025) * dt) > 0);
+  for (const f of fx) {
+    ctx.globalAlpha = f.life;
+    if (f.hole) { ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 6.29); ctx.fill(); }
+    else { f.y -= .7 * dt; ctx.fillStyle = f.bad ? '#ef4444' : dark ? '#fff' : '#2a2118'; ctx.font = '22px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(f.t, f.x, f.y); }
+    ctx.globalAlpha = 1;
+  }
+  ctx.strokeStyle = dark ? '#7CFC00' : '#e11d48'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(aim.x, aim.y, 16, 0, 6.29);
+  ctx.moveTo(aim.x - 24, aim.y); ctx.lineTo(aim.x - 6, aim.y); ctx.moveTo(aim.x + 6, aim.y); ctx.lineTo(aim.x + 24, aim.y);
+  ctx.moveTo(aim.x, aim.y - 24); ctx.lineTo(aim.x, aim.y - 6); ctx.moveTo(aim.x, aim.y + 6); ctx.lineTo(aim.x, aim.y + 24); ctx.stroke();
+  raf = requestAnimationFrame(loop);
+}
+Kit.setup({ game: 'shooting', title: '사격장', emoji: '🎯', unit: '점',
+  help: '45초 동안 과녁을 맞혀요. 한가운데 10점, 🟡 금빛 과녁 30점! 🐰 토끼를 쏘면 −20점. 6발을 다 쏘면 재장전(R)하세요.', onStart: start });
+</script>
+</body>
+</html>

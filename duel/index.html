@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서부 결투</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#field{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:20px 12px 28px;cursor:pointer;
+  background:linear-gradient(#ffb36b 0 45%,#e9a15a 45% 46%,#d9a066 46% 100%)}
+:root[data-theme="dark"] #field{background:linear-gradient(#2b1d5c 0 45%,#3d2a6b 45% 46%,#4a3270 46% 100%)}
+#sign{font-size:clamp(30px,9vw,56px);color:#2a2118;text-shadow:0 2px 0 #fff8;min-height:1.3em;text-align:center}
+:root[data-theme="dark"] #sign{color:#fff;text-shadow:0 0 12px #ff4fd8}
+#men{display:flex;justify-content:space-between;width:min(100%,520px);font-size:clamp(70px,22vw,130px);line-height:1}
+#men span{transition:transform .15s}
+#men .down{transform:rotate(90deg) translateY(20%);opacity:.6}
+#foe{transform:scaleX(-1)}
+#foe.down{transform:scaleX(-1) rotate(-90deg)}
+#info{font-size:20px;color:#2a2118;text-align:center}
+:root[data-theme="dark"] #info{color:#fff}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const FOES = [['😎', '초보 보안관'], ['🧔', '수염 총잡이'], ['🦹', '검은 망토'], ['🤖', '기계 총잡이'], ['👻', '유령 총잡이']];
+let state, wins, goAt, foeMs, timer, times;
+const $ = id => document.getElementById(id);
+function start() {
+  $('stage').innerHTML = `<div id="field" role="button" aria-label="쏘기"><div id="sign"></div><div id="men"><span id="me">🤠</span><span id="foe"></span></div><div id="info"></div></div><div id="flash"></div>`;
+  $('field').onpointerdown = shoot;
+  wins = 0; times = [];
+  Kit.stat('연승', 0);
+  round();
+}
+addEventListener('keydown', e => { if (e.code === 'Space' && $('field')) { e.preventDefault(); shoot(); } });
+const foe = () => FOES[Math.min(FOES.length - 1, Math.floor(wins / 3))];
+function foeName() { return foe()[0] + ' ' + foe()[1]; }
+function round() {
+  state = 'ready';
+  $('me').className = $('foe').className = '';
+  $('foe').textContent = foe()[0];
+  // 상대는 갈수록 빨라져요: 620ms에서 시작해 한 판마다 줄고, 가장 빨라도 240ms
+  foeMs = Math.max(240, 620 - wins * 28) + Math.random() * 60;
+  $('sign').textContent = '준비…';
+  $('info').textContent = `${wins + 1}번째 상대: ${foeName()} · "쏴!" 신호 뒤에 누르세요`;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    state = 'go'; goAt = performance.now();
+    $('sign').textContent = '🔥 쏴! 🔥';
+    Kit.beep(1000, 90, 'square');
+    timer = setTimeout(() => { if (state === 'go') lose(`상대가 ${Math.round(foeMs)}ms 만에 먼저 쐈어요!`); }, foeMs);
+  }, 1600 + Math.random() * 2600);
+}
+function bang() { $('flash').style.transition = 'none'; $('flash').style.opacity = .8; requestAnimationFrame(() => { $('flash').style.transition = ''; $('flash').style.opacity = 0; }); Kit.beep(120, 220, 'sawtooth'); }
+function shoot() {
+  if (state === 'ready') { clearTimeout(timer); lose('신호 전에 쏘면 반칙이에요!'); return; }
+  if (state === 'go') {
+    clearTimeout(timer);
+    const ms = Math.round(performance.now() - goAt);
+    times.push(ms);
+    state = 'won'; wins++; bang();
+    $('foe').className = 'down';
+    $('sign').textContent = `승리! ${ms}ms`;
+    $('info').textContent = '눌러서 다음 상대와 결투';
+    Kit.stat('연승', wins);
+    return;
+  }
+  if (state === 'won') round();
+}
+function lose(why) {
+  state = 'lost'; bang();
+  $('me').className = 'down';
+  $('sign').textContent = '패배…';
+  $('info').textContent = why;
+  const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
+  setTimeout(() => Kit.over(wins, `${why}${avg ? ` · 평균 반응 ${avg}ms` : ''}`), 900);
+}
+Kit.setup({ game: 'duel', title: '서부 결투', emoji: '🤠', unit: '연승',
+  help: '"쏴!" 신호가 뜨는 순간 화면(또는 스페이스)을 누르세요. 상대보다 빠르면 승리! 신호 전에 쏘면 반칙패예요. 상대는 점점 빨라져요.', onStart: start });
+</script>
+</body>
+</html>

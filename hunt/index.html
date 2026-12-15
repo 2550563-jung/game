@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>강화 몬스터 사냥</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#game{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 14px 14px}
+#time{width:100%;max-width:480px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#time i{display:block;height:100%;background:var(--accent)}
+#stageNo{font-size:20px}
+#arena{flex:1;width:100%;max-width:480px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;position:relative;min-height:0}
+#mon{font-size:clamp(90px,28vw,150px);line-height:1;transition:transform .06s}
+#mon.hit{transform:scale(.9) rotate(-6deg);filter:brightness(1.6)}
+#hp{width:70%;height:14px;border-radius:7px;background:#0003;overflow:hidden}
+#hp i{display:block;height:100%;background:#ef4444}
+#monName{font-size:18px}
+.dmg{position:absolute;font-size:24px;color:#f97316;pointer-events:none;animation:up .7s forwards;text-shadow:0 1px 0 #fff}
+@keyframes up{to{transform:translateY(-50px);opacity:0}}
+#panel{width:100%;max-width:480px;background:var(--card);border-radius:18px;padding:12px;display:grid;gap:8px}
+#panel .line{display:flex;justify-content:space-between;font-size:18px}
+#up{width:100%}
+#up:disabled{opacity:.45}
+#log{min-height:22px;text-align:center}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const LEN = 90000;
+const MONS = ['🐌', '🐀', '🦇', '🐍', '🐺', '🦂', '🐗', '🧌', '👹', '🐉'];
+const NAMES = ['달팽이', '쥐', '박쥐', '뱀', '늑대', '전갈', '멧돼지', '트롤', '도깨비', '드래곤'];
+let st, hp, maxHp, L, gold, end, raf, alive, cleared;
+const $ = id => document.getElementById(id);
+const atk = l => Math.round(2 * Math.pow(1.5, l));
+const upCost = l => Math.round(15 * Math.pow(1.4, l));
+const upOk = l => Math.max(30, 95 - l * 5);           // 강화 성공 %, 실패하면 골드만 잃어요
+const boss = s => s % 10 === 0;
+function start() {
+  $('stage').innerHTML = `<div id="game"><div id="time"><i></i></div><div id="stageNo"></div>
+    <div id="arena" role="button" aria-label="몬스터 공격"><div id="mon"></div><div id="hp"><i></i></div><div id="monName"></div></div>
+    <div id="panel"><div class="line"><span id="sw"></span><span id="gd"></span></div>
+    <button class="kit-btn" id="up"></button><div id="log" role="status">몬스터를 눌러 공격하세요!</div></div></div>`;
+  $('arena').onpointerdown = hit; $('up').onclick = up;
+  st = 1; L = 0; gold = 0; cleared = 0; alive = true;
+  spawn(); draw();
+  end = performance.now() + LEN; cancelAnimationFrame(raf); tick();
+}
+function spawn() {
+  maxHp = hp = Math.round(8 * Math.pow(1.38, st - 1) * (boss(st) ? 4 : 1));
+  const i = Math.min(MONS.length - 1, Math.floor((st - 1) / 5));
+  $('mon').textContent = boss(st) ? '🐲' : MONS[i];
+  $('monName').textContent = boss(st) ? `👑 보스 (체력 ${maxHp.toLocaleString()})` : `${NAMES[i]} (체력 ${maxHp.toLocaleString()})`;
+  $('stageNo').textContent = `스테이지 ${st}`;
+}
+function draw() {
+  $('hp').firstChild.style.width = Math.max(0, hp / maxHp * 100) + '%';
+  $('sw').textContent = `🗡️ +${L} 검 (공격 ${atk(L).toLocaleString()})`;
+  $('gd').textContent = `💰 ${gold.toLocaleString()}`;
+  $('up').textContent = `🔨 강화 ${upOk(L)}% · ${upCost(L).toLocaleString()} 골드`;
+  $('up').disabled = !alive || gold < upCost(L);
+  Kit.stat('스테이지', cleared);
+}
+function hit(e) {
+  if (!alive) return;
+  const d = atk(L);
+  hp -= d;
+  $('mon').className = 'hit'; setTimeout(() => $('mon').className = '', 60);
+  const r = $('arena').getBoundingClientRect(), p = document.createElement('div');
+  p.className = 'dmg'; p.textContent = '-' + d.toLocaleString();
+  p.style.left = (e.clientX - r.left - 10) + 'px'; p.style.top = (e.clientY - r.top - 30) + 'px';
+  $('arena').append(p); setTimeout(() => p.remove(), 700);
+  Kit.beep(400 + Math.random() * 200, 40, 'square');
+  if (hp <= 0) {
+    const g = Math.round(6 * Math.pow(1.33, st) * (boss(st) ? 5 : 1));
+    gold += g; cleared = st; st++;
+    $('log').textContent = `처치! +${g.toLocaleString()} 골드`;
+    Kit.beep(880, 120, 'triangle');
+    spawn();
+  }
+  draw();
+}
+function up() {
+  if (!alive || gold < upCost(L)) return;
+  gold -= upCost(L);
+  if (Math.random() * 100 < upOk(L)) { L++; $('log').textContent = `✨ 강화 성공! +${L}`; Kit.beep(1200, 200, 'triangle'); }
+  else { $('log').textContent = '강화 실패… 골드만 사라졌어요'; Kit.beep(150, 250, 'sawtooth'); }
+  draw();
+}
+function tick() {
+  const left = Math.max(0, end - performance.now());
+  $('time').firstChild.style.width = left / LEN * 100 + '%';
+  if (left <= 0) { alive = false; draw(); Kit.over(cleared, `+${L} 검으로 스테이지 ${cleared}까지 깼어요.`); return; }
+  raf = requestAnimationFrame(tick);
+}
+Kit.setup({ game: 'hunt', title: '강화 몬스터 사냥', emoji: '🐉', unit: '스테이지',
+  help: '90초 동안 몬스터를 눌러 잡고, 번 골드로 검을 강화하세요. 10스테이지마다 보스! 깬 스테이지 수가 기록이에요.', onStart: start });
+</script>
+</body>
+</html>

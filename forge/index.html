@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>검 강화소</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#shop{width:min(100%,440px);display:grid;gap:12px;padding:8px 14px 16px;justify-items:center;text-align:center;max-height:100%;overflow:auto}
+#sword{font-size:110px;line-height:1.1;transition:transform .2s;filter:drop-shadow(0 0 var(--glow,0px) var(--gc,#fff))}
+#sword.shake{animation:shake .7s}
+#sword.boom{animation:boom .6s}
+@keyframes shake{20%,60%{transform:rotate(-12deg)}40%,80%{transform:rotate(12deg)}}
+@keyframes boom{50%{transform:scale(1.4);filter:brightness(3)}}
+#name{font-size:28px}
+#gold{font-size:20px}
+#odds{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;font-size:16px}
+#odds div{background:var(--card);border-radius:12px;padding:8px 4px}
+#odds b{display:block;font-weight:400;font-size:22px}
+#log{min-height:28px;font-size:20px}
+#prot{display:flex;gap:8px;align-items:center;font-size:17px;cursor:pointer}
+#prot input{width:22px;height:22px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.kit-btn:disabled{opacity:.45;cursor:default}
+details{font-size:15px;width:100%;text-align:left;background:var(--card);border-radius:12px;padding:8px 12px}
+table{width:100%;border-collapse:collapse;margin-top:6px}
+td,th{padding:2px 4px;text-align:center;font-weight:400}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+// 강화 표 (화면 아래 "확률표"에 그대로 보여 줌)
+const OK =    [95, 90, 85, 80, 75, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 8, 5, 3];  // 성공 %
+const BREAK = [ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 20, 20, 25, 25, 30, 35, 35, 40, 40, 45]; // 실패했을 때 파괴 %
+const cost = L => 100 * (L + 1);
+const TIERS = [[0, '나무 검', '🪵', '#a16207'], [5, '철 검', '🗡️', '#94a3b8'], [10, '미스릴 검', '🗡️', '#38bdf8'], [15, '전설의 검', '⚔️', '#f59e0b'], [20, '신의 검', '🔱', '#ff4fd8']];
+const START_GOLD = 20000;
+let L, gold, best, busy, tries;
+const $ = id => document.getElementById(id);
+const tier = l => TIERS.filter(t => l >= t[0]).pop();
+function start() {
+  L = 0; gold = START_GOLD; best = 0; busy = false; tries = 0;
+  $('stage').innerHTML = `<div id="shop">
+    <div id="sword">🪵</div><div id="name"></div><div id="gold"></div>
+    <div id="odds"><div>성공<b id="pOk"></b></div><div>실패 시<b id="pFail"></b></div><div>비용<b id="pCost"></b></div></div>
+    <label id="prot"><input type="checkbox" id="guard"> 🛡️ 파괴 방지 (비용 3배)</label>
+    <div id="log" role="status">강화 버튼을 눌러 보세요!</div>
+    <div class="row"><button class="kit-btn" id="up">🔨 강화하기</button><button class="kit-btn sub" id="stop">그만하기</button></div>
+    <details><summary>📜 전체 확률표</summary><table><tr><th>단계</th><th>성공</th><th>실패 시</th><th>비용</th></tr>${OK.map((p, i) =>
+      `<tr><td>+${i}→+${i + 1}</td><td>${p}%</td><td>${i < 5 ? '그대로' : i < 10 ? '-1단계' : `-1단계, ${BREAK[i]}% 파괴`}</td><td>${cost(i).toLocaleString()}</td></tr>`).join('')}</table></details>
+  </div>`;
+  $('up').onclick = up; $('stop').onclick = () => finish('그만두었어요.'); $('guard').onchange = draw;
+  Kit.stat('최고', '+0');
+  draw();
+}
+function price() { return cost(L) * ($('guard').checked && BREAK[L] ? 3 : 1); }
+function draw() {
+  const t = tier(L);
+  $('sword').textContent = t[2];
+  $('sword').style.setProperty('--glow', Math.min(30, L * 1.6) + 'px');
+  $('sword').style.setProperty('--gc', t[3]);
+  $('name').textContent = `+${L} ${t[1]}`;
+  $('name').style.color = t[3];
+  $('gold').textContent = `💰 ${gold.toLocaleString()} 골드 · 시도 ${tries}번`;
+  if (L >= 20) { $('pOk').textContent = '-'; $('pFail').textContent = '-'; $('pCost').textContent = '-'; return; }
+  $('pOk').textContent = OK[L] + '%';
+  $('pFail').textContent = L < 5 ? '그대로' : L < 10 ? '-1' : ($('guard').checked ? '-1 (보호)' : `파괴 ${BREAK[L]}%`);
+  $('pCost').textContent = price().toLocaleString();
+  $('prot').style.visibility = BREAK[L] ? 'visible' : 'hidden';
+  $('up').disabled = busy || gold < price();
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function up() {
+  if (busy || L >= 20 || gold < price()) return;
+  busy = true; gold -= price(); tries++; draw();
+  $('log').textContent = '깡! 깡! 깡!';
+  $('sword').className = 'shake';
+  for (let i = 0; i < 3; i++) { Kit.beep(900 + i * 80, 60, 'square'); await wait(220); }
+  $('sword').className = '';
+  const roll = Math.random() * 100;
+  if (roll < OK[L]) {
+    L++; best = Math.max(best, L);
+    $('sword').className = 'boom';
+    Kit.beep(1200, 250, 'triangle');
+    $('log').textContent = `✨ 성공! +${L} ✨`;
+    Kit.stat('최고', '+' + best);
+  } else if (L >= 10 && !$('guard').checked && Math.random() * 100 < BREAK[L]) {
+    Kit.beep(80, 500, 'sawtooth'); navigator.vibrate && navigator.vibrate(300);
+    $('log').textContent = `💥 검이 부서졌어요… (+${L} → +0)`;
+    L = 0;
+  } else if (L >= 5) {
+    Kit.beep(200, 250, 'sawtooth');
+    L--; $('log').textContent = `실패… 한 단계 내려갔어요 (+${L})`;
+  } else {
+    Kit.beep(250, 200, 'sawtooth');
+    $('log').textContent = '실패… 그래도 단계는 그대로예요.';
+  }
+  busy = false; draw();
+  if (L >= 20) return finish('🔱 신의 검 완성! 최고 단계예요!');
+  if (gold < cost(L)) finish('골드를 모두 썼어요.');
+}
+function finish(why) {
+  $('up').disabled = true; $('stop').disabled = true;
+  setTimeout(() => Kit.over(best, `${why} 이번 판 최고 +${best}, 강화 ${tries}번`), 500);
+}
+Kit.setup({ game: 'forge', title: '검 강화소', emoji: '🗡️', unit: '강',
+  help: '2만 골드로 검을 강화해요. 단계가 오를수록 확률이 낮아지고, +5부터는 실패하면 내려가고 +10부터는 부서질 수도 있어요. 이번 판에 도달한 최고 단계가 기록이에요.', onStart: start });
+</script>
+</body>
+</html>

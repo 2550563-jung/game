@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>좀비 방어선</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#pick{position:absolute;inset:0;background:#000a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;padding:16px;text-align:center}
+#pick[hidden]{display:none}
+#pick h2{font-weight:400;margin:0;font-size:28px}
+#pick button{width:min(100%,320px);text-align:left;display:flex;gap:12px;align-items:center;font-size:18px}
+#pick button span{font-size:30px}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+let cv, ctx, W, VH, zs, fx, bullets, wave, left, spawnAt, score, kills, dmg, wall, wallMax, turrets, turretAt, crit, raf, last, alive, paused;
+const TYPES = {
+  walker: { hp: 3, sp: .45, r: 20, face: '🧟', pts: 10 },
+  runner: { hp: 1, sp: 1.1, r: 16, face: '🧟‍♀️', pts: 15 },
+  tank:   { hp: 14, sp: .25, r: 30, face: '🧌', pts: 50 },
+};
+function start() {
+  const stage = document.getElementById('stage');
+  stage.innerHTML = '<canvas aria-label="좀비 방어선"></canvas><div id="pick" hidden></div>';
+  cv = stage.querySelector('canvas'); ctx = cv.getContext('2d'); size();
+  zs = []; fx = []; bullets = []; wave = 0; score = 0; kills = 0; dmg = 1; crit = 0;
+  wallMax = 100; wall = 100; turrets = 0; turretAt = 0; alive = true; paused = false;
+  cv.onpointerdown = shoot;
+  nextWave();
+  last = performance.now(); cancelAnimationFrame(raf); loop(last);
+}
+function size() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = r.width; VH = r.height; cv.width = W * d; cv.height = VH * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
+addEventListener('resize', () => cv && size());
+const wallY = () => VH - 70;
+function hud() { Kit.stat('웨이브', wave); Kit.stat('점수', score); }
+function nextWave() {
+  wave++; left = 6 + wave * 4; spawnAt = performance.now() + 800;
+  fx.push({ x: W / 2, y: VH * .4, t: `🌊 웨이브 ${wave}`, life: 1.6, big: true });
+  hud();
+}
+function spawn() {
+  const roll = Math.random();
+  const kind = wave >= 3 && roll < .12 ? 'tank' : wave >= 2 && roll < .4 ? 'runner' : 'walker';
+  const t = TYPES[kind], hp = Math.ceil(t.hp * (1 + (wave - 1) * .18));
+  zs.push({ kind, x: t.r + Math.random() * (W - t.r * 2), y: -t.r, hp, max: hp, sp: t.sp * (1 + wave * .04) * (VH / 700), r: t.r, hit: 0 });
+  left--;
+  spawnAt = performance.now() + Math.max(250, 1100 - wave * 70) * (.5 + Math.random());
+}
+function hurtZ(z, d) {
+  z.hp -= d; z.hit = 1;
+  if (z.hp <= 0) {
+    zs.splice(zs.indexOf(z), 1); kills++;
+    const pts = TYPES[z.kind].pts * (1 + Math.floor(wave / 3));
+    score += pts; hud();
+    fx.push({ x: z.x, y: z.y, t: '+' + pts, life: 1 });
+    Kit.beep(240, 90, 'square');
+  }
+}
+function shoot(e) {
+  if (!alive || paused) return;
+  const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+  bullets.push({ x1: W / 2, y1: wallY() + 30, x2: x, y2: y, life: 1 });
+  Kit.beep(160, 50, 'sawtooth');
+  let best = null;
+  for (const z of zs) if (Math.hypot(z.x - x, z.y - y) < z.r * 1.3 && (!best || z.y > best.y)) best = z;
+  if (best) {
+    const c = Math.random() < crit;
+    hurtZ(best, c ? dmg * 3 : dmg);
+    if (c) fx.push({ x: best.x, y: best.y - 20, t: '치명타!', life: 1 });
+  }
+}
+const UPGRADES = [
+  { icon: '🔫', name: '총 강화', desc: '한 발 공격력 +1', go: () => dmg++ },
+  { icon: '🧱', name: '바리케이드 수리', desc: '체력을 꽉 채우고 최대 체력 +20', go: () => { wallMax += 20; wall = wallMax; } },
+  { icon: '🤖', name: '자동 포탑', desc: '가장 가까운 좀비를 1초마다 자동으로 쏴요', go: () => turrets++ },
+  { icon: '🎯', name: '치명타 연습', desc: '치명타(3배) 확률 +10%', go: () => crit = Math.min(.6, crit + .1) },
+];
+function pick() {
+  paused = true;
+  const box = document.getElementById('pick');
+  const opts = [...UPGRADES].sort(() => Math.random() - .5).slice(0, 3);
+  box.innerHTML = `<h2>웨이브 ${wave} 막았다! 🎉</h2><p>강화를 하나 고르세요</p>` +
+    opts.map((u, i) => `<button class="kit-btn" data-i="${i}"><span>${u.icon}</span><div>${u.name}<br><small>${u.desc}</small></div></button>`).join('');
+  box.hidden = false;
+  box.querySelectorAll('button').forEach(b => b.onclick = () => { opts[b.dataset.i].go(); box.hidden = true; paused = false; last = performance.now(); nextWave(); });
+}
+function loop(now) {
+  const dt = Math.min(32, now - last) / 16.67; last = now;
+  if (alive && !paused) {
+    if (left > 0 && now > spawnAt) spawn();
+    for (const z of zs) {
+      if (z.y + z.r < wallY()) z.y += z.sp * dt;
+      else { wall -= .12 * dt * (z.kind === 'tank' ? 3 : 1); if (Math.random() < .02) Kit.beep(70, 60, 'sawtooth'); }
+      z.hit = Math.max(0, z.hit - .1 * dt);
+    }
+    if (turrets && now > turretAt && zs.length) {
+      turretAt = now + 1000 / turrets;
+      const z = zs.reduce((a, b) => b.y > a.y ? b : a);
+      bullets.push({ x1: W / 2 + 60, y1: wallY(), x2: z.x, y2: z.y, life: 1, auto: true });
+      hurtZ(z, dmg);
+    }
+    if (wall <= 0) { alive = false; wall = 0; setTimeout(() => Kit.over(score, `웨이브 ${wave}에서 무너졌어요 · 좀비 ${kills}마리 처치`), 700); }
+    else if (left <= 0 && !zs.length) { score += wave * 100; hud(); pick(); }
+  }
+  const dark = document.documentElement.dataset.theme === 'dark';
+  ctx.fillStyle = dark ? '#151a2c' : '#a7c48a'; ctx.fillRect(0, 0, W, VH);
+  ctx.fillStyle = dark ? '#0e1220' : '#8a6d4b'; ctx.fillRect(0, wallY(), W, VH - wallY());
+  // 바리케이드
+  for (let x = 0; x < W; x += 34) { ctx.fillStyle = (x / 34) % 2 ? '#7c5a3a' : '#916a45'; ctx.fillRect(x, wallY() - 10, 32, 22); }
+  ctx.fillStyle = '#0006'; ctx.fillRect(12, VH - 34, W - 24, 16);
+  ctx.fillStyle = wall / wallMax > .3 ? '#22c55e' : '#ef4444'; ctx.fillRect(12, VH - 34, (W - 24) * wall / wallMax, 16);
+  ctx.fillStyle = '#fff'; ctx.font = '13px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(`🧱 ${Math.ceil(wall)} / ${wallMax}   🔫 ${dmg}   🤖 ${turrets}   🎯 ${Math.round(crit * 100)}%`, W / 2, VH - 26);
+  for (const z of zs) {
+    ctx.font = z.r * 2 + 'px sans-serif'; ctx.globalAlpha = 1 - z.hit * .5;
+    ctx.fillText(TYPES[z.kind].face, z.x, z.y); ctx.globalAlpha = 1;
+    if (z.hp < z.max) { ctx.fillStyle = '#0008'; ctx.fillRect(z.x - z.r, z.y - z.r - 8, z.r * 2, 5); ctx.fillStyle = '#ef4444'; ctx.fillRect(z.x - z.r, z.y - z.r - 8, z.r * 2 * z.hp / z.max, 5); }
+  }
+  bullets = bullets.filter(b => (b.life -= .2 * dt) > 0);
+  for (const b of bullets) { ctx.strokeStyle = b.auto ? `rgba(56,189,248,${b.life})` : `rgba(253,224,71,${b.life})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke(); }
+  ctx.font = '34px sans-serif'; ctx.fillText('🔫', W / 2, wallY() + 30);
+  if (turrets) ctx.fillText('🤖', W / 2 + 60, wallY() + 30);
+  fx = fx.filter(f => (f.life -= .02 * dt) > 0);
+  for (const f of fx) { ctx.globalAlpha = Math.min(1, f.life); ctx.fillStyle = dark ? '#fff' : '#2a2118'; ctx.font = (f.big ? 40 : 20) + 'px Jua, sans-serif'; f.y -= (f.big ? 0 : .6) * dt; ctx.fillText(f.t, f.x, f.y); ctx.globalAlpha = 1; }
+  raf = requestAnimationFrame(loop);
+}
+Kit.setup({ game: 'zombie', title: '좀비 방어선', emoji: '🧟', unit: '점',
+  help: '위에서 몰려오는 좀비를 눌러서 쏘세요. 바리케이드가 무너지면 끝! 웨이브를 막을 때마다 강화를 하나 고를 수 있어요.', onStart: start });
+</script>
+</body>
+</html>

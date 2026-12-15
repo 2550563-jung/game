@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자유 건축</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
+#board{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+canvas{touch-action:none;border-radius:12px;box-shadow:0 2px 10px #0003;cursor:crosshair;max-width:100%;max-height:100%}
+#tools{display:flex;gap:6px;overflow-x:auto;padding:4px 2px}
+#tools button{flex:none;width:58px;height:62px;border-radius:12px;border:3px solid transparent;background:var(--card);color:inherit;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;padding:0}
+#tools button.on{border-color:var(--accent)}
+#tools canvas{width:28px;height:28px;border-radius:4px;box-shadow:none;pointer-events:none}
+#acts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+#acts button{min-height:44px;font-size:16px;padding:0 12px}
+#say{text-align:center;min-height:20px;font-size:15px;opacity:.8}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const COLS = 20, ROWS = 14, KEY = 'build:map';
+// 블록 그리기: (ctx, x, y, 크기)
+const T = {
+  brick: { name: '벽돌', draw(c, x, y, s) { c.fillStyle = '#b4532a'; c.fillRect(x, y, s, s); c.strokeStyle = '#e8c8a0'; c.lineWidth = s * .06;
+    c.beginPath(); c.moveTo(x, y + s / 2); c.lineTo(x + s, y + s / 2); c.moveTo(x + s / 2, y); c.lineTo(x + s / 2, y + s / 2); c.moveTo(x + s * .2, y + s / 2); c.lineTo(x + s * .2, y + s); c.moveTo(x + s * .75, y + s / 2); c.lineTo(x + s * .75, y + s); c.stroke(); } },
+  wood: { name: '나무판', draw(c, x, y, s) { c.fillStyle = '#c08a4f'; c.fillRect(x, y, s, s); c.fillStyle = '#9a6a36'; for (let i = 1; i < 4; i++) c.fillRect(x, y + s * i / 4 - s * .03, s, s * .06); } },
+  stone: { name: '돌', draw(c, x, y, s) { c.fillStyle = '#8b95a1'; c.fillRect(x, y, s, s); c.fillStyle = '#6b7480'; c.fillRect(x + s * .1, y + s * .15, s * .35, s * .3); c.fillRect(x + s * .55, y + s * .55, s * .35, s * .3); c.fillStyle = '#a9b2bd'; c.fillRect(x + s * .55, y + s * .12, s * .3, s * .25); } },
+  white: { name: '흰 벽', draw(c, x, y, s) { c.fillStyle = '#f3efe6'; c.fillRect(x, y, s, s); c.fillStyle = '#e2dccf'; c.fillRect(x, y + s * .9, s, s * .1); } },
+  glass: { name: '유리창', draw(c, x, y, s) { c.fillStyle = '#6b4a2f'; c.fillRect(x, y, s, s); c.fillStyle = '#9fd8ff'; c.fillRect(x + s * .1, y + s * .1, s * .8, s * .8); c.fillStyle = '#6b4a2f'; c.fillRect(x + s * .47, y, s * .06, s); c.fillRect(x, y + s * .47, s, s * .06); c.fillStyle = '#fff8'; c.fillRect(x + s * .15, y + s * .15, s * .12, s * .25); } },
+  door: { name: '문', draw(c, x, y, s) { c.fillStyle = '#7a4b25'; c.fillRect(x, y, s, s); c.fillStyle = '#5c3618'; c.fillRect(x + s * .12, y + s * .1, s * .76, s * .9); c.fillStyle = '#facc15'; c.beginPath(); c.arc(x + s * .72, y + s * .55, s * .07, 0, 7); c.fill(); } },
+  roof: { name: '지붕', draw(c, x, y, s) { c.fillStyle = '#d63c3c'; c.fillRect(x, y, s, s); c.fillStyle = '#a82828'; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { c.beginPath(); c.arc(x + s * (j + .5 + (i % 2) * .5) / 3, y + s * (i + 1) / 3, s / 7, 0, Math.PI); c.fill(); } } },
+  roofL: { name: '지붕 왼쪽', draw(c, x, y, s) { c.fillStyle = '#d63c3c'; c.beginPath(); c.moveTo(x, y + s); c.lineTo(x + s, y); c.lineTo(x + s, y + s); c.fill(); } },
+  roofR: { name: '지붕 오른쪽', draw(c, x, y, s) { c.fillStyle = '#d63c3c'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + s, y + s); c.lineTo(x, y + s); c.fill(); } },
+  grass: { name: '잔디', draw(c, x, y, s) { c.fillStyle = '#7a5230'; c.fillRect(x, y, s, s); c.fillStyle = '#4caf50'; c.fillRect(x, y, s, s * .35); c.fillStyle = '#3d8b40'; for (let i = 0; i < 4; i++) c.fillRect(x + s * i / 4, y + s * .35, s * .12, s * .12); } },
+  dirt: { name: '흙', draw(c, x, y, s) { c.fillStyle = '#7a5230'; c.fillRect(x, y, s, s); c.fillStyle = '#5e3e22'; c.fillRect(x + s * .2, y + s * .3, s * .1, s * .1); c.fillRect(x + s * .65, y + s * .65, s * .12, s * .1); } },
+  water: { name: '물', draw(c, x, y, s) { c.fillStyle = '#3b82f6'; c.fillRect(x, y, s, s); c.strokeStyle = '#93c5fd'; c.lineWidth = s * .06; c.beginPath(); c.moveTo(x + s * .1, y + s * .35); c.quadraticCurveTo(x + s * .3, y + s * .2, x + s * .5, y + s * .35); c.stroke(); } },
+  leaf: { name: '나뭇잎', draw(c, x, y, s) { c.fillStyle = '#2f9e44'; c.beginPath(); c.arc(x + s / 2, y + s / 2, s * .55, 0, 7); c.fill(); c.fillStyle = '#51cf66'; c.beginPath(); c.arc(x + s * .38, y + s * .38, s * .2, 0, 7); c.fill(); } },
+  trunk: { name: '나무 기둥', draw(c, x, y, s) { c.fillStyle = '#8b5a2b'; c.fillRect(x + s * .3, y, s * .4, s); c.fillStyle = '#6d4520'; c.fillRect(x + s * .42, y, s * .06, s); } },
+  flower: { name: '꽃', draw(c, x, y, s) { c.fillStyle = '#2f9e44'; c.fillRect(x + s * .46, y + s * .45, s * .08, s * .55); ['#f472b6', '#f472b6', '#f472b6', '#f472b6'].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.arc(x + s / 2 + Math.cos(i * 1.57) * s * .15, y + s * .35 + Math.sin(i * 1.57) * s * .15, s * .12, 0, 7); c.fill(); }); c.fillStyle = '#facc15'; c.beginPath(); c.arc(x + s / 2, y + s * .35, s * .09, 0, 7); c.fill(); } },
+  lamp: { name: '가로등', draw(c, x, y, s) { c.fillStyle = '#334155'; c.fillRect(x + s * .45, y + s * .3, s * .1, s * .7); c.fillStyle = '#fde047'; c.beginPath(); c.arc(x + s / 2, y + s * .25, s * .17, 0, 7); c.fill(); } },
+  fence: { name: '울타리', draw(c, x, y, s) { c.fillStyle = '#f5f5f4'; c.fillRect(x + s * .15, y + s * .3, s * .14, s * .7); c.fillRect(x + s * .7, y + s * .3, s * .14, s * .7); c.fillRect(x, y + s * .45, s, s * .1); c.fillRect(x, y + s * .75, s, s * .1); } },
+  gold: { name: '금', draw(c, x, y, s) { c.fillStyle = '#eab308'; c.fillRect(x, y, s, s); c.fillStyle = '#fde68a'; c.fillRect(x + s * .1, y + s * .1, s * .3, s * .12); c.strokeStyle = '#a16207'; c.lineWidth = s * .06; c.strokeRect(x + s * .03, y + s * .03, s * .94, s * .94); } },
+  erase: { name: '지우개', draw(c, x, y, s) { c.fillStyle = '#fff'; c.fillRect(x, y, s, s); c.strokeStyle = '#ef4444'; c.lineWidth = s * .12; c.beginPath(); c.moveTo(x + s * .2, y + s * .2); c.lineTo(x + s * .8, y + s * .8); c.moveTo(x + s * .8, y + s * .2); c.lineTo(x + s * .2, y + s * .8); c.stroke(); } },
+};
+let map, tool = 'brick', cv, ctx, S, undo = [], painting = false, night = false;
+const $ = id => document.getElementById(id);
+function blank() { const m = Array.from({ length: ROWS }, () => Array(COLS).fill(null)); m[ROWS - 1].fill('dirt'); m[ROWS - 2].fill('grass'); return m; }
+function load() { try { const m = JSON.parse(localStorage.getItem(KEY)); if (m && m.length === ROWS) return m; } catch (e) {} return blank(); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) {} }
+function start() {
+  map = load();
+  $('stage').innerHTML = `<div id="wrap"><div id="board"><canvas aria-label="건축 판"></canvas></div><div id="say">블록을 고르고 판을 누르거나 끌어서 칠하세요. 자동으로 저장돼요.</div>
+    <div id="tools"></div><div id="acts"><button class="kit-btn sub" id="undo">↩️ 되돌리기</button><button class="kit-btn sub" id="sky">🌙 밤</button><button class="kit-btn sub" id="png">🖼️ 그림 저장</button><button class="kit-btn sub" id="clear">🗑️ 새로 짓기</button></div></div>`;
+  cv = document.querySelector('#board canvas'); ctx = cv.getContext('2d');
+  $('tools').innerHTML = Object.entries(T).map(([k, t]) => `<button data-k="${k}" class="${k === tool ? 'on' : ''}" aria-label="${t.name}"><canvas width="56" height="56"></canvas>${t.name}</button>`).join('');
+  $('tools').querySelectorAll('button').forEach(b => {
+    const c = b.querySelector('canvas').getContext('2d'); T[b.dataset.k].draw(c, 0, 0, 56);
+    b.onclick = () => { tool = b.dataset.k; $('tools').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+  });
+  $('undo').onclick = () => { if (undo.length) { map = undo.pop(); save(); draw(); } };
+  $('clear').onclick = () => { if (confirm('지금 건물을 모두 지우고 새로 지을까요?')) { undo.push(JSON.parse(JSON.stringify(map))); map = blank(); save(); draw(); } };
+  $('sky').onclick = () => { night = !night; $('sky').textContent = night ? '☀️ 낮' : '🌙 밤'; draw(); };
+  $('png').onclick = () => { const a = document.createElement('a'); a.download = '내-건물.png'; a.href = cv.toDataURL('image/png'); a.click(); };
+  cv.onpointerdown = e => { painting = true; cv.setPointerCapture(e.pointerId); undo.push(JSON.parse(JSON.stringify(map))); if (undo.length > 50) undo.shift(); paint(e); };
+  cv.onpointermove = e => painting && paint(e);
+  cv.onpointerup = cv.onpointercancel = () => { if (painting) { painting = false; save(); } };
+  fit(); addEventListener('resize', fit);
+}
+function fit() {
+  const b = $('board').getBoundingClientRect();
+  S = Math.max(12, Math.floor(Math.min(b.width / COLS, b.height / ROWS)));
+  const d = devicePixelRatio || 1;
+  cv.width = COLS * S * d; cv.height = ROWS * S * d; cv.style.width = COLS * S + 'px'; cv.style.height = ROWS * S + 'px';
+  ctx.setTransform(d, 0, 0, d, 0, 0); draw();
+}
+function paint(e) {
+  const r = cv.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / S), y = Math.floor((e.clientY - r.top) / S);
+  if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+  const v = tool === 'erase' ? null : tool;
+  if (map[y][x] === v) return;
+  map[y][x] = v; draw();
+}
+function draw() {
+  const g = ctx.createLinearGradient(0, 0, 0, ROWS * S);
+  if (night) { g.addColorStop(0, '#0b1340'); g.addColorStop(1, '#3b2a6b'); } else { g.addColorStop(0, '#7cc4ff'); g.addColorStop(1, '#dff1ff'); }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, COLS * S, ROWS * S);
+  if (night) { ctx.fillStyle = '#fff'; for (let i = 0; i < 30; i++) ctx.fillRect((i * 97) % (COLS * S), (i * 53) % (ROWS * S * .5), 2, 2); ctx.fillStyle = '#fef3c7'; ctx.beginPath(); ctx.arc(COLS * S * .85, S * 1.6, S * .9, 0, 7); ctx.fill(); }
+  else { ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(COLS * S * .85, S * 1.6, S * .9, 0, 7); ctx.fill(); }
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const k = map[y][x]; if (!k || !T[k]) continue;
+    T[k].draw(ctx, x * S, y * S, S);
+  }
+  if (!night) return;
+  ctx.fillStyle = '#0b134066'; ctx.fillRect(0, 0, COLS * S, ROWS * S);   // 밤에는 건물을 어둡게, 불빛만 밝게
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const k = map[y][x];
+    if (k === 'glass') { ctx.fillStyle = '#fde047aa'; ctx.fillRect(x * S + S * .1, y * S + S * .1, S * .8, S * .8); }
+    if (k === 'lamp') { ctx.fillStyle = '#fde04733'; ctx.beginPath(); ctx.arc(x * S + S / 2, y * S + S * .25, S * 1.4, 0, 7); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(x * S + S / 2, y * S + S * .25, S * .17, 0, 7); ctx.fill(); }
+  }
+}
+Kit.setup({ game: 'build', title: '자유 건축', emoji: '🏠', noScore: true,
+  help: '벽돌, 나무, 유리창, 지붕 같은 블록으로 마음대로 집과 마을을 지어 보세요. 점수는 없고, 만든 건 이 기기에 자동 저장돼요.', onStart: start });
+</script>
+</body>
+</html>

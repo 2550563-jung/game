@@ -60,6 +60,13 @@ const GAMES = [
   { key: 'stack', name: '🏗️ 탑 쌓기', url: 'stack/', unit: '층', how: '가장 높이 쌓은 층' },
   { key: 'memory', name: '🧠 순서 기억하기', url: 'memory/', unit: '단계', how: '가장 멀리 간 단계' },
   { key: 'balloon', name: '🎈 풍선 터뜨리기', url: 'balloon/', unit: '점', how: '최고 점수' },
+  { key: 'shooting', name: '🎯 사격장', url: 'shooting/', unit: '점', how: '45초 최고 점수' },
+  { key: 'duel', name: '🤠 서부 결투', url: 'duel/', unit: '연승', how: '최고 연승' },
+  { key: 'zombie', name: '🧟 좀비 방어선', url: 'zombie/', unit: '점', how: '최고 점수' },
+  { key: 'forge', name: '🗡️ 검 강화소', url: 'forge/', unit: '강', how: '한 판에서 도달한 최고 강화 단계' },
+  { key: 'smith', name: '🔨 대장장이 타이밍', url: 'smith/', unit: '강', how: '최고 강화 단계' },
+  { key: 'hunt', name: '🐉 강화 몬스터 사냥', url: 'hunt/', unit: '스테이지', how: '90초 동안 깬 스테이지' },
+  { key: 'city', name: '🏙️ 도시 건설', url: 'city/', unit: '명', how: '180일째 인구' },
 ];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const me = Hub.user();
