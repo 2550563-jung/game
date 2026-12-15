@@ -126,6 +126,15 @@
       const r = await call('/functions/v1/accounts', { action: 'hubImport', hubToken: t, username, password });
       return r.data || { ok: false };
     },
+    // 관리자(연결된 코드비트 계정이 관리자): 아직 옮기지 않은 예전 계정의 비밀번호 초기화
+    amAdmin: () => rpc('hub_am_admin', {}, true).then(v => v === true).catch(() => false),
+    resetRopePassword: (id, pw) => rpc('hub_rope_admin_reset', { p_id: id, p_new: pw }, true),
+    async resetLastWavePassword(username, newPassword) {
+      const t = await token().catch(() => null);
+      if (!t) throw fail('wrong');
+      const r = await call('/functions/v1/accounts', { action: 'adminResetPassword', hubToken: t, username, newPassword });
+      return r.data || { ok: false };
+    },
     codeBeat: () => bridge('/rest/v1/rpc/hub_bb_session'),
     ropeEscape: () => bridge('/rest/v1/rpc/hub_rope_session'),
     lastWave: () => bridge('/functions/v1/hub-lw-session'),
