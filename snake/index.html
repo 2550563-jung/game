@@ -73,7 +73,7 @@ function step(dt) {
     ctx.beginPath(); ctx.arc(ox + (h[0] + ex) * cell, oy + (h[1] + ey) * cell, cell * .11, 0, 7); ctx.fill();
   }
 }
-Kit.setup({ game: 'snake', title: '꼬리 늘리기 뱀', emoji: '🐍', unit: '점',
+Kit.setup({ countdown: true, game: 'snake', title: '꼬리 늘리기 뱀', emoji: '🐍', unit: '점',
   help: '화면을 밀거나(또는 방향키) 뱀이 갈 방향을 바꿔요. 🍎 먹으면 1점, ⭐ 먹으면 5점! 벽이나 자기 몸에 부딪히면 끝나요.', onStart: start });
 </script>
 </body>

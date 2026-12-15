@@ -95,7 +95,7 @@ function loop(t) {
   }
   raf = requestAnimationFrame(loop);
 }
-Kit.setup({ game: 'balloon', title: '풍선 터뜨리기', emoji: '🎈', unit: '점',
+Kit.setup({ pausable: false, game: 'balloon', title: '풍선 터뜨리기', emoji: '🎈', unit: '점',
   help: '올라가는 풍선을 눌러 터뜨려요. 같은 색을 이어서 터뜨리면 콤보 점수! 풍선을 3개 놓치거나 💣를 누르면 끝나요.', onStart: start });
 </script>
 </body>

@@ -97,7 +97,7 @@ function tick() {
   if (left <= 0) { alive = false; draw(); Kit.over(cleared, `+${L} 검으로 스테이지 ${cleared}까지 깼어요.`); return; }
   raf = requestAnimationFrame(tick);
 }
-Kit.setup({ game: 'hunt', title: '강화 몬스터 사냥', emoji: '🐉', unit: '스테이지',
+Kit.setup({ pausable: false, game: 'hunt', title: '강화 몬스터 사냥', emoji: '🐉', unit: '스테이지',
   help: '90초 동안 몬스터를 눌러 잡고, 번 골드로 검을 강화하세요. 10스테이지마다 보스! 깬 스테이지 수가 기록이에요.', onStart: start });
 </script>
 </body>

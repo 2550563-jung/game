@@ -88,7 +88,7 @@ function whack(i, e) {
   document.body.append(p);
   setTimeout(() => p.remove(), 600);
 }
-Kit.setup({ game: 'mole', title: '두더지 팡팡', emoji: '🐹', unit: '점',
+Kit.setup({ pausable: false, game: 'mole', title: '두더지 팡팡', emoji: '🐹', unit: '점',
   help: '30초 동안 튀어나오는 두더지를 눌러요. 🐹 +1, 🌟 +3, 💣 −3!', onStart: start });
 </script>
 </body>

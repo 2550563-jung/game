@@ -64,7 +64,7 @@ function step(dt) {
   // 차 그림은 왼쪽을 보고 있어서 90도 돌려 위를 보게
   ctx.save(); ctx.translate(carX, py); ctx.rotate(Math.PI / 2); ctx.fillText(alive ? '🏎️' : '💥', 0, 0); ctx.restore();
 }
-Kit.setup({ game: 'racing', title: '레이싱 피하기', emoji: '🏎️', unit: 'm',
+Kit.setup({ countdown: true, game: 'racing', title: '레이싱 피하기', emoji: '🏎️', unit: 'm',
   help: '화면 왼쪽/오른쪽(또는 ←→)을 눌러 차선을 바꿔 다른 차를 피하세요. 🪙 +25m, 바로 옆 차선으로 아슬아슬 피하면 +5m. 점점 빨라져요!', onStart: start });
 </script>
 </body>

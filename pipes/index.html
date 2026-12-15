@@ -110,7 +110,7 @@ function draw() {
   const wet = flow();
   document.querySelectorAll('.p').forEach((b, i) => b.innerHTML = svg(shape(i), wet.has(i), i));
 }
-Kit.setup({ game: 'pipes', title: '파이프 연결', emoji: '🚰', unit: '판',
+Kit.setup({ pausable: false, game: 'pipes', title: '파이프 연결', emoji: '🚰', unit: '판',
   help: '파이프를 눌러 돌려서 왼쪽 ▶ 입구부터 오른쪽 ▶ 출구까지 물길을 이으세요. 2분 동안 몇 판이나 완성할까요? 한 판 완성할 때마다 +10초!', onStart: start });
 </script>
 </body>

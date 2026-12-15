@@ -80,7 +80,7 @@ function lose(why) {
   const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
   setTimeout(() => Kit.over(wins, `${why}${avg ? ` · 평균 반응 ${avg}ms` : ''}`), 900);
 }
-Kit.setup({ game: 'duel', title: '서부 결투', emoji: '🤠', unit: '연승',
+Kit.setup({ pausable: false, game: 'duel', title: '서부 결투', emoji: '🤠', unit: '연승',
   help: '"쏴!" 신호가 뜨는 순간 화면(또는 스페이스)을 누르세요. 상대보다 빠르면 승리! 신호 전에 쏘면 반칙패예요. 상대는 점점 빨라져요.', onStart: start });
 </script>
 </body>

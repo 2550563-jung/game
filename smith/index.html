@@ -74,7 +74,7 @@ function loop(t) {
   }
   raf = requestAnimationFrame(loop);
 }
-Kit.setup({ game: 'smith', title: '대장장이 타이밍', emoji: '🔨', unit: '강',
+Kit.setup({ pausable: false, game: 'smith', title: '대장장이 타이밍', emoji: '🔨', unit: '강',
   help: '움직이는 바늘이 초록 칸에 왔을 때 눌러 망치질! 노란 한가운데면 +2. 3번 빗나가면 끝나요. 운이 아니라 실력 강화!', onStart: start });
 </script>
 </body>

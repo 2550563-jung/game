@@ -74,7 +74,7 @@ function step(dt) {
   ctx.font = p.size + 'px sans-serif'; ctx.fillText(alive ? '🐕' : '😵', 0, 0); ctx.restore();
   return alive || true;
 }
-Kit.setup({ game: 'runner', title: '점프 러너', emoji: '🐕', unit: 'm',
+Kit.setup({ countdown: true, game: 'runner', title: '점프 러너', emoji: '🐕', unit: 'm',
   help: '자동으로 달려요. 화면이나 스페이스를 눌러 점프, 공중에서 한 번 더 누르면 2단 점프! 🪙 동전은 +30m.', onStart: start });
 </script>
 </body>

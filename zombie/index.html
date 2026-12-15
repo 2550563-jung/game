@@ -131,7 +131,7 @@ function loop(now) {
   for (const f of fx) { ctx.globalAlpha = Math.min(1, f.life); ctx.fillStyle = dark ? '#fff' : '#2a2118'; ctx.font = (f.big ? 40 : 20) + 'px Jua, sans-serif'; f.y -= (f.big ? 0 : .6) * dt; ctx.fillText(f.t, f.x, f.y); ctx.globalAlpha = 1; }
   raf = requestAnimationFrame(loop);
 }
-Kit.setup({ game: 'zombie', title: '좀비 방어선', emoji: '🧟', unit: '점',
+Kit.setup({ pausable: false, game: 'zombie', title: '좀비 방어선', emoji: '🧟', unit: '점',
   help: '위에서 몰려오는 좀비를 눌러서 쏘세요. 바리케이드가 무너지면 끝! 웨이브를 막을 때마다 강화를 하나 고를 수 있어요.', onStart: start });
 </script>
 </body>

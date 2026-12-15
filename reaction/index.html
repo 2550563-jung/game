@@ -71,7 +71,7 @@ function press(e) {
     next();
   }
 }
-Kit.setup({ game: 'reaction', title: '반응속도 측정기', emoji: '⚡', unit: 'ms', lowBetter: true,
+Kit.setup({ pausable: false, game: 'reaction', title: '반응속도 측정기', emoji: '⚡', unit: 'ms', lowBetter: true,
   help: '화면이 초록색으로 바뀌는 순간 누르세요. 5번 평균이 기록이고, 숫자가 작을수록 좋아요.', onStart: start });
 </script>
 </body>

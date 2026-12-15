@@ -108,7 +108,7 @@ function draw() {
     if (i === last) { ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(x, y, S * .1, 0, 7); ctx.fill(); }
   });
 }
-Kit.setup({ game: 'gomoku', title: '오목', emoji: '⚫', unit: '연승',
+Kit.setup({ pausable: false, game: 'gomoku', title: '오목', emoji: '⚫', unit: '연승',
   help: '가로·세로·대각선으로 내 돌 5개를 먼저 이으면 이겨요. 컴퓨터와 대결하면 연승 기록이 랭킹에 올라가고, 이길수록 컴퓨터가 강해져요. 둘이서 번갈아 둘 수도 있어요.', onStart: start });
 </script>
 </body>

@@ -109,7 +109,7 @@ function loop(now) {
   ctx.moveTo(aim.x, aim.y - 24); ctx.lineTo(aim.x, aim.y - 6); ctx.moveTo(aim.x, aim.y + 6); ctx.lineTo(aim.x, aim.y + 24); ctx.stroke();
   raf = requestAnimationFrame(loop);
 }
-Kit.setup({ game: 'shooting', title: '사격장', emoji: '🎯', unit: '점',
+Kit.setup({ pausable: false, game: 'shooting', title: '사격장', emoji: '🎯', unit: '점',
   help: '45초 동안 과녁을 맞혀요. 한가운데 10점, 🟡 금빛 과녁 30점! 🐰 토끼를 쏘면 −20점. 6발을 다 쏘면 재장전(R)하세요.', onStart: start });
 </script>
 </body>

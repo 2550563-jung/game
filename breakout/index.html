@@ -89,7 +89,7 @@ function step(dt) {
   for (const it of items) ctx.fillText(it.kind === 'wide' ? '↔️' : '⚪', it.x, it.y);
   if (held && alive) { ctx.fillStyle = '#fff'; ctx.font = '20px Jua, sans-serif'; ctx.fillText('눌러서 공 발사', W / 2, H * .6); }
 }
-Kit.setup({ game: 'breakout', title: '벽돌 깨기', emoji: '🧱', unit: '점',
+Kit.setup({ countdown: true, game: 'breakout', title: '벽돌 깨기', emoji: '🧱', unit: '점',
   help: '판을 손가락(마우스)이나 ←→ 키로 움직여 공을 튕기세요. 벽돌을 다 깨면 다음 단계! ↔️는 판 늘리기, ⚪는 공 늘리기. 공을 3번 놓치면 끝나요.', onStart: start });
 </script>
 </body>

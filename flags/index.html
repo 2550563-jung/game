@@ -64,7 +64,7 @@ function pick(b) {
   }
   setTimeout(() => alive && next(), b.dataset.k === ans ? 350 : 900);
 }
-Kit.setup({ game: 'flags', title: '국기 퀴즈', emoji: '🏳️', unit: '개',
+Kit.setup({ pausable: false, game: 'flags', title: '국기 퀴즈', emoji: '🏳️', unit: '개',
   help: '국기를 보고 어느 나라인지 4개 중에서 고르세요. 60초 동안 몇 개나 맞힐까요? 맞히면 +1초, 5연속이면 +5초, 틀리면 −3초.', onStart: start });
 </script>
 </body>

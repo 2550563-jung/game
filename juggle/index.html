@@ -59,7 +59,7 @@ function step(dt) {
   fx = fx.filter(f => (f.life -= .03 * dt) > 0);
   for (const f of fx) { f.y -= dt; ctx.globalAlpha = Math.min(1, f.life); ctx.fillStyle = dark ? '#fff' : '#0f172a'; ctx.font = '22px Jua, sans-serif'; ctx.fillText(f.t, f.x, f.y); ctx.globalAlpha = 1; }
 }
-Kit.setup({ game: 'juggle', title: '공 튀기기', emoji: '⚽', unit: '번',
+Kit.setup({ countdown: true, game: 'juggle', title: '공 튀기기', emoji: '⚽', unit: '번',
   help: '공을 눌러서 위로 띄우세요. 공 바닥에 떨어지면 끝! 공의 옆을 누르면 반대쪽으로 날아가요. 25번마다 공이 하나씩 늘어나요.', onStart: start });
 </script>
 </body>

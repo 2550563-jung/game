@@ -90,7 +90,7 @@ function loop(t) {
   ctx.fillText(tower.length - 1, W / 2, 64);
   raf = requestAnimationFrame(loop);
 }
-Kit.setup({ game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
+Kit.setup({ pausable: false, game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
   help: '움직이는 블록을 눌러 떨어뜨려요. 아래 블록에서 벗어난 부분은 잘려 나가요. 얼마나 높이 쌓을 수 있을까요?', onStart: start });
 </script>
 </body>

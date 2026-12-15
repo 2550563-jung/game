@@ -91,7 +91,7 @@ function step(dt) {
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#fff'; ctx.font = '16px Jua, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('⚡'.repeat(power), 10, 20);
 }
-Kit.setup({ game: 'space', title: '우주선 슈팅', emoji: '🚀', unit: '점',
+Kit.setup({ countdown: true, game: 'space', title: '우주선 슈팅', emoji: '🚀', unit: '점',
   help: '화면을 끌어서(또는 방향키) 우주선을 움직여요. 총알은 자동으로 나가요. ⚡ 먹으면 총알이 늘고 💖는 목숨 +1. 적과 분홍 총알을 피하세요!', onStart: start });
 </script>
 </body>

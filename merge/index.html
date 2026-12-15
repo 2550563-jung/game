@@ -71,7 +71,7 @@ function draw(popped, fresh) {
     `<div class="t${popped.includes(i) ? ' pop' : ''}${i === fresh ? ' new' : ''}" style="${v ? `background:${color(v)};font-size:${v >= 1024 ? 'clamp(12px,4.4vw,24px)' : ''}` : ''}">${v || ''}</div>`).join('');
   setTimeout(() => document.querySelectorAll('.t.pop').forEach(e => e.classList.remove('pop')), 90);
 }
-Kit.setup({ game: 'merge', title: '숫자 합치기', emoji: '🔢', unit: '점',
+Kit.setup({ pausable: false, game: 'merge', title: '숫자 합치기', emoji: '🔢', unit: '점',
   help: '5×5 판을 밀면 모든 숫자가 한쪽으로 모이고, 같은 숫자끼리 부딪히면 합쳐져요. 합친 숫자만큼 점수! 더 움직일 수 없으면 끝나요.', onStart: start });
 </script>
 </body>

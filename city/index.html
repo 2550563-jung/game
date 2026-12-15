@@ -128,7 +128,7 @@ function draw(income) {
     b.disabled = !!(B[k].need && t.pop < B[k].need);
   });
 }
-Kit.setup({ game: 'city', title: '도시 건설', emoji: '🏙️', unit: '명',
+Kit.setup({ pausable: false, game: 'city', title: '도시 건설', emoji: '🏙️', unit: '명',
   help: '180일 동안 도시를 키워요. 도로 옆에 🏠 집을 지으면 사람이 이사 오고, 🏪 가게와 🏭 공장이 일자리와 돈을 만들어요. 🌳 공원 근처 집은 더 많이 살고, 공장 옆 집은 반만 살아요. 마지막 날 인구가 점수!', onStart: start });
 </script>
 </body>

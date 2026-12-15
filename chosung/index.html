@@ -66,7 +66,7 @@ function check() {
     $('say').textContent = `⭕ 정답! ${word} (+3초)`; next();
   } else if (a.length >= word.length) { Kit.beep(160, 150, 'sawtooth'); $('say').textContent = '❌ 아니에요'; $('ans').select(); }
 }
-Kit.setup({ game: 'chosung', title: '초성 퀴즈', emoji: '🔤', unit: '개',
+Kit.setup({ pausable: false, game: 'chosung', title: '초성 퀴즈', emoji: '🔤', unit: '개',
   help: '초성(예: ㅅㄱ → 사과)을 보고 낱말을 맞혀요. 60초 동안 몇 개나 맞힐까요? 맞히면 +3초, 힌트는 −2초, 넘기기는 −3초.', onStart: start });
 </script>
 </body>

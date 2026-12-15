@@ -84,7 +84,7 @@ function tick() {
   if (patience <= 0 && alive) { $('say').textContent = `${guest} 너무 오래 기다려서 가 버렸어요… (−5초)`; deadline -= 5000; Kit.beep(120, 300, 'sawtooth'); next(); }
   if (left <= 0 && alive) { alive = false; clearInterval(timer); Kit.over(score, `손님 ${served}명에게 음식을 팔았어요.`); }
 }
-Kit.setup({ game: 'cook', title: '요리 주문 맞추기', emoji: '🍔', unit: '원',
+Kit.setup({ pausable: false, game: 'cook', title: '요리 주문 맞추기', emoji: '🍔', unit: '원',
   help: '손님 주문대로 재료를 아래부터 순서대로 쌓아 햄버거를 만들어요. 빨리 만들수록 팁이 많아요! 순서를 틀리면 −1.5초, 손님이 기다리다 가면 −5초. 90초 동안 얼마나 벌까요?', onStart: start });
 </script>
 </body>

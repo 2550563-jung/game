@@ -209,7 +209,7 @@ function place(k, p, r, c) {
 let maxStreak = 0;
 function say(t) { const e = $('pop'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
 
-Kit.setup({ game: 'blocks', title: '블록 채우기', emoji: '🟦', unit: '점',
+Kit.setup({ pausable: false, game: 'blocks', title: '블록 채우기', emoji: '🟦', unit: '점',
   help: '아래 조각 3개를 끌어다 8×8 판에 놓아요. 가로나 세로 한 줄이 꽉 차면 사라지고 점수를 받아요. 여러 줄을 한꺼번에, 또는 연달아 지우면 콤보 점수! 놓을 곳이 없으면 끝나요.',
   onStart: () => { maxStreak = 0; start(); } });
 </script>

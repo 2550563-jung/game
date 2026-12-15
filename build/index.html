@@ -105,7 +105,7 @@ function draw() {
     if (k === 'lamp') { ctx.fillStyle = '#fde04733'; ctx.beginPath(); ctx.arc(x * S + S / 2, y * S + S * .25, S * 1.4, 0, 7); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(x * S + S / 2, y * S + S * .25, S * .17, 0, 7); ctx.fill(); }
   }
 }
-Kit.setup({ game: 'build', title: '자유 건축', emoji: '🏠', noScore: true,
+Kit.setup({ pausable: false, game: 'build', title: '자유 건축', emoji: '🏠', noScore: true,
   help: '벽돌, 나무, 유리창, 지붕 같은 블록으로 마음대로 집과 마을을 지어 보세요. 점수는 없고, 만든 건 이 기기에 자동 저장돼요.', onStart: start });
 </script>
 </body>

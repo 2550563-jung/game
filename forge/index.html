@@ -108,7 +108,7 @@ async function sell() {
   catch (e) { $('log').textContent = e.message; }
   busy = false; draw();
 }
-Kit.setup({ game: 'forge', title: '검 강화소', emoji: '🗡️', noScore: true,
+Kit.setup({ pausable: false, game: 'forge', title: '검 강화소', emoji: '🗡️', noScore: true,
   help: '모든 게임이 같이 쓰는 골드로 검을 강화해요. 골드와 검은 계정에 저장돼요. 다른 게임을 하거나 하루 한 번 선물로 골드를 모으세요. 랭킹은 지금까지 도달한 최고 단계!', onStart: start });
 </script>
 </body>

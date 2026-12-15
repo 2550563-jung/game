@@ -102,7 +102,7 @@ function tap(e) {
   if (found.length === DIFFS) { deadline += 15000; Kit.beep(1300, 300, 'triangle'); $('say').textContent = '🎉 다 찾았어요! +15초'; setTimeout(() => alive && make(), 900); }
 }
 addEventListener('resize', () => { if (cvs && alive) { size(); draw(); } });
-Kit.setup({ game: 'spot', title: '숨은 그림 찾기', emoji: '🔍', unit: '개',
+Kit.setup({ pausable: false, game: 'spot', title: '숨은 그림 찾기', emoji: '🔍', unit: '개',
   help: '위아래(또는 양옆) 두 그림에서 다른 곳 5개를 찾아 눌러요. 다 찾으면 다음 그림과 +15초, 틀리게 누르면 −3초. 90초 동안 몇 개나 찾을까요?', onStart: start });
 </script>
 </body>
