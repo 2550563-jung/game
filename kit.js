@@ -5,8 +5,8 @@
 (function () {
   let saved = null;
   try { saved = localStorage.getItem('theme'); } catch (e) {}
-  const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const startDark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.dataset.theme = startDark ? 'dark' : 'light';
 
   const font = document.createElement('link');
   font.rel = 'stylesheet';
@@ -72,7 +72,8 @@
     if (who && score !== null) {
       try {
         const r = await Hub.submitScore(opt.game, score);
-        document.getElementById('kit-online').textContent = `${who.name} 님 최고 ${fmt(r.best)} · 전체 ${r.rank}등`;
+        const coin = r.reward > 0 ? ` · 💰 +${r.reward} 골드` : r.earned_today >= r.cap ? ' · 오늘 받을 수 있는 골드를 다 받았어요' : '';
+        document.getElementById('kit-online').textContent = `${who.name} 님 최고 ${fmt(r.best)} · 전체 ${r.rank}등${coin}`;
       } catch (e) {
         document.getElementById('kit-online').textContent = '랭킹에 올리지 못했어요. (' + e.message + ')';
       }
