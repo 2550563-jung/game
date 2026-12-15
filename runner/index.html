@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>점프 러너</title>
-<link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 </head>
 <body>
@@ -12,70 +11,137 @@
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-let g, p, obs, coins, dist, speed, nextAt, ground, alive, jumps, clouds;
+const D = Kit.draw;
+let g, p, obs, coins, dist, speed, nextAt, alive, jumps, layers, coinN, shieldT, magnetT, dust, runT, deadT;
+const GY = () => g.H * .8;
 function start() {
   g = Kit.canvas('점프 러너, 누르면 점프');
-  ground = () => g.H * .78;
-  p = { y: 0, vy: 0, size: 44 };
-  obs = []; coins = []; dist = 0; speed = 6; nextAt = 40; alive = true; jumps = 0;
-  clouds = Array.from({ length: 5 }, (_, i) => ({ x: i * 200, y: 40 + Math.random() * 120 }));
+  p = { y: 0, vy: 0, sq: 0 };
+  obs = []; coins = []; dist = 0; speed = 6; nextAt = 30; alive = true; jumps = 0; coinN = 0; shieldT = 0; magnetT = 0; dust = []; runT = 0; deadT = 0;
+  layers = [0, 1, 2].map(i => Array.from({ length: 8 }, (_, k) => ({ x: k * 140 + Math.random() * 80, h: 60 + Math.random() * 120 * (1 + i * .3), w: 90 + Math.random() * 80 })));
   g.cv.onpointerdown = jump;
-  Kit.stat('거리', '0m');
+  Kit.stat('거리', '0m'); Kit.stat('🪙', 0);
   Kit.loop(step);
 }
 addEventListener('keydown', e => { if ((e.code === 'Space' || e.key === 'ArrowUp') && g && alive) { e.preventDefault(); jump(); } });
 function jump() {
-  if (!alive || jumps >= 2) return;          // 2단 점프까지
-  p.vy = jumps ? -12 : -14; jumps++;
-  Kit.beep(jumps === 1 ? 520 : 700, 80, 'triangle');
+  if (!alive || Kit.paused || jumps >= 2) return;
+  p.vy = jumps ? -11.5 : -14; jumps++; p.sq = -1;
+  Kit.sfx('jump');
+  if (jumps === 2) g.fx.ring(80, GY() + p.y - 20, { color: '#fff', max: 36, width: 3 });
+  else for (let i = 0; i < 6; i++) dust.push({ x: 70 + Math.random() * 20, y: GY(), vx: -Math.random() * 2, vy: -Math.random() * 1.5, l: 1 });
 }
 function spawn() {
-  const r = Math.random(), x = g.W + 40;
-  if (dist > 150 && r < .25) obs.push({ x, y: ground() - 95 - Math.random() * 30, w: 40, h: 30, bird: true });
-  else { const n = 1 + (Math.random() < Math.min(.5, dist / 3000) ? 1 : 0); obs.push({ x, y: ground() - 40 * n, w: 30, h: 40 * n }); }
-  if (Math.random() < .5) coins.push({ x: x + 120, y: ground() - 130 - Math.random() * 60, t: 0 });
-  nextAt = dist + (260 + Math.random() * 260) / 10 * (1 + speed / 12);
+  const x = g.W + 40, r = Math.random(), hard = Math.min(1, dist / 2500);
+  if (dist > 120 && r < .22 + hard * .1) obs.push({ x, y: GY() - 90 - Math.random() * 40, w: 44, h: 26, kind: 'bird', f: 0 });
+  else if (dist > 400 && r < .35) obs.push({ x, y: GY() - 18, w: 70, h: 18, kind: 'spike' });
+  else { const n = Math.random() < .25 + hard * .35 ? 2 : 1; obs.push({ x, y: GY() - 38 * n, w: 34, h: 38 * n, kind: 'box' }); }
+  const pat = Math.random();
+  if (pat < .5) for (let i = 0; i < 5; i++) coins.push({ x: x + 140 + i * 34, y: GY() - 120 - Math.sin(i / 4 * Math.PI) * 50 });
+  else if (pat < .6) coins.push({ x: x + 160, y: GY() - 150, item: Math.random() < .5 ? 'shield' : 'magnet' });
+  nextAt = dist + (24 + Math.random() * 26) * (1 + speed / 14);
 }
-function step(dt) {
-  const dark = Kit.dark();
+function hit(o) {
+  if (shieldT > 0) { shieldT = 0; o.dead = true; Kit.sfx('break'); g.fx.burst(o.x + o.w / 2, o.y + o.h / 2, { n: 18, color: ['#4cc9f0', '#fff'], speed: 6 }); g.fx.shake(6); return; }
+  alive = false; deadT = 1; p.vy = -10; Kit.sfx('boom'); Kit.vibrate(200); g.fx.shake(14); g.fx.flash('#ff3b3b', .35);
+  Kit.wait(1200, () => Kit.over(Math.floor(dist) + coinN * 10, `${Math.floor(dist)}m 달리고 🪙 ${coinN}개`, { stats: [['거리', Math.floor(dist) + 'm'], ['동전', coinN + '개 (×10)']] }));
+}
+function step(dt, t) {
+  const ms = dt * 16.67, gy = GY(), px = 70;
   if (alive) {
-    speed = Math.min(16, 6 + dist / 400);
-    dist += speed * dt / 10;
+    speed = Math.min(17, 6.5 + dist / 350);
+    dist += speed * dt / 10; runT += speed * dt;
+    shieldT -= ms; magnetT -= ms;
     if (dist > nextAt) spawn();
-    p.vy += .7 * dt; p.y += p.vy * dt;
-    if (p.y >= 0) { p.y = 0; p.vy = 0; jumps = 0; }
-    obs.forEach(o => o.x -= speed * dt); coins.forEach(c => c.x -= speed * dt);
-    obs = obs.filter(o => o.x > -60); coins = coins.filter(c => c.x > -40 && !c.got);
-    const px = 70, py = ground() + p.y - p.size, ps = p.size * .7;
-    for (const o of obs) if (px + ps > o.x + 4 && px + 8 < o.x + o.w - 4 && py + p.size > o.y + 6 && py + 10 < o.y + o.h) {
-      alive = false; Kit.beep(110, 400, 'sawtooth'); navigator.vibrate && navigator.vibrate(150);
-      setTimeout(() => Kit.over(Math.floor(dist)), 600);
+    p.vy += (Kit.keys[' '] || Kit.keys.ArrowUp ? .58 : .72) * dt; p.y += p.vy * dt;
+    if (p.y >= 0) { if (p.vy > 4) { p.sq = 1; for (let i = 0; i < 5; i++) dust.push({ x: 75 + Math.random() * 20, y: gy, vx: -1 - Math.random() * 2, vy: -Math.random() * 1.5, l: 1 }); } p.y = 0; p.vy = 0; jumps = 0; }
+    p.sq *= .8;
+    for (const o of obs) { o.x -= speed * dt * (o.kind === 'bird' ? 1.25 : 1); o.f = (o.f || 0) + dt; }
+    for (const c of coins) {
+      c.x -= speed * dt;
+      if (magnetT > 0 && !c.item) { const dx = px + 20 - c.x, dy = gy + p.y - 30 - c.y, d = Math.hypot(dx, dy); if (d < 220) { c.x += dx / d * 9 * dt; c.y += dy / d * 9 * dt; } }
     }
-    for (const c of coins) if (Math.abs(c.x - (px + 18)) < 30 && Math.abs(c.y - (py + 20)) < 34) { c.got = true; dist += 30; Kit.beep(1100, 70, 'square'); }
+    const py = gy + p.y - 48;
+    for (const o of obs) if (!o.dead && px + 34 > o.x + 5 && px + 8 < o.x + o.w - 5 && py + 46 > o.y + 4 && py + 8 < o.y + o.h) { hit(o); break; }
+    for (const c of coins) if (!c.got && Math.abs(c.x - (px + 20)) < 28 && Math.abs(c.y - (py + 24)) < 34) {
+      c.got = true;
+      if (c.item) { if (c.item === 'shield') shieldT = 99999; else magnetT = 8000; Kit.sfx('power'); g.fx.text(c.x, c.y - 20, c.item === 'shield' ? '보호막!' : '자석!', { color: '#4cc9f0', size: 24 }); }
+      else { coinN++; Kit.sfx('coin', coinN % 6); g.fx.burst(c.x, c.y, { n: 6, color: '#ffd166', speed: 3, gravity: 0 }); Kit.stat('🪙', coinN); }
+    }
+    obs = obs.filter(o => o.x > -90 && !o.dead); coins = coins.filter(c => c.x > -40 && !c.got);
+    if (Math.floor(dist / 500) > Math.floor((dist - speed * dt / 10) / 500)) { Kit.sfx('levelup'); g.fx.text(g.W / 2, g.H * .3, `${Math.floor(dist / 500) * 500}m 돌파!`, { color: '#ffd166', size: 30, decay: .012 }); }
     Kit.stat('거리', Math.floor(dist) + 'm');
-  }
-  const { ctx, W, H } = g;
-  const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, dark ? '#0b0620' : '#8fd3ff'); sky.addColorStop(1, dark ? '#2b1d5c' : '#fdf6ec');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = dark ? '#ffffff22' : '#ffffffcc';
-  clouds.forEach(c => { if (alive) c.x -= speed * .2 * dt; if (c.x < -100) c.x = W + 50; ctx.beginPath(); ctx.ellipse(c.x, c.y, 50, 16, 0, 0, 7); ctx.fill(); });
-  ctx.fillStyle = dark ? '#3d2a6b' : '#7cb85a'; ctx.fillRect(0, ground(), W, H - ground());
-  ctx.fillStyle = dark ? '#2b1d5c' : '#5b8c3a';
-  for (let x = -(dist * 10 % 40); x < W; x += 40) ctx.fillRect(x, ground(), 20, 6);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-  for (const o of obs) {
-    if (o.bird) { ctx.font = '34px sans-serif'; ctx.fillText('🦅', o.x + o.w / 2, o.y + o.h + 4); }
-    else { ctx.fillStyle = '#8b95a1'; ctx.fillRect(o.x, o.y, o.w, o.h); ctx.fillStyle = '#6b7480'; ctx.fillRect(o.x + 4, o.y + 4, o.w - 8, 6); }
-  }
-  ctx.font = '26px sans-serif';
-  for (const c of coins) ctx.fillText('🪙', c.x, c.y + 14);
-  ctx.save(); ctx.translate(70 + p.size / 2, ground() + p.y + 4); ctx.scale(-1, 1);
-  ctx.font = p.size + 'px sans-serif'; ctx.fillText(alive ? '🐕' : '😵', 0, 0); ctx.restore();
-  return alive || true;
+  } else { p.vy += .7 * dt; p.y += p.vy * dt; }
+  draw(t, dt);
 }
-Kit.setup({ countdown: true, game: 'runner', title: '점프 러너', emoji: '🐕', unit: 'm',
-  help: '자동으로 달려요. 화면이나 스페이스를 눌러 점프, 공중에서 한 번 더 누르면 2단 점프! 🪙 동전은 +30m.', onStart: start });
+function draw(t, dt) {
+  const { ctx, W, H } = g, gy = GY(), dark = Kit.dark(), hour = (dist / 1500) % 1, night = dark || (hour > .55 && hour < .95);
+  ctx.fillStyle = D.vgrad(ctx, 0, gy, night ? ['#0b0630', '#3b1d6e', '#f472b6'] : ['#38bdf8', '#7dd3fc', '#fde68a']); ctx.fillRect(0, 0, W, H);
+  // 해/달
+  ctx.fillStyle = night ? '#fef9c3' : '#fff7ad'; D.shadow(ctx, 40, night ? '#fef9c3' : '#fde047'); ctx.beginPath(); ctx.arc(W * .8, H * .2, 30, 0, 7); ctx.fill(); D.noShadow(ctx);
+  if (night) { ctx.fillStyle = '#fff'; for (let i = 0; i < 40; i++) { const sx = (i * 97) % W, sy = (i * 53) % (gy * .6); ctx.globalAlpha = .4 + .4 * Math.sin(t / 400 + i); ctx.fillRect(sx, sy, 2, 2); } ctx.globalAlpha = 1; }
+  // 겹겹이 언덕/건물
+  const cols = night ? ['#2e1065', '#3b0764', '#4c1d95'] : ['#93c5fd', '#60a5fa', '#3b82f6'];
+  layers.forEach((L, i) => {
+    const sp = [.15, .3, .5][i]; ctx.fillStyle = cols[i];
+    for (const b of L) { if (alive) b.x -= speed * sp * dt; if (b.x + b.w < 0) { b.x += 8 * 140 + Math.random() * 40; b.h = 60 + Math.random() * 120 * (1 + i * .3); }
+      if (i === 2) { D.rr(ctx, b.x, gy - b.h * .6, b.w * .7, b.h * .6 + 2, 6); ctx.fill(); if (night) { ctx.fillStyle = '#fde68a88'; for (let wy = gy - b.h * .6 + 10; wy < gy - 10; wy += 16) for (let wx = b.x + 8; wx < b.x + b.w * .7 - 10; wx += 14) ctx.fillRect(wx, wy, 6, 8); ctx.fillStyle = cols[i]; } }
+      else { ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, gy, b.w, b.h, 0, Math.PI, 0); ctx.fill(); } }
+  });
+  // 땅
+  ctx.fillStyle = D.vgrad(ctx, gy, H, night ? ['#4c1d95', '#1e1b4b'] : ['#84cc16', '#4d7c0f']); ctx.fillRect(0, gy, W, H - gy);
+  ctx.fillStyle = night ? '#6d28d9' : '#a3e635'; ctx.fillRect(0, gy, W, 6);
+  ctx.fillStyle = night ? '#3b0764' : '#65a30d'; for (let x = -(runT % 48); x < W; x += 48) ctx.fillRect(x, gy + 16, 24, 5);
+  // 동전·아이템
+  for (const c of coins) {
+    const sx = Math.abs(Math.cos(t / 180 + c.x / 50));
+    if (c.item) { D.shadow(ctx, 16, '#4cc9f0'); ctx.fillStyle = '#4cc9f0'; ctx.beginPath(); ctx.arc(c.x, c.y, 15, 0, 7); ctx.fill(); D.noShadow(ctx); D.text(ctx, c.item === 'shield' ? '🛡' : '🧲', c.x, c.y + 1, 18, '#fff'); continue; }
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 11 * sx + 1, 11, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 8 * sx, 8, 0, 0, 7); ctx.fill();
+  }
+  // 장애물
+  for (const o of obs) {
+    if (o.kind === 'bird') {
+      const wing = Math.sin(o.f * .4) * 12;
+      ctx.fillStyle = '#7c2d12'; ctx.beginPath(); ctx.ellipse(o.x + 22, o.y + 14, 20, 10, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#9a3412'; ctx.beginPath(); ctx.moveTo(o.x + 14, o.y + 10); ctx.lineTo(o.x + 30, o.y + 10); ctx.lineTo(o.x + 22, o.y + 10 - wing - 8); ctx.fill();
+      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(o.x + 2, o.y + 14); ctx.lineTo(o.x - 8, o.y + 17); ctx.lineTo(o.x + 4, o.y + 19); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(o.x + 9, o.y + 11, 3, 0, 7); ctx.fill();
+    } else if (o.kind === 'spike') {
+      ctx.fillStyle = '#94a3b8'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(o.x + i * 17.5, o.y + o.h); ctx.lineTo(o.x + i * 17.5 + 8.7, o.y); ctx.lineTo(o.x + i * 17.5 + 17.5, o.y + o.h); ctx.fill(); }
+    } else {
+      for (let y = o.y; y < o.y + o.h - 1; y += 38) {
+        ctx.fillStyle = D.vgrad(ctx, y, y + 38, ['#d97706', '#92400e']); D.rr(ctx, o.x, y, o.w, 37, 4); ctx.fill();
+        ctx.strokeStyle = '#78350f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(o.x + 4, y + 4); ctx.lineTo(o.x + o.w - 4, y + 33); ctx.moveTo(o.x + o.w - 4, y + 4); ctx.lineTo(o.x + 4, y + 33); ctx.stroke();
+      }
+    }
+  }
+  // 먼지
+  for (let i = dust.length - 1; i >= 0; i--) { const d = dust[i]; d.x += d.vx * dt; d.y += d.vy * dt; d.l -= .04 * dt; if (d.l <= 0) { dust.splice(i, 1); continue; } ctx.globalAlpha = d.l * .6; ctx.fillStyle = '#e7e5e4'; ctx.beginPath(); ctx.arc(d.x, d.y - 3, 6 * (1.5 - d.l), 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  if (alive && p.y === 0 && Math.random() < .3 * dt) dust.push({ x: 72, y: gy, vx: -2, vy: -.5, l: .7 });
+  // 강아지
+  const x = 70, y = gy + p.y, sq = p.sq * .18, leg = p.y < 0 ? .6 : Math.sin(runT / 8);
+  ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(x + 22, gy + 3, 22 * (1 + p.y / 300), 5, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(x + 22, y); ctx.scale(1 + sq, 1 - sq); if (!alive) ctx.rotate(Math.min(3, (1 - deadT) * 3 + .5));
+  if (shieldT > 0) { ctx.strokeStyle = `rgba(76,201,240,${.6 + .3 * Math.sin(t / 100)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, -26, 34, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = '#92400e';
+  for (const [lx, ph] of [[-12, 0], [10, Math.PI]]) { ctx.save(); ctx.translate(lx, -14); ctx.rotate(Math.sin(runT / 8 + ph) * .7 * (p.y < 0 ? .3 : 1)); D.rr(ctx, -3, 0, 7, 15, 3); ctx.fill(); ctx.restore(); }
+  ctx.fillStyle = '#d97706'; D.rr(ctx, -20, -36, 38, 24, 12); ctx.fill();
+  ctx.fillStyle = '#fbbf24'; D.rr(ctx, -12, -24, 22, 10, 5); ctx.fill();
+  ctx.save(); ctx.translate(-20, -30); ctx.rotate(-.6 + Math.sin(t / 80) * .4); ctx.fillStyle = '#d97706'; D.rr(ctx, -12, -3, 14, 6, 3); ctx.fill(); ctx.restore();
+  ctx.fillStyle = '#d97706'; ctx.beginPath(); ctx.arc(18, -42, 15, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.ellipse(28, -37, 9, 6, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(35, -39, 3, 0, 7); ctx.fill();
+  ctx.fillStyle = '#92400e'; ctx.beginPath(); ctx.ellipse(10, -50, 6, 11, -.5 + (p.vy < 0 ? -.5 : 0), 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(22, -46, 4, 0, 7); ctx.fill(); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(23, -46, alive ? 2 : 1, 0, 7); ctx.fill();
+  if (alive && p.y === 0) { ctx.fillStyle = '#f43f5e'; D.rr(ctx, 28, -33, 5, 7 + leg * 2, 2); ctx.fill(); }
+  ctx.restore();
+  if (magnetT > 0) D.text(ctx, `🧲 ${Math.ceil(magnetT / 1000)}`, W - 12, 24, 18, '#fff', { align: 'right', stroke: '#0008' });
+}
+Kit.setup({ countdown: true, game: 'runner', title: '점프 러너', emoji: '🐕', unit: '점',
+  help: '강아지가 자동으로 달려요. 장애물을 뛰어넘고 동전을 모으세요!',
+  tips: ['화면·스페이스로 점프, 공중에서 한 번 더 누르면 2단 점프', '오래 누르고 있으면 더 높이 떠요', '점수 = 달린 거리 + 동전 × 10', '🛡 한 번 막아 주는 보호막 · 🧲 동전 끌어오기'], onStart: start });
 </script>
 </body>
 </html>

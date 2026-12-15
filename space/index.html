@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>우주선 슈팅</title>
-<link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 </head>
 <body>
@@ -12,87 +11,148 @@
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-let g, ship, shots, foes, bombs, items, stars, fx, score, lives, power, t, fireAt, spawnAt, inv, alive, tx;
-const FOE = { small: { hp: 1, face: '👾', pts: 10, r: 16 }, mid: { hp: 4, face: '🛸', pts: 40, r: 22 }, big: { hp: 25, face: '👽', pts: 300, r: 34 } };
+const D = Kit.draw;
+const FOE = {
+  small: { hp: 1, pts: 10, r: 15, c: '#4ade80' },
+  zig: { hp: 2, pts: 25, r: 16, c: '#f472b6' },
+  mid: { hp: 5, pts: 60, r: 22, c: '#60a5fa' },
+  boss: { hp: 120, pts: 2000, r: 52, c: '#f43f5e' },
+};
+let g, ship, shots, foes, bombs, items, stars, score, lives, power, t, fireAt, spawnAt, inv, alive, tx, wave, bossOn, bombsLeft, kills, combo, comboT;
 function start() {
   g = Kit.canvas('우주선 슈팅, 끌어서 움직이기');
-  ship = { x: g.W / 2, y: g.H - 80 }; tx = null;
-  shots = []; foes = []; bombs = []; items = []; fx = []; score = 0; lives = 3; power = 1; t = 0; fireAt = 0; spawnAt = 30; inv = 60; alive = true;
-  stars = Array.from({ length: 60 }, () => ({ x: Math.random() * g.W, y: Math.random() * g.H, s: .5 + Math.random() * 2 }));
-  g.cv.onpointerdown = g.cv.onpointermove = e => { if (e.type === 'pointerdown' || e.buttons || e.pointerType === 'mouse') tx = g.pos(e); };
-  Kit.stat('점수', 0); hearts();
+  ship = { x: g.W / 2, y: g.H - 90, tilt: 0 }; tx = null;
+  shots = []; foes = []; bombs = []; items = []; score = 0; lives = 3; power = 1; t = 0; fireAt = 0; spawnAt = 40; inv = 90; alive = true; wave = 1; bossOn = false; bombsLeft = 2; kills = 0; combo = 0; comboT = 0;
+  stars = Array.from({ length: 90 }, () => ({ x: Math.random() * g.W, y: Math.random() * g.H, s: .4 + Math.random() * 2.4 }));
+  let lastTap = 0;
+  g.cv.onpointerdown = e => { tx = g.pos(e); const n = performance.now(); if (n - lastTap < 300) bomb(); lastTap = n; };
+  g.cv.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') tx = g.pos(e); };
+  Kit.stat('점수', 0); hud();
   Kit.loop(step);
 }
-function hearts() { Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives))); }
+addEventListener('keydown', e => { if ((e.key === 'b' || e.key === 'B' || e.key === 'x') && g) bomb(); });
+function hud() { Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives))); Kit.stat('폭탄', '💣'.repeat(bombsLeft) || '-'); }
+function bomb() {
+  if (!alive || Kit.paused || bombsLeft <= 0) return;
+  bombsLeft--; hud(); Kit.sfx('boom'); g.fx.flash('#fff', .7); g.fx.shake(16); g.fx.ring(ship.x, ship.y, { color: '#ffd166', max: Math.max(g.W, g.H), width: 10 });
+  bombs = []; for (const f of foes) f.hp -= f.kind === 'boss' ? 30 : 99;
+}
 function spawn() {
-  const lvl = t / 1800;                     // 30초마다 1씩
-  const r = Math.random();
-  const kind = lvl > 1 && r < .03 ? 'big' : lvl > .3 && r < .3 ? 'mid' : 'small';
-  const f = FOE[kind], hp = Math.ceil(f.hp * (1 + lvl * .4));
-  foes.push({ kind, x: f.r + Math.random() * (g.W - f.r * 2), y: -f.r, hp, max: hp, vy: (kind === 'big' ? .6 : 1.5 + Math.random()) * (1 + lvl * .15), ph: Math.random() * 6, fire: 60 + Math.random() * 120 });
-  spawnAt = t + Math.max(10, 45 - lvl * 8) * (.5 + Math.random());
+  const lvl = wave;
+  if (!bossOn && t > wave * 1800) { bossOn = true; const hp = FOE.boss.hp * (1 + (wave - 1) * .6); foes.push({ kind: 'boss', x: g.W / 2, y: -60, hp, max: hp, vy: 1, ph: 0, fire: 60 }); Kit.sfx('power'); g.fx.text(g.W / 2, g.H * .35, '⚠ 보스 등장!', { color: '#f43f5e', size: 34, decay: .01 }); return; }
+  if (bossOn) { spawnAt = t + 70; if (Math.random() < .5) return; }
+  const r = Math.random(), kind = lvl > 1 && r < .25 ? 'mid' : r < .45 ? 'zig' : 'small';
+  const f = FOE[kind], hp = Math.ceil(f.hp * (1 + (lvl - 1) * .35));
+  if (kind === 'small' && Math.random() < .5) { const x0 = 40 + Math.random() * (g.W - 80); for (let i = 0; i < 5; i++) foes.push({ kind, x: x0, y: -f.r - i * 40, hp, max: hp, vy: 2.2, ph: i * .6, fire: 999, sw: 50 }); }
+  else foes.push({ kind, x: f.r + Math.random() * (g.W - f.r * 2), y: -f.r, hp, max: hp, vy: (kind === 'mid' ? 1.1 : 1.8) * (1 + lvl * .08), ph: Math.random() * 6, fire: 50 + Math.random() * 100, sw: kind === 'zig' ? 90 : 20 });
+  spawnAt = t + Math.max(14, 50 - lvl * 6) * (.5 + Math.random());
 }
 function hit() {
   if (inv > 0) return;
-  lives--; hearts(); inv = 120; power = Math.max(1, power - 1);
-  Kit.beep(100, 400, 'sawtooth'); navigator.vibrate && navigator.vibrate(150);
-  if (lives <= 0) { alive = false; setTimeout(() => Kit.over(score), 700); }
+  lives--; hud(); inv = 120; power = Math.max(1, power - 1);
+  Kit.sfx('bad'); Kit.vibrate(150); g.fx.shake(12); g.fx.flash('#ff3b3b', .35); g.fx.burst(ship.x, ship.y, { n: 24, color: ['#fb923c', '#fde047'], speed: 6 });
+  if (lives <= 0) { alive = false; Kit.sfx('boom'); Kit.wait(1100, () => Kit.over(score, `${wave}웨이브까지 버텼어요`, { stats: [['격추', kills], ['웨이브', wave]] })); }
 }
-function step(dt) {
+function kill(f) {
+  f.dead = true; kills++; combo = comboT > 0 ? combo + 1 : 1; comboT = 90;
+  const pts = FOE[f.kind].pts * Math.min(4, 1 + Math.floor(combo / 5)); score += pts; Kit.stat('점수', score);
+  const big = f.kind === 'boss';
+  Kit.sfx(big ? 'boom' : 'hit');
+  g.fx.burst(f.x, f.y, { n: big ? 80 : 16, color: [FOE[f.kind].c, '#fde047', '#fff'], speed: big ? 9 : 5, gravity: 0, glow: true });
+  g.fx.ring(f.x, f.y, { color: FOE[f.kind].c, max: big ? 200 : 50 });
+  if (big || f.kind === 'mid') g.fx.shake(big ? 20 : 5);
+  if (combo >= 5 && combo % 5 === 0) g.fx.text(f.x, f.y - 20, `${combo} 연속!`, { color: '#ffd166', size: 22 });
+  if (big) { bossOn = false; wave++; score += 0; g.fx.flash('#fff', .6); g.fx.text(g.W / 2, g.H * .4, `웨이브 ${wave}!`, { color: '#ffd166', size: 36, decay: .01 }); Kit.sfx('levelup'); for (let i = 0; i < 3; i++) items.push({ x: f.x + (i - 1) * 40, y: f.y, kind: ['power', 'life', 'bomb'][i] }); }
+  else if (Math.random() < (f.kind === 'small' ? .04 : f.kind === 'zig' ? .1 : .35)) items.push({ x: f.x, y: f.y, kind: Kit.pick(['power', 'power', 'life', 'bomb']) });
+}
+function step(dt, tm) {
   const { ctx, W, H } = g;
   if (alive) {
-    t += dt; inv -= dt;
+    t += dt; inv -= dt; comboT -= dt;
+    const ox = ship.x;
     let vx = (Kit.keys.ArrowRight ? 1 : 0) - (Kit.keys.ArrowLeft ? 1 : 0), vy = (Kit.keys.ArrowDown ? 1 : 0) - (Kit.keys.ArrowUp ? 1 : 0);
     if (vx || vy) { ship.x += vx * 7 * dt; ship.y += vy * 7 * dt; tx = null; }
-    else if (tx) { ship.x += (tx.x - ship.x) * .25 * dt; ship.y += (tx.y - 60 - ship.y) * .25 * dt; }
-    ship.x = Math.max(20, Math.min(W - 20, ship.x)); ship.y = Math.max(H * .3, Math.min(H - 30, ship.y));
-    if (t > fireAt) {                         // 자동 발사
-      fireAt = t + 9;
+    else if (tx) { ship.x += (tx.x - ship.x) * Math.min(1, .25 * dt); ship.y += (tx.y - 70 - ship.y) * Math.min(1, .25 * dt); }
+    ship.x = Kit.clamp(ship.x, 20, W - 20); ship.y = Kit.clamp(ship.y, H * .25, H - 30);
+    ship.tilt = Kit.lerp(ship.tilt, Kit.clamp((ship.x - ox) / 6, -1, 1), .2);
+    if (t > fireAt) {
+      fireAt = t + 7;
       const n = Math.min(5, power);
-      for (let i = 0; i < n; i++) shots.push({ x: ship.x + (i - (n - 1) / 2) * 12, y: ship.y - 20, vx: (i - (n - 1) / 2) * .8 });
-      if (Math.random() < .3) Kit.beep(900, 20, 'square');
+      for (let i = 0; i < n; i++) shots.push({ x: ship.x + (i - (n - 1) / 2) * 10, y: ship.y - 22, vx: (i - (n - 1) / 2) * .9 });
+      if ((t | 0) % 3 === 0) Kit.sfx('laser');
     }
     if (t > spawnAt) spawn();
-    shots.forEach(s => { s.y -= 12 * dt; s.x += s.vx * dt; });
+    for (const s of shots) { s.y -= 13 * dt; s.x += s.vx * dt; }
     for (const f of foes) {
-      f.y += f.vy * dt; f.ph += .03 * dt; f.x += Math.sin(f.ph) * .8 * dt;
-      if ((f.fire -= dt) < 0 && f.y < H * .7) { f.fire = 90 + Math.random() * 120; const a = Math.atan2(ship.y - f.y, ship.x - f.x); bombs.push({ x: f.x, y: f.y, vx: Math.cos(a) * 3.2, vy: Math.sin(a) * 3.2 }); }
-      for (const s of shots) if (!s.dead && Math.abs(s.x - f.x) < FOE[f.kind].r && Math.abs(s.y - f.y) < FOE[f.kind].r) { s.dead = true; f.hp--; }
-      if (f.hp <= 0 && !f.dead) {
-        f.dead = true; score += FOE[f.kind].pts; Kit.stat('점수', score); Kit.beep(300, 80, 'square');
-        for (let k = 0; k < 8; k++) fx.push({ x: f.x, y: f.y, vx: Math.random() * 6 - 3, vy: Math.random() * 6 - 3, life: 1 });
-        if (Math.random() < (f.kind === 'small' ? .05 : .4)) items.push({ x: f.x, y: f.y, kind: Math.random() < .7 ? 'power' : 'life' });
+      const k = FOE[f.kind];
+      if (f.kind === 'boss') { f.y = Math.min(f.y + f.vy * dt, H * .2); f.ph += .015 * dt; f.x = W / 2 + Math.sin(f.ph) * (W / 2 - 70); }
+      else { f.y += f.vy * dt; f.ph += .04 * dt; f.x += Math.cos(f.ph) * f.sw * .04 * dt; }
+      if ((f.fire -= dt) < 0 && f.y > 0 && f.y < H * .7) {
+        if (f.kind === 'boss') { f.fire = 50; const n = 10 + wave * 2, off = t / 20; for (let i = 0; i < n; i++) { const a = off + i / n * Math.PI * 2; bombs.push({ x: f.x, y: f.y, vx: Math.cos(a) * 2.6, vy: Math.sin(a) * 2.6 }); } Kit.sfx('shoot'); }
+        else { f.fire = 100 + Math.random() * 140; const a = Math.atan2(ship.y - f.y, ship.x - f.x); bombs.push({ x: f.x, y: f.y, vx: Math.cos(a) * 3.2, vy: Math.sin(a) * 3.2 }); }
       }
-      if (!f.dead && Math.hypot(f.x - ship.x, f.y - ship.y) < FOE[f.kind].r + 14) { f.dead = true; hit(); }
+      for (const s of shots) if (!s.dead && Math.abs(s.x - f.x) < k.r && Math.abs(s.y - f.y) < k.r) { s.dead = true; f.hp--; f.flash = 4; g.fx.burst(s.x, s.y, { n: 2, color: '#fde047', speed: 2, gravity: 0, size: 2 }); }
+      f.flash = (f.flash || 0) - dt;
+      if (f.hp <= 0 && !f.dead) kill(f);
+      if (!f.dead && Math.hypot(f.x - ship.x, f.y - ship.y) < k.r + 12) { if (f.kind !== 'boss') f.dead = true; hit(); }
     }
-    bombs.forEach(b => { b.x += b.vx * dt; b.y += b.vy * dt; if (Math.hypot(b.x - ship.x, b.y - ship.y) < 12) { b.dead = true; hit(); } });
-    items.forEach(i => { i.y += 2 * dt; if (Math.hypot(i.x - ship.x, i.y - ship.y) < 28) { i.dead = true; Kit.beep(1200, 150, 'triangle'); if (i.kind === 'power') power = Math.min(5, power + 1); else { lives = Math.min(5, lives + 1); hearts(); } } });
+    for (const b of bombs) { b.x += b.vx * dt; b.y += b.vy * dt; if (Math.hypot(b.x - ship.x, b.y - ship.y) < 9) { b.dead = true; hit(); } }
+    for (const i of items) {
+      const d = Math.hypot(i.x - ship.x, i.y - ship.y); i.y += 1.8 * dt; if (d < 120) { i.x += (ship.x - i.x) * .08 * dt; i.y += (ship.y - i.y) * .08 * dt; }
+      if (d < 26) { i.dead = true; Kit.sfx('power'); const txt = { power: '파워 업!', life: '+목숨', bomb: '+폭탄' }[i.kind]; g.fx.text(ship.x, ship.y - 40, txt, { color: '#4cc9f0', size: 22 });
+        if (i.kind === 'power') { power = Math.min(5, power + 1); if (power === 5) score += 200; } else if (i.kind === 'life') lives = Math.min(5, lives + 1); else bombsLeft = Math.min(3, bombsLeft + 1); hud(); }
+    }
     shots = shots.filter(s => !s.dead && s.y > -10);
-    foes = foes.filter(f => !f.dead && f.y < H + 40);
+    foes = foes.filter(f => !f.dead && f.y < H + 60);
     bombs = bombs.filter(b => !b.dead && b.y < H + 10 && b.y > -10 && b.x > -10 && b.x < W + 10);
     items = items.filter(i => !i.dead && i.y < H + 20);
   }
-  ctx.fillStyle = '#05030f'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#fff';
-  for (const s of stars) { s.y += s.s * dt; if (s.y > H) { s.y = 0; s.x = Math.random() * W; } ctx.globalAlpha = s.s / 2.5; ctx.fillRect(s.x, s.y, s.s, s.s); }
+  // 배경
+  ctx.fillStyle = D.vgrad(ctx, 0, H, ['#0b0630', '#05030f']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = D.rgrad(ctx, W * .2, H * .3, 0, W * .6, ['rgba(124,58,237,.25)', 'rgba(124,58,237,0)']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = D.rgrad(ctx, W * .9, H * .7, 0, W * .5, ['rgba(236,72,153,.18)', 'rgba(236,72,153,0)']); ctx.fillRect(0, 0, W, H);
+  for (const s of stars) { s.y += s.s * (dt || 0) * (bossOn ? .6 : 1.2); if (s.y > H) { s.y = 0; s.x = Math.random() * W; } ctx.globalAlpha = s.s / 2.8; ctx.fillStyle = '#fff'; ctx.fillRect(s.x, s.y, s.s, s.s * (1 + s.s)); }
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#fde047'; for (const s of shots) ctx.fillRect(s.x - 2, s.y - 8, 4, 12);
-  ctx.fillStyle = '#f472b6'; for (const b of bombs) { ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, 7); ctx.fill(); }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // 아군 총알
+  D.shadow(ctx, 10, '#fde047'); ctx.fillStyle = '#fef9c3'; for (const s of shots) { D.rr(ctx, s.x - 2, s.y - 9, 4, 14, 2); ctx.fill(); } D.noShadow(ctx);
+  // 적
   for (const f of foes) {
-    const r = FOE[f.kind].r; ctx.font = r * 2 + 'px sans-serif'; ctx.fillText(FOE[f.kind].face, f.x, f.y);
-    if (f.max > 1) { ctx.fillStyle = '#0008'; ctx.fillRect(f.x - r, f.y - r - 8, r * 2, 4); ctx.fillStyle = '#22c55e'; ctx.fillRect(f.x - r, f.y - r - 8, r * 2 * f.hp / f.max, 4); }
+    const k = FOE[f.kind], r = k.r, c = f.flash > 0 ? '#fff' : k.c;
+    ctx.save(); ctx.translate(f.x, f.y); D.shadow(ctx, 16, k.c);
+    if (f.kind === 'boss') {
+      ctx.fillStyle = D.vgrad(ctx, -r, r, [f.flash > 0 ? '#fff' : '#fb7185', '#881337']); ctx.beginPath(); ctx.ellipse(0, 0, r * 1.3, r * .7, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(0, -r * .2, r * .38, 0, 7); ctx.fill(); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(Math.sin(tm / 300) * 6, -r * .2, r * .16, 0, 7); ctx.fill();
+      for (let i = -2; i <= 2; i++) { ctx.fillStyle = '#be123c'; D.rr(ctx, i * r * .45 - 5, r * .5, 10, 18, 4); ctx.fill(); }
+    } else if (f.kind === 'mid') {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, 4, r, r * .45, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(191,219,254,.9)'; ctx.beginPath(); ctx.arc(0, -2, r * .5, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#fde047'; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.arc(i * r * .55, 6, 3, 0, 7); ctx.fill(); }
+    } else {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(0, r); ctx.lineTo(r, -r * .4); ctx.lineTo(r * .4, -r); ctx.lineTo(-r * .4, -r); ctx.lineTo(-r, -r * .4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(-r * .3, -r * .3, 3, 0, 7); ctx.arc(r * .3, -r * .3, 3, 0, 7); ctx.fill();
+    }
+    D.noShadow(ctx); ctx.restore();
+    if (f.max > 2) { const w = f.kind === 'boss' ? W - 40 : r * 2, x = f.kind === 'boss' ? 20 : f.x - r, y = f.kind === 'boss' ? 10 : f.y - r - 10; ctx.fillStyle = '#0008'; D.rr(ctx, x, y, w, f.kind === 'boss' ? 10 : 4, 3); ctx.fill(); ctx.fillStyle = f.kind === 'boss' ? '#f43f5e' : '#22c55e'; D.rr(ctx, x, y, w * Math.max(0, f.hp / f.max), f.kind === 'boss' ? 10 : 4, 3); ctx.fill(); }
   }
-  ctx.font = '26px sans-serif'; for (const i of items) ctx.fillText(i.kind === 'power' ? '⚡' : '💖', i.x, i.y);
-  fx = fx.filter(p => (p.life -= .04 * dt) > 0);
-  for (const p of fx) { p.x += p.vx * dt; p.y += p.vy * dt; ctx.globalAlpha = p.life; ctx.fillStyle = '#fb923c'; ctx.fillRect(p.x, p.y, 4, 4); }
-  ctx.globalAlpha = alive && inv > 0 && Math.floor(inv / 6) % 2 ? .3 : 1;
-  if (alive) { ctx.font = '38px sans-serif'; ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(-Math.PI / 4); ctx.fillText('🚀', 0, 0); ctx.restore(); }
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = '#fff'; ctx.font = '16px Jua, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('⚡'.repeat(power), 10, 20);
+  // 적 총알
+  for (const b of bombs) { ctx.fillStyle = D.rgrad(ctx, b.x, b.y, 0, 7, ['#fff', '#f472b6', 'rgba(244,114,182,0)']); ctx.beginPath(); ctx.arc(b.x, b.y, 7, 0, 7); ctx.fill(); }
+  // 아이템
+  for (const i of items) { const c = { power: '#facc15', life: '#ff4fd8', bomb: '#fb923c' }[i.kind]; D.shadow(ctx, 14, c); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(i.x, i.y, 13, 0, 7); ctx.fill(); D.noShadow(ctx); D.text(ctx, { power: 'P', life: '♥', bomb: 'B' }[i.kind], i.x, i.y + 1, 16, '#fff'); }
+  // 우주선
+  if (alive && !(inv > 0 && Math.floor(inv / 5) % 2)) {
+    ctx.save(); ctx.translate(ship.x, ship.y); ctx.scale(1 - Math.abs(ship.tilt) * .25, 1);
+    const fl = 10 + Math.random() * 8; ctx.fillStyle = D.vgrad(ctx, 14, 14 + fl, ['#fde047', '#f97316', 'rgba(249,115,22,0)']); ctx.beginPath(); ctx.moveTo(-6, 14); ctx.lineTo(0, 14 + fl * 1.6); ctx.lineTo(6, 14); ctx.fill();
+    D.shadow(ctx, 14, '#38bdf8'); ctx.fillStyle = D.vgrad(ctx, -22, 16, ['#e0f2fe', '#38bdf8', '#0369a1']); ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(18, 14); ctx.lineTo(6, 10); ctx.lineTo(0, 16); ctx.lineTo(-6, 10); ctx.lineTo(-18, 14); ctx.closePath(); ctx.fill(); D.noShadow(ctx);
+    ctx.fillStyle = '#0c4a6e'; ctx.beginPath(); ctx.ellipse(0, -6, 4, 8, 0, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  D.text(ctx, `웨이브 ${wave}`, 12, 22, 16, '#fff', { align: 'left' });
+  D.text(ctx, 'P'.repeat(power), W - 12, 22, 16, '#facc15', { align: 'right' });
+  if (combo >= 5 && comboT > 0) D.text(ctx, `${combo} 연속 · 점수 ×${Math.min(4, 1 + Math.floor(combo / 5))}`, W / 2, H - 16, 16, '#ffd166');
 }
 Kit.setup({ countdown: true, game: 'space', title: '우주선 슈팅', emoji: '🚀', unit: '점',
-  help: '화면을 끌어서(또는 방향키) 우주선을 움직여요. 총알은 자동으로 나가요. ⚡ 먹으면 총알이 늘고 💖는 목숨 +1. 적과 분홍 총알을 피하세요!', onStart: start });
+  help: '우주선을 움직여 적을 물리치고 보스를 무찌르세요! 총알은 자동으로 나가요.',
+  tips: ['화면을 끌거나 방향키로 움직이기', '두 번 빠르게 누르거나 B 키 = 💣 폭탄 (화면의 적 총알 모두 지우기)', '30초마다 보스 등장, 이기면 다음 웨이브', 'P 파워 업 · ♥ 목숨 · B 폭탄 아이템', '빠르게 연속으로 잡으면 점수가 최대 4배'], onStart: start });
 </script>
 </body>
 </html>

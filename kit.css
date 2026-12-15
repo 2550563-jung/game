@@ -74,3 +74,4 @@ button{font:inherit}
 .kit-shake{animation:kitShake .35s}
 @keyframes kitShake{20%{transform:translate(-6px,2px)}40%{transform:translate(5px,-3px)}60%{transform:translate(-4px,1px)}80%{transform:translate(3px,0)}}
 @media (prefers-reduced-motion:reduce){.kit-hero,.kit-go{animation:none}}
+@media (max-width:480px){.kit-top:has(.kit-stat span:nth-child(4)) h1{display:none}.kit-top:has(.kit-stat span:nth-child(4)) .kit-stat{flex:1;justify-content:flex-end}}

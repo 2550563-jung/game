@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>공 튀기기</title>
-<link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 </head>
 <body>
@@ -12,55 +11,101 @@
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-let g, balls, fx, score, alive, nextBall, wind;
-function ball(x) { return { x, y: g.H * .3, vx: (Math.random() - .5) * 2, vy: 0, r: Math.max(26, Math.min(g.W, g.H) * .07), rot: 0 }; }
+const D = Kit.draw;
+const KINDS = [
+  { name: 'soccer', c1: '#fff', c2: '#111', g: .32 },
+  { name: 'beach', c1: '#f43f5e', c2: '#facc15', g: .22 },
+  { name: 'basket', c1: '#f97316', c2: '#7c2d12', g: .38 },
+];
+let g, balls, score, alive, nextBall, wind, combo, best, stars, crowd;
+function ball(x, k) { const r = Math.max(28, Math.min(g.W, g.H) * .075); return { x, y: g.H * .25, vx: (Math.random() - .5) * 2, vy: -2, r, rot: 0, k: KINDS[k || 0], sq: 0, glow: 0 }; }
 function start() {
   g = Kit.canvas('공 튀기기, 공을 눌러 띄우기');
-  balls = [ball(g.W / 2)]; fx = []; score = 0; alive = true; nextBall = 15; wind = 0;
+  balls = [ball(g.W / 2)]; score = 0; alive = true; nextBall = 20; wind = 0; combo = 0; best = 0; stars = [];
+  crowd = Array.from({ length: 24 }, (_, i) => ({ x: i / 23, h: Math.random(), c: `hsl(${Math.random() * 360} 60% 60%)`, j: 0 }));
   g.cv.onpointerdown = tap;
   Kit.stat('점수', 0);
   Kit.loop(step);
 }
 function tap(e) {
-  if (!alive) return;
+  if (!alive || Kit.paused) return;
   const p = g.pos(e);
-  for (const b of balls) {
-    const d = Math.hypot(p.x - b.x, p.y - b.y);
-    if (d > b.r * 1.5) continue;
-    // 공의 아래쪽을 칠수록 더 높이, 옆을 치면 옆으로
-    b.vy = -(11 + Math.min(4, score * .05));
-    b.vx = (b.x - p.x) / b.r * 5;
-    score++; Kit.stat('점수', score); Kit.beep(500 + Math.min(600, score * 8), 60, 'triangle');
-    fx.push({ x: b.x, y: b.y + b.r, t: '+1', life: 1 });
-    if (score === nextBall && balls.length < 3) { balls.push(ball(Math.random() * g.W * .6 + g.W * .2)); nextBall += 25; fx.push({ x: g.W / 2, y: g.H * .2, t: '공이 하나 더!', life: 1.5 }); }
-    return;
-  }
+  let hitB = null, bd = 1e9;
+  for (const b of balls) { const d = Math.hypot(p.x - b.x, p.y - b.y); if (d < b.r * 1.6 && d < bd) { bd = d; hitB = b; } }
+  if (!hitB) { combo = 0; Kit.sfx('tick'); return; }
+  const b = hitB, perfect = bd < b.r * .45 && p.y > b.y;
+  b.vy = -(11 + Math.min(4, score * .04)) * (perfect ? 1.12 : 1);
+  b.vx = Kit.clamp((b.x - p.x) / b.r * 5, -7, 7);
+  b.sq = 1; b.glow = perfect ? 1 : .4;
+  combo++; best = Math.max(best, combo);
+  const pts = perfect ? 2 : 1; score += pts; Kit.stat('점수', score);
+  Kit.sfx(perfect ? 'good' : 'pop', Math.min(10, combo)); Kit.vibrate(10);
+  g.fx.burst(b.x, b.y + b.r, { n: perfect ? 16 : 7, color: perfect ? ['#ffd166', '#fff'] : ['#fff', '#cbd5e1'], speed: perfect ? 5 : 3, angle: Math.PI / 2, spread: 2.4 });
+  g.fx.text(b.x, b.y - b.r - 10, perfect ? `퍼펙트! +2` : '+1', { color: perfect ? '#ffd166' : '#fff', size: perfect ? 24 : 18 });
+  if (combo % 10 === 0) { g.fx.text(g.W / 2, g.H * .3, `${combo} 연속!`, { color: '#ff4fd8', size: 32 }); Kit.sfx('levelup'); for (const c of crowd) c.j = 1; }
+  if (score >= nextBall && balls.length < 3) { balls.push(ball(g.W * (.25 + Math.random() * .5), balls.length)); nextBall += 30; g.fx.text(g.W / 2, g.H * .2, '공이 하나 더!', { color: '#4cc9f0', size: 28, decay: .012 }); Kit.sfx('power'); }
+  if (Math.random() < .12) stars.push({ x: 40 + Math.random() * (g.W - 80), y: g.H * (.15 + Math.random() * .3), t: 0 });
 }
-function step(dt) {
-  const { ctx, W, H } = g, dark = Kit.dark();
+function step(dt, t) {
+  const { ctx, W, H } = g, dark = Kit.dark(), floor = H - 30;
   if (alive) {
-    wind = Math.sin(performance.now() / 3000) * Math.min(.06, score / 2000);
+    wind = Math.sin(t / 3000) * Math.min(.05, score / 2500);
     for (const b of balls) {
-      b.vy += .32 * dt; b.vx += wind * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx * .03 * dt;
-      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .8; }
-      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .8; }
+      b.vy += b.k.g * dt; b.vx += wind * dt; b.vx *= Math.pow(.995, dt); b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx * .03 * dt; b.sq *= Math.pow(.8, dt); b.glow *= Math.pow(.93, dt);
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .8; Kit.sfx('tick'); }
+      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .8; Kit.sfx('tick'); }
       if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * .5; }
-      if (b.y > H - b.r) { alive = false; Kit.beep(120, 400, 'sawtooth'); navigator.vibrate && navigator.vibrate(150); setTimeout(() => Kit.over(score), 600); }
+      for (const s of stars) if (!s.got && Math.hypot(s.x - b.x, s.y - b.y) < b.r + 14) { s.got = true; score += 5; Kit.stat('점수', score); Kit.sfx('coin', 5); g.fx.burst(s.x, s.y, { n: 14, color: '#ffd166', speed: 4, gravity: 0 }); g.fx.text(s.x, s.y, '+5', { color: '#ffd166' }); }
+      if (b.y > floor - b.r) {
+        alive = false; b.y = floor - b.r; Kit.sfx('lose'); Kit.vibrate(200); g.fx.shake(10);
+        g.fx.burst(b.x, floor, { n: 20, color: ['#a16207', '#d6d3d1'], speed: 4, angle: -Math.PI / 2, spread: 2 });
+        Kit.wait(900, () => Kit.over(score, `최대 ${best}번 연속`, { stats: [['최대 연속', best], ['공 개수', balls.length]] }));
+      }
     }
+    for (let i = 1; i < balls.length; i++) for (let j = 0; j < i; j++) { const a = balls[i], c = balls[j], dx = a.x - c.x, dy = a.y - c.y, d = Math.hypot(dx, dy), m = a.r + c.r; if (d < m && d > 0) { const nx = dx / d, ny = dy / d, push = (m - d) / 2; a.x += nx * push; a.y += ny * push; c.x -= nx * push; c.y -= ny * push; const v = (a.vx - c.vx) * nx + (a.vy - c.vy) * ny; if (v < 0) { a.vx -= v * nx; a.vy -= v * ny; c.vx += v * nx; c.vy += v * ny; } } }
+    stars = stars.filter(s => !s.got && (s.t += dt) < 400);
   }
-  ctx.fillStyle = dark ? '#0b0620' : '#e0f2fe'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = dark ? '#3d2a6b' : '#86efac'; ctx.fillRect(0, H - 10, W, 10);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = dark ? '#ffffff22' : '#0284c722'; ctx.font = '120px Jua, sans-serif'; ctx.fillText(score, W / 2, H * .45);
+  // 경기장
+  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#0f0a2e', '#1e1b4b'] : ['#38bdf8', '#bae6fd']); ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 4; i++) { const x = W * (.1 + i * .27); ctx.fillStyle = D.rgrad(ctx, x, 0, 0, H * .7, ['rgba(255,255,255,.18)', 'rgba(255,255,255,0)']); ctx.beginPath(); ctx.moveTo(x - 20, 0); ctx.lineTo(x + 20, 0); ctx.lineTo(x + 140, H); ctx.lineTo(x - 140, H); ctx.fill(); }
+  // 관중
+  const cy = floor - 70;
+  ctx.fillStyle = dark ? '#1e1b4b' : '#1d4ed8'; ctx.fillRect(0, cy, W, 70);
+  for (const c of crowd) { c.j *= .94; const x = c.x * W, y = cy + 18 + c.h * 20 - Math.abs(Math.sin(t / 120 + c.x * 9)) * c.j * 16; ctx.fillStyle = c.c; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); D.rr(ctx, x - 10, y + 8, 20, 30, 6); ctx.fill(); }
+  ctx.fillStyle = D.vgrad(ctx, floor, H, ['#4ade80', '#15803d']); ctx.fillRect(0, floor, W, H - floor);
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(0, floor, W, 3);
+  // 큰 점수
+  D.text(ctx, score, W / 2, H * .42, Math.min(160, W * .4), dark ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.35)');
+  // 별
+  for (const s of stars) { const sc = 1 + Math.sin(t / 150) * .15; ctx.save(); ctx.translate(s.x, s.y); ctx.scale(sc, sc); D.shadow(ctx, 14, '#ffd166'); D.text(ctx, '★', 0, 0, 30, '#ffd166'); D.noShadow(ctx); ctx.restore(); }
+  // 공
   for (const b of balls) {
-    ctx.fillStyle = '#0002'; ctx.beginPath(); ctx.ellipse(b.x, H - 8, b.r * (1 - (H - b.y) / H * .7), 5, 0, 0, 7); ctx.fill();
-    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.font = b.r * 2 + 'px sans-serif'; ctx.fillText('⚽', 0, 2); ctx.restore();
+    const hgt = Kit.clamp((floor - b.y) / H, 0, 1);
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(b.x, floor + 3, b.r * (1 - hgt * .6), 6 * (1 - hgt * .5), 0, 0, 7); ctx.fill();
+    if (b.glow > .05) { ctx.fillStyle = D.rgrad(ctx, b.x, b.y, b.r, b.r * 2, [`rgba(255,209,102,${b.glow * .6})`, 'rgba(255,209,102,0)']); ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 2, 0, 7); ctx.fill(); }
+    ctx.save(); ctx.translate(b.x, b.y); ctx.scale(1 + b.sq * .15, 1 - b.sq * .15); ctx.rotate(b.rot);
+    ctx.beginPath(); ctx.arc(0, 0, b.r, 0, 7); ctx.save(); ctx.clip();
+    if (b.k.name === 'soccer') {
+      ctx.fillStyle = '#fff'; ctx.fillRect(-b.r, -b.r, b.r * 2, b.r * 2); ctx.fillStyle = '#111';
+      const pent = (x, y, s) => { ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 - Math.PI / 2; ctx.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s); } ctx.fill(); };
+      pent(0, 0, b.r * .32); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + Math.PI / 2; pent(Math.cos(a) * b.r * .85, Math.sin(a) * b.r * .85, b.r * .3); }
+    } else if (b.k.name === 'beach') {
+      for (let i = 0; i < 6; i++) { ctx.fillStyle = ['#f43f5e', '#fff', '#facc15', '#fff', '#3b82f6', '#fff'][i]; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, b.r, i / 6 * Math.PI * 2, (i + 1) / 6 * Math.PI * 2); ctx.fill(); }
+    } else {
+      ctx.fillStyle = '#f97316'; ctx.fillRect(-b.r, -b.r, b.r * 2, b.r * 2); ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-b.r, 0); ctx.lineTo(b.r, 0); ctx.moveTo(0, -b.r); ctx.lineTo(0, b.r); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-b.r * 1.2, 0, b.r * .9, -1, 1); ctx.stroke(); ctx.beginPath(); ctx.arc(b.r * 1.2, 0, b.r * .9, Math.PI - 1, Math.PI + 1); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.rotate(-b.rot); ctx.fillStyle = D.rgrad(ctx, -b.r * .35, -b.r * .35, 0, b.r * 1.2, ['rgba(255,255,255,.55)', 'rgba(255,255,255,0)', 'rgba(0,0,0,.35)']); ctx.beginPath(); ctx.arc(0, 0, b.r, 0, 7); ctx.fill();
+    ctx.restore();
   }
-  fx = fx.filter(f => (f.life -= .03 * dt) > 0);
-  for (const f of fx) { f.y -= dt; ctx.globalAlpha = Math.min(1, f.life); ctx.fillStyle = dark ? '#fff' : '#0f172a'; ctx.font = '22px Jua, sans-serif'; ctx.fillText(f.t, f.x, f.y); ctx.globalAlpha = 1; }
+  if (wind && Math.abs(wind) > .01) D.text(ctx, wind > 0 ? '바람 →' : '← 바람', W / 2, 24, 16, '#fff', { stroke: '#0006' });
+  if (combo > 2 && alive) D.text(ctx, `${combo} 연속`, W / 2, H * .55, 22, '#fff', { stroke: '#0006' });
 }
-Kit.setup({ countdown: true, game: 'juggle', title: '공 튀기기', emoji: '⚽', unit: '번',
-  help: '공을 눌러서 위로 띄우세요. 공 바닥에 떨어지면 끝! 공의 옆을 누르면 반대쪽으로 날아가요. 25번마다 공이 하나씩 늘어나요.', onStart: start });
+Kit.setup({ countdown: true, game: 'juggle', title: '공 튀기기', emoji: '⚽', unit: '점',
+  help: '공을 눌러 위로 띄우세요. 땅에 떨어지면 끝!',
+  tips: ['공의 아랫부분 가운데를 정확히 누르면 퍼펙트 +2점', '공의 옆을 누르면 반대쪽으로 날아가요', '★ 별에 공을 맞히면 +5점', '30점마다 공이 하나씩 늘어나요 (비치볼은 천천히, 농구공은 빨리 떨어져요)'], onStart: start });
 </script>
 </body>
 </html>

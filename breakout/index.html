@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>벽돌 깨기</title>
-<link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 </head>
 <body>
@@ -12,85 +11,155 @@
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-const COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7'];
-let g, pad, balls, bricks, items, score, lives, level, alive, held;
+const D = Kit.draw, HUES = [350, 20, 45, 140, 200, 265];
+const ITEMS = { multi: { c: '#4cc9f0', t: '공 3개' }, wide: { c: '#06d6a0', t: '판 길게' }, slow: { c: '#ffd166', t: '느리게' }, fire: { c: '#ff6b35', t: '불공!' }, life: { c: '#ff4fd8', t: '+목숨' } };
+// 단계 모양: 1=벽돌, 2=단단한 벽돌, 3=안 깨지는 벽돌, .=빈칸
+const MAPS = [
+  ['11111111', '11111111', '11111111', '11111111'],
+  ['.111111.', '11222211', '11111111', '.111111.', '..1111..'],
+  ['1.1.1.1.', '.1.1.1.1', '22222222', '1.1.1.1.', '.1.1.1.1'],
+  ['11111111', '13111131', '12222221', '11111111', '1..11..1', '11111111'],
+  ['...22...', '..2112..', '.211112.', '21111112', '.211112.', '..2112..', '...22...'],
+  ['22222222', '1.3..3.1', '11111111', '2.2..2.2', '11111111', '13.11.31'],
+];
+let g, pad, balls, bricks, items, score, lives, level, alive, held, combo, slowT, fireT, best, trail, clearT;
 function start() {
   g = Kit.canvas('벽돌 깨기');
-  score = 0; lives = 3; level = 1; alive = true;
-  pad = { x: g.W / 2, w: Math.min(110, g.W * .25) };
+  score = 0; lives = 3; level = 1; alive = true; combo = 0; slowT = 0; fireT = 0; best = 0; clearT = 0;
+  pad = { x: g.W / 2, w: base(), tw: base(), hit: 0 };
   g.cv.onpointermove = e => { pad.x = g.pos(e).x; };
   g.cv.onpointerdown = e => { pad.x = g.pos(e).x; launch(); };
   build(); reset();
+  Kit.stat('점수', 0); Kit.stat('목숨', '❤️'.repeat(lives));
   Kit.loop(step);
 }
+const base = () => Math.min(120, g.W * .26);
 addEventListener('keydown', e => { if (e.code === 'Space' && g) { e.preventDefault(); launch(); } });
 function build() {
   bricks = []; items = [];
-  const cols = 8, rows = Math.min(9, 4 + level), bw = (g.W - 20) / cols, bh = 20;
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    if (level > 1 && Math.random() < .12) continue;
-    const hp = level >= 3 && r < 2 ? 2 : 1;
-    bricks.push({ x: 10 + c * bw, y: 60 + r * (bh + 4), w: bw - 4, h: bh, hp, color: COLORS[r % COLORS.length] });
-  }
+  const m = MAPS[(level - 1) % MAPS.length], extra = Math.floor((level - 1) / MAPS.length);
+  const cols = 8, bw = (g.W - 16) / cols, bh = Math.min(24, g.H * .035);
+  m.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch === '.') return;
+    const hp = ch === '3' ? 99 : (+ch + extra);
+    bricks.push({ x: 8 + c * bw + 2, y: 64 + r * (bh + 5), w: bw - 4, h: bh, hp, max: hp, hue: HUES[r % HUES.length], solid: ch === '3', wob: 0 });
+  }));
   Kit.stat('단계', level);
 }
-function reset() { held = true; balls = [{ x: pad.x, y: g.H - 70, vx: 0, vy: 0, r: 7 }]; }
-function launch() { if (held && alive) { held = false; const sp = 5 + level * .5; balls[0].vx = sp * .6; balls[0].vy = -sp * .8; Kit.beep(600, 60); } }
-function step(dt) {
-  const { ctx, W, H } = g, py = H - 50;
-  if (Kit.keys.ArrowLeft) pad.x -= 9 * dt;
-  if (Kit.keys.ArrowRight) pad.x += 9 * dt;
-  pad.x = Math.max(pad.w / 2, Math.min(W - pad.w / 2, pad.x));
-  if (alive) {
+function reset() { held = true; combo = 0; balls = [{ x: pad.x, y: g.H - 70, vx: 0, vy: 0, r: 7 }]; trail = []; }
+function speed() { return (5.2 + level * .45) * (slowT > 0 ? .65 : 1); }
+function launch() { if (held && alive && !Kit.paused) { held = false; const sp = speed(); balls[0].vx = sp * .55; balls[0].vy = -sp * .84; Kit.sfx('jump'); } }
+function hitBrick(k, b) {
+  if (k.solid) { k.wob = 1; Kit.sfx('clang'); g.fx.burst(b.x, b.y, { n: 5, color: '#cbd5e1', speed: 3, shape: 'spark' }); return; }
+  k.hp -= fireT > 0 ? 99 : 1; k.wob = 1; combo++; best = Math.max(best, combo);
+  const pts = 10 * level * Math.min(8, combo); score += pts; Kit.stat('점수', score);
+  const cx = k.x + k.w / 2, cy = k.y + k.h / 2;
+  if (k.hp <= 0) {
+    Kit.sfx('break'); Kit.sfx('combo', combo);
+    g.fx.burst(cx, cy, { n: 14, color: [`hsl(${k.hue} 90% 60%)`, `hsl(${k.hue} 90% 80%)`], speed: 4, shape: 'square', size: 4 });
+    if (combo > 2) g.fx.text(cx, cy, `${combo} 콤보! +${pts}`, { color: '#ffd166', size: 16 + Math.min(12, combo) });
+    if (Math.random() < .16) items.push({ x: cx, y: cy, kind: Kit.pick(lives < 3 ? ['multi', 'wide', 'slow', 'fire', 'life'] : ['multi', 'wide', 'slow', 'fire', 'multi']) });
+    g.fx.shake(2 + Math.min(4, combo * .4));
+  } else Kit.sfx('hit');
+}
+function step(dt, t) {
+  const { ctx, W, H } = g, py = H - 54, ms = dt * 16.67;
+  if (Kit.keys.ArrowLeft) pad.x -= 10 * dt;
+  if (Kit.keys.ArrowRight) pad.x += 10 * dt;
+  pad.w += (pad.tw - pad.w) * .15; pad.x = Kit.clamp(pad.x, pad.w / 2, W - pad.w / 2); pad.hit *= .85;
+  slowT -= ms; fireT -= ms; clearT -= ms;
+  if (alive && clearT <= 0) {
     if (held) { balls[0].x = pad.x; balls[0].y = py - 10; }
     for (const b of balls) {
-      for (let s = 0; s < 2; s++) {              // 반 칸씩 두 번 움직여서 벽돌을 뚫고 지나가지 않게
-        b.x += b.vx * dt / 2; b.y += b.vy * dt / 2;
-        if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); }
-        if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); }
-        if (b.y < b.r + 40) { b.y = b.r + 40; b.vy = Math.abs(b.vy); }
-        if (b.vy > 0 && b.y + b.r > py && b.y < py + 12 && Math.abs(b.x - pad.x) < pad.w / 2 + b.r) {
-          const sp = Math.hypot(b.vx, b.vy), a = (b.x - pad.x) / (pad.w / 2) * 1.05;
-          b.vx = sp * Math.sin(a); b.vy = -sp * Math.cos(a); Kit.beep(440, 40);
+      // 속도를 맞춰 주고 여러 번 나눠 움직여서 벽돌을 뚫지 않게
+      const sp = Math.hypot(b.vx, b.vy); if (sp > 0) { const want = speed(); b.vx *= want / sp; b.vy *= want / sp; }
+      const n = 4;
+      for (let s = 0; s < n; s++) {
+        b.x += b.vx * dt / n; b.y += b.vy * dt / n;
+        if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); Kit.sfx('tick'); }
+        if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); Kit.sfx('tick'); }
+        if (b.y < b.r + 44) { b.y = b.r + 44; b.vy = Math.abs(b.vy); Kit.sfx('tick'); }
+        if (b.vy > 0 && b.y + b.r > py && b.y < py + 14 && Math.abs(b.x - pad.x) < pad.w / 2 + b.r) {
+          const sp2 = Math.hypot(b.vx, b.vy), a = Kit.clamp((b.x - pad.x) / (pad.w / 2), -1, 1) * 1.05;
+          b.vx = sp2 * Math.sin(a); b.vy = -sp2 * Math.cos(a); combo = 0; pad.hit = 1; Kit.sfx('pop');
+          g.fx.burst(b.x, py, { n: 6, color: '#fde047', speed: 3, angle: -Math.PI / 2, spread: 2 });
         }
         for (const k of bricks) {
           if (k.hp <= 0 || b.x + b.r < k.x || b.x - b.r > k.x + k.w || b.y + b.r < k.y || b.y - b.r > k.y + k.h) continue;
-          const ox = Math.min(b.x + b.r - k.x, k.x + k.w - (b.x - b.r)), oy = Math.min(b.y + b.r - k.y, k.y + k.h - (b.y - b.r));
-          if (ox < oy) b.vx = -b.vx; else b.vy = -b.vy;
-          k.hp--; score += 10 * level; Kit.stat('점수', score); Kit.beep(700 + Math.random() * 300, 40, 'square');
-          if (k.hp <= 0 && Math.random() < .12) items.push({ x: k.x + k.w / 2, y: k.y, kind: Math.random() < .5 ? 'multi' : 'wide' });
+          if (!(fireT > 0 && !k.solid)) {
+            const ox = Math.min(b.x + b.r - k.x, k.x + k.w - (b.x - b.r)), oy = Math.min(b.y + b.r - k.y, k.y + k.h - (b.y - b.r));
+            if (ox < oy) { b.vx = -b.vx; b.x += Math.sign(b.vx) * ox; } else { b.vy = -b.vy; b.y += Math.sign(b.vy) * oy; }
+          }
+          hitBrick(k, b);
           break;
         }
       }
+      if (b.vy !== 0 && Math.abs(b.vy) < 1.2) b.vy = Math.sign(b.vy) * 1.2;   // 옆으로만 도는 공 막기
     }
+    if (!held) for (const b of balls) trail.push({ x: b.x, y: b.y, l: 1 });
     balls = balls.filter(b => b.y < H + 20);
     if (!balls.length) {
-      lives--; Kit.beep(150, 300, 'sawtooth');
-      if (lives <= 0) { alive = false; setTimeout(() => Kit.over(score, `${level}단계까지 갔어요.`), 500); } else reset();
+      lives--; Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives))); Kit.sfx('bad'); Kit.vibrate(120); g.fx.shake(10); g.fx.flash('#ff3b3b', .3);
+      if (lives <= 0) { alive = false; Kit.wait(700, () => Kit.over(score, `${level}단계까지 갔어요`, { stats: [['최대 콤보', best], ['단계', level]] })); } else { pad.tw = base(); reset(); }
     }
     for (const it of items) {
-      it.y += 3 * dt;
-      if (it.y > py - 10 && it.y < py + 14 && Math.abs(it.x - pad.x) < pad.w / 2) {
-        it.got = true; Kit.beep(1000, 120, 'triangle');
-        if (it.kind === 'wide') pad.w = Math.min(g.W * .5, pad.w * 1.3);
-        else balls = balls.concat(balls.slice(0, 2).map(b => ({ ...b, vx: -b.vx || 3, vy: -Math.abs(b.vy) || -5 })));
+      it.y += 2.6 * dt;
+      if (it.y > py - 12 && it.y < py + 16 && Math.abs(it.x - pad.x) < pad.w / 2 + 10) {
+        it.got = true; Kit.sfx('power'); g.fx.text(it.x, py - 30, ITEMS[it.kind].t, { color: ITEMS[it.kind].c, size: 24 }); g.fx.ring(it.x, py, { color: ITEMS[it.kind].c, max: 70 });
+        if (it.kind === 'wide') pad.tw = Math.min(W * .5, pad.tw * 1.35);
+        if (it.kind === 'slow') slowT = 8000;
+        if (it.kind === 'fire') fireT = 6000;
+        if (it.kind === 'life') { lives = Math.min(5, lives + 1); Kit.stat('목숨', '❤️'.repeat(lives)); }
+        if (it.kind === 'multi') balls = balls.concat(balls.slice(0, 3).flatMap(b => [-.5, .5].map(a => { const s = Math.hypot(b.vx, b.vy) || speed(), an = Math.atan2(b.vy || -1, b.vx) + a; return { ...b, vx: Math.cos(an) * s, vy: Math.sin(an) * s }; }))).slice(0, 12);
       }
     }
     items = items.filter(it => !it.got && it.y < H);
-    if (!bricks.some(k => k.hp > 0)) { level++; score += 500; pad.w = Math.min(110, g.W * .25); build(); reset(); Kit.beep(1300, 300, 'triangle'); }
+    if (!bricks.some(k => k.hp > 0 && !k.solid)) {
+      level++; const bonus = 300 * level + lives * 100; score += bonus; Kit.stat('점수', score);
+      Kit.sfx('levelup'); g.fx.flash('#fff', .4); clearT = 1400;
+      g.fx.text(W / 2, H * .45, `${level - 1}단계 클리어! +${bonus}`, { color: '#ffd166', size: 30, decay: .012 });
+      pad.tw = base(); build(); reset();
+    }
   }
-  ctx.fillStyle = Kit.dark() ? '#0b0620' : '#1e293b'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#fff'; ctx.font = '18px Jua, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText(`점수 ${score}   ${'❤️'.repeat(Math.max(0, lives))}`, 12, 22);
-  for (const k of bricks) if (k.hp > 0) { ctx.fillStyle = k.hp > 1 ? '#cbd5e1' : k.color; ctx.fillRect(k.x, k.y, k.w, k.h); ctx.fillStyle = '#fff3'; ctx.fillRect(k.x, k.y, k.w, 4); }
-  ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(pad.x - pad.w / 2, py, pad.w, 12, 6) : ctx.rect(pad.x - pad.w / 2, py, pad.w, 12); ctx.fill();
-  ctx.fillStyle = '#fff'; for (const b of balls) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); }
-  ctx.font = '22px sans-serif'; ctx.textAlign = 'center';
-  for (const it of items) ctx.fillText(it.kind === 'wide' ? '↔️' : '⚪', it.x, it.y);
-  if (held && alive) { ctx.fillStyle = '#fff'; ctx.font = '20px Jua, sans-serif'; ctx.fillText('눌러서 공 발사', W / 2, H * .6); }
+  // ---- 그리기
+  const dark = Kit.dark();
+  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#1a0b3d', '#05030f'] : ['#1e3a8a', '#0f172a']); ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = (t / 40) % 32; y < H; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  for (const k of bricks) {
+    if (k.hp <= 0) continue;
+    k.wob *= .85; const wx = Math.sin(t / 30) * k.wob * 2;
+    const light = k.solid ? 70 : 55 + (k.max > 1 ? (1 - k.hp / k.max) * -10 : 0);
+    ctx.fillStyle = k.solid ? D.vgrad(ctx, k.y, k.y + k.h, ['#e2e8f0', '#64748b']) : D.vgrad(ctx, k.y, k.y + k.h, [`hsl(${k.hue} 90% ${light + 15}%)`, `hsl(${k.hue} 80% ${light - 10}%)`]);
+    D.shadow(ctx, k.solid ? 0 : 12, `hsl(${k.hue} 90% 55% / .6)`); D.rr(ctx, k.x + wx, k.y, k.w, k.h, 5); ctx.fill(); D.noShadow(ctx);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; D.rr(ctx, k.x + wx + 3, k.y + 2, k.w - 6, k.h * .3, 3); ctx.fill();
+    if (k.max > 1 && !k.solid) { ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1.5; for (let i = 0; i < k.max - k.hp; i++) { ctx.beginPath(); ctx.moveTo(k.x + k.w * (.3 + i * .25), k.y + 3); ctx.lineTo(k.x + k.w * (.4 + i * .2), k.y + k.h - 3); ctx.stroke(); } }
+    if (k.solid) { ctx.fillStyle = '#475569'; for (const dx of [6, k.w - 6]) { ctx.beginPath(); ctx.arc(k.x + dx, k.y + k.h / 2, 2.5, 0, 7); ctx.fill(); } }
+  }
+  for (const it of items) {
+    const c = ITEMS[it.kind].c; D.shadow(ctx, 14, c); ctx.fillStyle = c; D.rr(ctx, it.x - 18, it.y - 10, 36, 20, 10); ctx.fill(); D.noShadow(ctx);
+    D.text(ctx, { multi: '●●●', wide: '⟷', slow: '◷', fire: '🔥', life: '♥' }[it.kind], it.x, it.y + 1, 14, '#fff');
+  }
+  // 공 자취
+  for (let i = trail.length - 1; i >= 0; i--) { const p = trail[i]; p.l -= .08 * Math.max(dt, .3); if (p.l <= 0) { trail.splice(i, 1); continue; } ctx.globalAlpha = p.l * .5; ctx.fillStyle = fireT > 0 ? '#ff6b35' : '#a5f3fc'; ctx.beginPath(); ctx.arc(p.x, p.y, 7 * p.l, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const b of balls) { D.shadow(ctx, 16, fireT > 0 ? '#ff6b35' : '#a5f3fc'); ctx.fillStyle = fireT > 0 ? D.rgrad(ctx, b.x - 2, b.y - 2, 1, b.r, ['#fff7ad', '#ff6b35']) : D.rgrad(ctx, b.x - 2, b.y - 2, 1, b.r, ['#fff', '#a5f3fc']); ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); D.noShadow(ctx); }
+  // 판
+  const ph = 14 - pad.hit * 4;
+  D.shadow(ctx, 18, '#fde047aa'); ctx.fillStyle = D.vgrad(ctx, py, py + ph, ['#fef08a', '#f59e0b']); D.rr(ctx, pad.x - pad.w / 2, py + pad.hit * 3, pad.w, ph, 7); ctx.fill(); D.noShadow(ctx);
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; D.rr(ctx, pad.x - pad.w / 2 + 6, py + 2 + pad.hit * 3, pad.w - 12, 3, 2); ctx.fill();
+  // 위쪽 정보
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(0, 0, W, 40);
+  D.text(ctx, `${level}단계`, 12, 21, 18, '#fff', { align: 'left' });
+  const effs = [slowT > 0 && '◷ 느리게', fireT > 0 && '🔥 불공'].filter(Boolean).join('  ');
+  if (effs) D.text(ctx, effs, W - 12, 21, 16, '#ffd166', { align: 'right' });
+  if (combo > 2) D.text(ctx, `콤보 ×${Math.min(8, combo)}`, W / 2, 21, 18, '#ffd166');
+  if (held && alive && clearT <= 0) D.text(ctx, '눌러서 공 발사', W / 2, H * .62 + Math.sin(t / 200) * 4, 22, '#fff', { stroke: '#0008' });
 }
 Kit.setup({ countdown: true, game: 'breakout', title: '벽돌 깨기', emoji: '🧱', unit: '점',
-  help: '판을 손가락(마우스)이나 ←→ 키로 움직여 공을 튕기세요. 벽돌을 다 깨면 다음 단계! ↔️는 판 늘리기, ⚪는 공 늘리기. 공을 3번 놓치면 끝나요.', onStart: start });
+  help: '판을 움직여 공을 튕기고 벽돌을 모두 깨세요. 공을 3번 놓치면 끝!',
+  tips: ['손가락·마우스 또는 ←→ 키로 판 움직이기, 눌러서 발사', '판에 닿기 전에 벽돌을 연달아 깨면 콤보 점수 최대 8배', '아이템: ●●● 공 늘리기 · ⟷ 판 길게 · ◷ 느리게 · 🔥 불공 · ♥ 목숨', '회색 철 벽돌은 깨지지 않아요'], onStart: start });
 </script>
 </body>
 </html>
