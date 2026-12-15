@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>블록 채우기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{display:grid;gap:14px;justify-items:center;touch-action:none;user-select:none;-webkit-user-select:none}
+#board{--c:min(10.6vw,6.4vh,52px);display:grid;grid-template-columns:repeat(8,var(--c));grid-auto-rows:var(--c);gap:3px;padding:8px;border-radius:16px;background:#2a2350;box-shadow:inset 0 0 0 3px #3b3270,0 10px 24px #0003;position:relative}
+.cell{border-radius:6px;background:#3a3168}
+.cell.f{box-shadow:inset 0 -4px 0 #0003,inset 0 3px 0 #fff5}
+.cell.ok{background:#ffffff55}
+.cell.bad{background:#ff4d4d55}
+.cell.will{filter:brightness(1.35)}
+.cell.boom{animation:boom .32s ease-out}
+@keyframes boom{0%{transform:scale(1);filter:brightness(2)}100%{transform:scale(.2);opacity:.1}}
+#tray{display:flex;gap:10px;justify-content:space-around;align-items:center;width:min(94vw,470px);min-height:min(34vw,130px)}
+.slot{flex:1;display:flex;justify-content:center;align-items:center;height:min(34vw,130px);border-radius:14px;cursor:grab;touch-action:none}
+.slot.used{visibility:hidden}
+.slot.dead .piece{opacity:.3}
+.piece{display:grid;gap:2px;pointer-events:none}
+.piece i{border-radius:4px;box-shadow:inset 0 -3px 0 #0003,inset 0 2px 0 #fff5}
+#drag{position:fixed;left:0;top:0;pointer-events:none;z-index:50;display:grid;gap:3px;opacity:.92;filter:drop-shadow(0 8px 10px #0005)}
+#drag i{border-radius:6px;box-shadow:inset 0 -4px 0 #0003,inset 0 3px 0 #fff5}
+#pop{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:clamp(26px,8vw,42px);color:#fff;text-shadow:0 3px 0 #0006,0 0 18px #ffd84d;pointer-events:none;white-space:nowrap;opacity:0}
+#pop.show{animation:pop 1s ease-out}
+@keyframes pop{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}20%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-90%) scale(1)}}
+#tip{font-size:15px;opacity:.75;text-align:center}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+const N = 8;
+const COLORS = ['#ff5d73', '#ffb020', '#ffe14d', '#3ddc84', '#29c5f6', '#6c7bff', '#c06cff', '#ff7ad9'];
+// 조각 모양: [행, 열] 목록. 앞쪽 숫자는 나올 비율
+const SHAPES = [
+  [3, [[0, 0]]],
+  [5, [[0, 0], [0, 1]]], [5, [[0, 0], [1, 0]]],
+  [5, [[0, 0], [0, 1], [0, 2]]], [5, [[0, 0], [1, 0], [2, 0]]],
+  [3, [[0, 0], [0, 1], [0, 2], [0, 3]]], [3, [[0, 0], [1, 0], [2, 0], [3, 0]]],
+  [2, [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]]], [2, [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]],
+  [6, [[0, 0], [0, 1], [1, 0], [1, 1]]],
+  [2, [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]]],
+  [2, [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]], [2, [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]]],
+  [4, [[0, 0], [1, 0], [1, 1]]], [4, [[0, 1], [1, 0], [1, 1]]], [4, [[0, 0], [0, 1], [1, 0]]], [4, [[0, 0], [0, 1], [1, 1]]],
+  [3, [[0, 0], [1, 0], [2, 0], [2, 1]]], [3, [[0, 1], [1, 1], [2, 1], [2, 0]]], [3, [[0, 0], [0, 1], [0, 2], [1, 0]]], [3, [[0, 0], [0, 1], [0, 2], [1, 2]]],
+  [3, [[0, 0], [0, 1], [0, 2], [1, 1]]], [3, [[0, 1], [1, 0], [1, 1], [1, 2]]],
+  [3, [[0, 0], [0, 1], [1, 1], [1, 2]]], [3, [[0, 1], [0, 2], [1, 0], [1, 1]]],
+  [2, [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]]], [2, [[0, 2], [1, 2], [2, 0], [2, 1], [2, 2]]],
+];
+const TOTAL = SHAPES.reduce((s, x) => s + x[0], 0);
+let grid, tray, score, streak, alive, drag = null, cellPx = 40;
+
+const $ = id => document.getElementById(id);
+const size = cells => [Math.max(...cells.map(c => c[0])) + 1, Math.max(...cells.map(c => c[1])) + 1];
+function randomPiece() {
+  let r = Math.random() * TOTAL;
+  for (const [w, cells] of SHAPES) { if ((r -= w) < 0) return { cells, color: COLORS[Math.random() * COLORS.length | 0] }; }
+  return { cells: SHAPES[0][1], color: COLORS[0] };
+}
+const fits = (cells, r, c) => cells.every(([dr, dc]) => r + dr >= 0 && r + dr < N && c + dc >= 0 && c + dc < N && !grid[(r + dr) * N + c + dc]);
+const canPlaceAnywhere = p => { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (fits(p.cells, r, c)) return true; return false; };
+
+function newTray() {
+  // 새 조각 3개. 판이 막혀 있으면 적어도 하나는 놓을 수 있는 조각이 나오도록 몇 번 다시 뽑아요.
+  for (let t = 0; t < 30; t++) {
+    tray = [randomPiece(), randomPiece(), randomPiece()];
+    if (tray.some(canPlaceAnywhere)) return;
+  }
+}
+
+function start() {
+  $('stage').innerHTML = '<div id="wrap"><div id="board" aria-label="8×8 블록 판"><div id="pop"></div></div><div id="tray"></div><div id="tip">조각을 끌어다 판에 놓아요. 가로나 세로 한 줄을 꽉 채우면 사라져요!</div></div>';
+  grid = Array(N * N).fill(null); score = 0; streak = 0; alive = true;
+  const b = $('board');
+  for (let i = 0; i < N * N; i++) { const d = document.createElement('div'); d.className = 'cell'; b.appendChild(d); }
+  newTray(); draw(); drawTray();
+  Kit.stat('점수', 0);
+}
+
+function cellsEl() { return [...document.querySelectorAll('#board .cell')]; }
+function draw() {
+  cellsEl().forEach((el, i) => {
+    el.className = 'cell' + (grid[i] ? ' f' : '');
+    el.style.background = grid[i] || '';
+  });
+}
+function pieceHtml(p, px, gap) {
+  const [h, w] = size(p.cells);
+  return `<div class="piece" style="grid-template-columns:repeat(${w},${px}px);grid-auto-rows:${px}px;gap:${gap}px">` +
+    Array.from({ length: h * w }, (_, k) => {
+      const on = p.cells.some(([r, c]) => r === (k / w | 0) && c === k % w);
+      return `<i style="${on ? 'background:' + p.color : 'visibility:hidden'}"></i>`;
+    }).join('') + '</div>';
+}
+function drawTray() {
+  const t = $('tray'); t.innerHTML = '';
+  tray.forEach((p, k) => {
+    const s = document.createElement('div');
+    s.className = 'slot' + (p ? '' : ' used') + (p && !canPlaceAnywhere(p) ? ' dead' : '');
+    if (p) { const [h, w] = size(p.cells); const px = Math.min(22, Math.floor(110 / Math.max(h, w, 3))); s.innerHTML = pieceHtml(p, px, 2); }
+    s.onpointerdown = e => p && alive && beginDrag(e, k);
+    t.appendChild(s);
+  });
+}
+
+function beginDrag(e, k) {
+  e.preventDefault();
+  const first = cellsEl()[0].getBoundingClientRect();
+  cellPx = first.width;
+  const p = tray[k], d = document.createElement('div');
+  d.id = 'drag';
+  const [h, w] = size(p.cells);
+  d.style.gridTemplateColumns = `repeat(${w},${cellPx}px)`; d.style.gridAutoRows = cellPx + 'px';
+  d.innerHTML = Array.from({ length: h * w }, (_, q) => {
+    const on = p.cells.some(([r, c]) => r === (q / w | 0) && c === q % w);
+    return `<i style="${on ? 'background:' + p.color : 'visibility:hidden'}"></i>`;
+  }).join('');
+  document.body.appendChild(d);
+  // 손가락에 가리지 않게 조각을 손가락보다 위에 띄워요
+  const lift = e.pointerType === 'mouse' ? 0 : cellPx * 1.6;
+  drag = { k, p, el: d, w: w * (cellPx + 3) - 3, h: h * (cellPx + 3) - 3, lift, spot: null };
+  $('tray').children[k].style.visibility = 'hidden';
+  moveDrag(e);
+  addEventListener('pointermove', moveDrag);
+  addEventListener('pointerup', endDrag, { once: true });
+  addEventListener('pointercancel', endDrag, { once: true });
+}
+function moveDrag(e) {
+  if (!drag) return;
+  const x = e.clientX - drag.w / 2, y = e.clientY - drag.h / 2 - drag.lift;
+  drag.el.style.transform = `translate(${x}px,${y}px)`;
+  const r0 = cellsEl()[0].getBoundingClientRect(), step = cellPx + 3;
+  const c = Math.round((x - r0.left) / step), r = Math.round((y - r0.top) / step);
+  const inside = r > -2 && c > -2 && r < N + 1 && c < N + 1;
+  drag.spot = inside ? { r, c, ok: fits(drag.p.cells, r, c) } : null;
+  preview();
+}
+function preview() {
+  const els = cellsEl();
+  els.forEach((el, i) => { el.classList.remove('ok', 'bad', 'will'); if (!grid[i]) el.style.background = ''; });
+  if (!drag || !drag.spot) return;
+  const { r, c, ok } = drag.spot;
+  if (!ok) return;
+  const test = grid.slice();
+  for (const [dr, dc] of drag.p.cells) { const i = (r + dr) * N + c + dc; els[i].classList.add('ok'); test[i] = drag.p.color; }
+  for (const i of fullLines(test)) { els[i].classList.add('will'); if (!grid[i]) els[i].style.background = drag.p.color; }
+}
+function fullLines(g) {
+  const out = new Set();
+  for (let r = 0; r < N; r++) if ([...Array(N)].every((_, c) => g[r * N + c])) for (let c = 0; c < N; c++) out.add(r * N + c);
+  for (let c = 0; c < N; c++) if ([...Array(N)].every((_, r) => g[r * N + c])) for (let r = 0; r < N; r++) out.add(r * N + c);
+  return out;
+}
+function countLines(g) {
+  let n = 0;
+  for (let r = 0; r < N; r++) if ([...Array(N)].every((_, c) => g[r * N + c])) n++;
+  for (let c = 0; c < N; c++) if ([...Array(N)].every((_, r) => g[r * N + c])) n++;
+  return n;
+}
+function endDrag() {
+  removeEventListener('pointermove', moveDrag);
+  if (!drag) return;
+  const { k, p, spot } = drag;
+  drag.el.remove(); drag = null; preview();
+  if (spot && spot.ok) place(k, p, spot.r, spot.c);
+  else { $('tray').children[k].style.visibility = ''; Kit.beep(160, 60, 'square'); }
+}
+
+function place(k, p, r, c) {
+  for (const [dr, dc] of p.cells) grid[(r + dr) * N + c + dc] = p.color;
+  tray[k] = null;
+  let gained = p.cells.length;
+  const lines = countLines(grid), gone = [...fullLines(grid)].map(i => [i, grid[i]]);
+  if (lines) {
+    streak++;
+    gained += Math.round(10 * lines * lines * (1 + (streak - 1) * 0.5));
+    gone.forEach(([i]) => grid[i] = null);
+    const clean = grid.every(v => !v);
+    if (clean) gained += 300;
+    say(clean ? '✨ 판 전체 정리! +300' : (lines >= 2 ? `${lines}줄!` : '좋아요!') + (streak > 1 ? ` 콤보 ${streak}` : ''));
+    Kit.beep(520 + Math.min(lines, 5) * 90 + Math.min(streak, 8) * 30, 120, 'triangle');
+  } else {
+    streak = 0;
+    Kit.beep(380, 40, 'sine');
+  }
+  maxStreak = Math.max(maxStreak, streak);
+  score += gained;
+  Kit.stat('점수', score.toLocaleString('ko-KR'));
+  draw();
+  if (lines) {
+    const els = cellsEl();
+    gone.forEach(([i, col]) => { els[i].style.background = col; els[i].classList.add('f', 'boom'); });
+    setTimeout(draw, 330);
+  }
+  if (tray.every(x => !x)) newTray();
+  drawTray();
+  if (!tray.some(x => x && canPlaceAnywhere(x))) {
+    alive = false;
+    setTimeout(() => { say('더 놓을 곳이 없어요'); }, 350);
+    setTimeout(() => Kit.over(score, `최고 콤보 ${maxStreak}`), 1500);
+  }
+}
+let maxStreak = 0;
+function say(t) { const e = $('pop'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
+
+Kit.setup({ game: 'blocks', title: '블록 채우기', emoji: '🟦', unit: '점',
+  help: '아래 조각 3개를 끌어다 8×8 판에 놓아요. 가로나 세로 한 줄이 꽉 차면 사라지고 점수를 받아요. 여러 줄을 한꺼번에, 또는 연달아 지우면 콤보 점수! 놓을 곳이 없으면 끝나요.',
+  onStart: () => { maxStreak = 0; start(); } });
+</script>
+</body>
+</html>
