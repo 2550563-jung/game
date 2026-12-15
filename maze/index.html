@@ -7,10 +7,12 @@
 <link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 <style>
-#pad{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,52px);gap:4px;opacity:.85}
-#pad button{height:52px;border-radius:12px;border:0;background:var(--card);color:inherit;font-size:22px;box-shadow:0 2px 6px #0003}
-#time{position:absolute;top:6px;left:12px;right:12px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;z-index:2}
-#time i{display:block;height:100%;background:var(--accent)}
+#pad{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,56px);gap:6px;z-index:3}
+#pad button{height:56px;border-radius:16px;border:0;background:linear-gradient(#ffffffee,#e9e3ffdd);color:#3b2f7a;font-size:22px;font-weight:900;box-shadow:0 4px 0 #0002,0 6px 14px #0002;touch-action:manipulation}
+#pad button:active{transform:translateY(3px);box-shadow:0 1px 0 #0002}
+#hint{position:absolute;left:12px;bottom:12px;z-index:3;height:56px;padding:0 16px;border-radius:16px;border:0;background:linear-gradient(#fde68a,#f59e0b);color:#5b3a00;font:900 16px Jua,sans-serif;box-shadow:0 4px 0 #0002,0 6px 14px #0002}
+#hint:disabled{filter:grayscale(1);opacity:.5}
+html[data-theme=dark] #pad button{background:linear-gradient(#2c2458,#1d1740);color:#e9ddff}
 </style>
 </head>
 <body>
@@ -18,76 +20,156 @@
 <script src="../hub.js"></script>
 <script src="../kit.js"></script>
 <script>
-const LEN = 90000, D = { U: [0, -1, 1, 4], R: [1, 0, 2, 8], D: [0, 1, 4, 1], L: [-1, 0, 8, 2] }; // dx, dy, 이 칸의 열린 벽, 옆 칸의 열린 벽
-let g, n, open, me, goal, solved, deadline, alive, trail, touch;
+const LEN = 90, D = { U: [0, -1, 1, 4], R: [1, 0, 2, 8], D: [0, 1, 4, 1], L: [-1, 0, 8, 2] };
+const { rr, vgrad, rgrad, text, shadow, noShadow } = Kit.draw;
+let g, n, open, me, goal, solved, left, alive, trail, touch, path, pos, queue, cheese, hints, hintPath, hintT, appear, lastTick, eaten, facing;
 function start() {
   g = Kit.canvas('미로, 밀어서 움직이기');
   const st = document.getElementById('stage');
-  st.insertAdjacentHTML('beforeend', '<div id="time"><i></i></div><div id="pad"><span></span><button data-d="U">⬆️</button><span></span><button data-d="L">⬅️</button><button data-d="D">⬇️</button><button data-d="R">➡️</button></div>');
-  document.getElementById('pad').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.d); };
+  st.insertAdjacentHTML('beforeend', '<button id="hint">💡 힌트 2</button><div id="pad"><span></span><button data-d="U">▲</button><span></span><button data-d="L">◀</button><button data-d="D">▼</button><button data-d="R">▶</button></div>');
+  document.getElementById('pad').onpointerdown = e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); go(b.dataset.d); } };
+  document.getElementById('hint').onclick = useHint;
   g.cv.onpointerdown = e => touch = g.pos(e);
-  g.cv.onpointerup = e => { if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) > 20) go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); };
-  solved = 0; alive = true; deadline = performance.now() + LEN;
-  Kit.stat('탈출', 0);
+  g.cv.onpointerup = e => { if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) > 18) go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); };
+  solved = 0; eaten = 0; alive = true; left = LEN; hints = 2; lastTick = 99; facing = 1;
+  Kit.stat('탈출', 0); Kit.stat('🧀', 0);
   make();
   Kit.loop(step);
 }
-addEventListener('keydown', e => { const d = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[e.key]; if (d && g && alive) { e.preventDefault(); go(d); } });
+addEventListener('keydown', e => { const d = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R', w: 'U', s: 'D', a: 'L', d: 'R' }[e.key]; if (d && g && alive && Kit.playing) { e.preventDefault(); go(d); } if (e.key === 'h' && alive) useHint(); });
 function make() {
-  n = Math.min(21, 6 + solved * 2);
+  n = Math.min(21, 7 + solved * 2);
   open = Array(n * n).fill(0);
   const seen = new Set([0]), st = [0];
-  while (st.length) {                                // 막다른 길까지 파고 되돌아오는 방식(항상 길이 하나뿐인 미로)
+  while (st.length) {
     const c = st[st.length - 1], x = c % n, y = c / n | 0;
     const opts = Object.values(D).filter(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < n && y + dy < n && !seen.has((y + dy) * n + x + dx));
     if (!opts.length) { st.pop(); continue; }
     const [dx, dy, a, b] = opts[Math.random() * opts.length | 0], nc = (y + dy) * n + x + dx;
     open[c] |= a; open[nc] |= b; seen.add(nc); st.push(nc);
   }
-  me = 0; goal = n * n - 1; trail = [0];
+  // 큰 미로는 벽 몇 개를 더 뚫어서 길을 여러 개로
+  for (let k = 0; k < n * n / 14; k++) {
+    const c = Math.random() * n * n | 0, x = c % n, y = c / n | 0;
+    if (x < n - 1 && Math.random() < .5) { open[c] |= 2; open[c + 1] |= 8; } else if (y < n - 1) { open[c] |= 4; open[c + n] |= 1; }
+  }
+  me = 0; goal = n * n - 1; trail = new Map([[0, 1]]); pos = { x: 0, y: 0 }; path = []; queue = null; hintPath = null; appear = 0;
+  // 막다른 칸에 치즈 놓기
+  const ends = []; for (let c = 1; c < n * n - 1; c++) if ([1, 2, 4, 8].filter(b => open[c] & b).length === 1) ends.push(c);
+  cheese = new Set(Kit.shuffle(ends).slice(0, Math.min(4, 1 + solved)));
 }
 function go(dir) {
-  if (!alive) return;
+  if (!alive || !Kit.playing) return;
+  if (path.length) { queue = dir; return; }
   const [dx, dy, a] = D[dir];
-  let moved = false;
-  // 갈림길이나 막다른 곳이 나올 때까지 미끄러지듯 이동
-  while (open[me] & a) {
-    me = me + dy * n + dx; trail.push(me); moved = true;
-    const exits = [1, 2, 4, 8].filter(b => open[me] & b).length;
-    if (me === goal || exits !== 2 || !(open[me] & a)) break;
+  if (dx) facing = dx;
+  let c = me, moved = [];
+  while (open[c] & a) {
+    c = c + dy * n + dx; moved.push(c);
+    const exits = [1, 2, 4, 8].filter(b => open[c] & b).length;
+    if (c === goal || cheese.has(c) || exits !== 2 || !(open[c] & a)) break;
   }
-  if (!moved) return Kit.beep(150, 40, 'square');
-  Kit.beep(500, 30);
-  if (me === goal) {
-    solved++; Kit.stat('탈출', solved); deadline += 8000; Kit.beep(1100, 250, 'triangle');
-    make();
+  if (!moved.length) { Kit.sfx('error'); const p = cellXY(me); g.fx.shake(3); g.fx.burst(p.x + dx * L.cell / 2, p.y + dy * L.cell / 2, { n: 5, color: '#a78bfa', speed: 2, gravity: 0 }); return; }
+  Kit.sfx('whoosh');
+  path = moved;
+}
+function useHint() {
+  if (!alive || !hints || !Kit.playing) return;
+  hints--; document.getElementById('hint').textContent = '💡 힌트 ' + hints; document.getElementById('hint').disabled = !hints;
+  const prev = new Map([[me, -1]]), q = [me];
+  while (q.length) { const c = q.shift(); if (c === goal) break; for (const [dx, dy, a] of Object.values(D)) if (open[c] & a) { const nc = c + dy * n + dx; if (!prev.has(nc)) { prev.set(nc, c); q.push(nc); } } }
+  hintPath = []; for (let c = goal; c !== -1; c = prev.get(c)) hintPath.push(c);
+  hintT = 3; Kit.sfx('power');
+}
+let L = { cell: 10, ox: 0, oy: 0, size: 0 };
+const cellXY = c => ({ x: L.ox + (c % n + .5) * L.cell, y: L.oy + ((c / n | 0) + .5) * L.cell });
+function arrive(c) {
+  me = c; trail.set(c, 1);
+  if (cheese.has(c)) {
+    cheese.delete(c); eaten++; left += 3; Kit.stat('🧀', eaten);
+    const p = cellXY(c); g.fx.burst(p.x, p.y, { n: 12, color: ['#facc15', '#fde68a'], speed: 3 }); g.fx.text(p.x, p.y - 10, '+3초', { color: '#facc15', size: 20 }); Kit.sfx('coin');
+  }
+  if (c === goal) {
+    solved++; Kit.stat('탈출', solved); const bonus = 8; left += bonus;
+    const p = cellXY(c); g.fx.burst(p.x, p.y, { n: 40, color: ['#22d3ee', '#a78bfa', '#facc15', '#fff'], speed: 6 }); g.fx.ring(p.x, p.y, { color: '#a78bfa', max: 90 });
+    g.fx.text(g.W / 2, g.H * .35, `탈출 ${solved}! +${bonus}초`, { color: '#fff', size: 30, decay: .012 });
+    Kit.sfx(solved % 5 ? 'levelup' : 'win'); if (solved % 5 === 0) Kit.confetti(60);
+    path = []; queue = null; make(); return;
   }
 }
-function step() {
+function step(dt) {
   const { ctx, W, H } = g, dark = Kit.dark();
-  const left = Math.max(0, deadline - performance.now());
-  document.querySelector('#time i').style.width = Math.min(100, left / LEN * 100) + '%';
-  if (alive && left <= 0) { alive = false; Kit.over(solved, `미로 ${solved}개 탈출!`); }
-  const size = Math.min(W - 16, H - 150), cell = size / n, ox = (W - size) / 2, oy = Math.max(20, (H - 130 - size) / 2 + 10);
-  ctx.fillStyle = dark ? '#0b0620' : '#fdf6ec'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = dark ? '#1a1238' : '#fff'; ctx.fillRect(ox, oy, size, size);
-  ctx.fillStyle = dark ? '#ff4fd833' : '#2457f522';
-  for (const c of trail) ctx.fillRect(ox + (c % n) * cell, oy + (c / n | 0) * cell, cell, cell);
-  ctx.strokeStyle = dark ? '#a78bfa' : '#2a2118'; ctx.lineWidth = Math.max(2, cell * .12); ctx.lineCap = 'round'; ctx.beginPath();
+  if (alive && dt) {
+    left -= dt / 60;
+    const s = Math.ceil(left); if (left < 10 && s !== lastTick && s > 0) { lastTick = s; Kit.sfx('tick'); }
+    if (left <= 0) { left = 0; alive = false; Kit.sfx('lose'); Kit.over(solved, `미로 ${solved}개 탈출!`, { stats: [['먹은 치즈', eaten + '개'], ['가장 큰 미로', n + '×' + n]] }); }
+    if (hintPath && (hintT -= dt / 60) <= 0) hintPath = null;
+    // 미끄러지듯 이동
+    let sp = .34 * dt;
+    while (path.length && sp > 0) {
+      const tx = path[0] % n, ty = path[0] / n | 0, dx = tx - pos.x, dy = ty - pos.y, d = Math.hypot(dx, dy);
+      if (d <= sp) { pos.x = tx; pos.y = ty; sp -= d; const c = path.shift(); trail.set(c, 1); if (!path.length) { arrive(c); if (queue && alive) { const q = queue; queue = null; go(q); } } else if (cheese.has(c)) { path = []; arrive(c); } }
+      else { pos.x += dx / d * sp; pos.y += dy / d * sp; sp = 0; }
+    }
+  }
+  appear = Math.min(1, appear + .06 * (dt || 1));
+  const top = 30, bot = 92;
+  const size = Math.min(W - 20, H - top - bot - 10), cell = size / n, ox = (W - size) / 2, oy = top + Math.max(0, (H - top - bot - size) / 2);
+  L = { cell, ox, oy, size };
+  // 배경
+  ctx.fillStyle = vgrad(ctx, 0, H, dark ? ['#0b0620', '#1a1040'] : ['#fdf6ec', '#efe4ff']); ctx.fillRect(0, 0, W, H);
+  // 시간 막대
+  const pct = Math.min(1, left / LEN), low = left < 10;
+  rr(ctx, 14, 10, W - 28, 12, 6); ctx.fillStyle = dark ? '#ffffff18' : '#00000012'; ctx.fill();
+  if (pct > 0) { rr(ctx, 14, 10, (W - 28) * pct, 12, 6); ctx.fillStyle = low ? (Math.sin(performance.now() / 90) > 0 ? '#ef4444' : '#f97316') : vgrad(ctx, 10, 22, ['#a78bfa', '#7c3aed']); ctx.fill(); }
+  text(ctx, Math.ceil(left) + '초', W - 20, 16, 11, '#fff', { align: 'right', stroke: '#0006', lw: 3 });
+  ctx.save();
+  const sc = .9 + .1 * (1 - Math.pow(1 - appear, 3)); ctx.globalAlpha = appear;
+  ctx.translate(W / 2, oy + size / 2); ctx.scale(sc, sc); ctx.translate(-W / 2, -(oy + size / 2));
+  // 판
+  shadow(ctx, 20, '#0004', 6); rr(ctx, ox - 6, oy - 6, size + 12, size + 12, 14); ctx.fillStyle = dark ? '#251a52' : '#fff'; ctx.fill(); noShadow(ctx);
   for (let c = 0; c < n * n; c++) {
     const x = ox + (c % n) * cell, y = oy + (c / n | 0) * cell;
-    if (!(open[c] & 1)) { ctx.moveTo(x, y); ctx.lineTo(x + cell, y); }
-    if (!(open[c] & 8)) { ctx.moveTo(x, y); ctx.lineTo(x, y + cell); }
-    if (!(open[c] & 4) && (c / n | 0) === n - 1) { ctx.moveTo(x, y + cell); ctx.lineTo(x + cell, y + cell); }
-    if (!(open[c] & 2) && c % n === n - 1) { ctx.moveTo(x + cell, y); ctx.lineTo(x + cell, y + cell); }
+    if (((c % n) + (c / n | 0)) % 2) { ctx.fillStyle = dark ? '#ffffff06' : '#7c3aed08'; ctx.fillRect(x, y, cell, cell); }
+    if (trail.has(c)) { ctx.fillStyle = dark ? '#f472b622' : '#7c3aed18'; ctx.fillRect(x, y, cell, cell); }
   }
-  ctx.stroke();
-  ctx.font = cell * .8 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('🚪', ox + (goal % n + .5) * cell, oy + ((goal / n | 0) + .5) * cell);
-  ctx.fillText('🐭', ox + (me % n + .5) * cell, oy + ((me / n | 0) + .5) * cell);
+  // 힌트
+  if (hintPath) {
+    ctx.strokeStyle = `rgba(250,204,21,${Math.min(1, hintT)})`; ctx.lineWidth = cell * .22; ctx.lineCap = ctx.lineJoin = 'round'; ctx.setLineDash([cell * .2, cell * .35]); ctx.lineDashOffset = -performance.now() / 30;
+    ctx.beginPath(); hintPath.forEach((c, i) => { const p = cellXY(c); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // 출구
+  const gp = cellXY(goal), pulse = 1 + Math.sin(performance.now() / 250) * .12;
+  ctx.fillStyle = rgrad(ctx, gp.x, gp.y, 0, cell * .9 * pulse, ['#22d3eeaa', '#a78bfa55', '#a78bfa00']); ctx.beginPath(); ctx.arc(gp.x, gp.y, cell * .9 * pulse, 0, 7); ctx.fill();
+  // 벽
+  const wall = () => {
+    ctx.beginPath();
+    for (let c = 0; c < n * n; c++) {
+      const x = ox + (c % n) * cell, y = oy + (c / n | 0) * cell;
+      if (!(open[c] & 1)) { ctx.moveTo(x, y); ctx.lineTo(x + cell, y); }
+      if (!(open[c] & 8)) { ctx.moveTo(x, y); ctx.lineTo(x, y + cell); }
+      if (!(open[c] & 4) && (c / n | 0) === n - 1) { ctx.moveTo(x, y + cell); ctx.lineTo(x + cell, y + cell); }
+      if (!(open[c] & 2) && c % n === n - 1) { ctx.moveTo(x + cell, y); ctx.lineTo(x + cell, y + cell); }
+    }
+  };
+  ctx.lineCap = 'round'; const lw = Math.max(2.5, cell * .16);
+  ctx.save(); ctx.translate(0, lw * .35); wall(); ctx.strokeStyle = dark ? '#0006' : '#5b21b633'; ctx.lineWidth = lw; ctx.stroke(); ctx.restore();
+  wall(); ctx.strokeStyle = dark ? '#a78bfa' : '#4c1d95'; ctx.lineWidth = lw; ctx.stroke();
+  // 치즈, 출구, 쥐
+  const em = cell * .7;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const c of cheese) { const p = cellXY(c), b = Math.sin(performance.now() / 200 + c) * cell * .06; ctx.font = em * .85 + 'px sans-serif'; ctx.fillText('🧀', p.x, p.y + b); }
+  ctx.font = em + 'px sans-serif'; ctx.fillText('🚪', gp.x, gp.y);
+  const mx = ox + (pos.x + .5) * cell, my = oy + (pos.y + .5) * cell, bob = path.length ? Math.sin(performance.now() / 40) * cell * .05 : 0;
+  ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(mx, my + cell * .3, cell * .28, cell * .08, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(mx, my + bob); ctx.scale(-facing, 1); ctx.font = em + 'px sans-serif'; ctx.fillText('🐭', 0, 0); ctx.restore();
+  ctx.restore();
+  text(ctx, `${n}×${n} 미로`, W / 2, oy + size + 22, 14, dark ? '#c4b5fd' : '#6d28d9');
 }
-Kit.setup({ game: 'maze', title: '미로 탈출', emoji: '🐭', unit: '개',
-  help: '밀거나 버튼(방향키)으로 🐭를 움직여 🚪까지 가세요. 한 번 밀면 갈림길까지 쭉 가요. 90초 동안 몇 개나 탈출할까요? 탈출하면 +8초, 미로는 점점 커져요.', onStart: start });
+Kit.setup({ game: 'maze', title: '미로 탈출', emoji: '🐭', unit: '개', countdown: true,
+  help: '밀거나 방향 버튼(방향키·WASD)으로 🐭를 움직여 🚪까지! 한 번 밀면 갈림길까지 쭉 미끄러져요. 90초 동안 몇 개나 탈출할까요?',
+  tips: ['탈출하면 +8초, 미로는 점점 커져요', '막다른 길의 🧀 치즈는 +3초', '💡 힌트(H키)는 판 전체에서 2번만 쓸 수 있어요', '움직이는 중에 다음 방향을 미리 넣어둘 수 있어요'],
+  onStart: start });
 </script>
 </body>
 </html>
