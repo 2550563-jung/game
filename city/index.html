@@ -11,9 +11,18 @@
 #info{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:17px;width:100%}
 #info span{background:var(--card);padding:4px 10px;border-radius:10px}
 #info button{min-height:36px;font-size:16px;padding:0 12px}
-#grid{flex:1;min-height:0;aspect-ratio:1;max-width:100%;display:grid;grid-template-columns:repeat(10,1fr);gap:2px;background:#5b8c3a;padding:4px;border-radius:12px}
-.c{position:relative;border:0;padding:0;border-radius:4px;background:#7cb85a;font-size:clamp(14px,5.2vw,30px);line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
-.c.road{background:#6b7280}
+#grid{flex:1;min-height:0;aspect-ratio:1;max-width:100%;display:grid;grid-template-columns:repeat(10,1fr);gap:2px;background:linear-gradient(#4d7c2f,#3f6a25);padding:6px;border-radius:16px;box-shadow:0 10px 24px #0003,inset 0 0 0 3px #ffffff22;transition:filter 1s}
+#grid.night{filter:brightness(.72) saturate(.85) hue-rotate(-10deg)}
+.c{position:relative;border:0;padding:0;border-radius:5px;background:radial-gradient(circle at 30% 30%,#94cf6e,#74b04f);box-shadow:inset 0 -2px 0 #0002;font-size:clamp(14px,5.2vw,30px);line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
+.c.road{background:#5b6170;box-shadow:none}
+.c.rh{background:linear-gradient(#5b6170 46%,#fde047 46% 54%,#5b6170 54%) 0 0/50% 100%,#5b6170}
+.c.rv{background:linear-gradient(90deg,#5b6170 46%,#fde047 46% 54%,#5b6170 54%) 0 0/100% 50%,#5b6170}
+.c.new{animation:kbuild .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes kbuild{from{transform:scale(.3) translateY(-10px);opacity:0}}
+.c.grow{animation:kgrow .4s}
+@keyframes kgrow{50%{transform:scale(1.18)}}
+.c:hover{outline:2px solid #fff8;outline-offset:-2px}
+#bar{width:100%;max-width:520px;height:8px;border-radius:4px;background:#0001;overflow:hidden}#bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#6366f1);transition:width .5s}
 .c small{position:absolute;right:1px;bottom:0;font-size:clamp(8px,2.4vw,12px);color:#fff;text-shadow:0 0 2px #000}
 .c.off::after{content:'⚠️';position:absolute;left:0;top:0;font-size:clamp(8px,2.4vw,12px)}
 .c.r-h{border-radius:0}
@@ -40,7 +49,8 @@ const B = {
   apt:     { icon: '🏢', name: '아파트', cost: 500, cap: 30, need: 80 },
   bulldoze:{ icon: '🚜', name: '철거', cost: 0 },
 };
-let grid, pops, money, day, tool, timer, speed, popMax;
+let grid, pops, money, day, tool, timer, speed, popMax, acc, boom, fresh = -1, miles;
+const MILES = [20, 50, 100, 200, 300, 450];
 const $ = id => document.getElementById(id);
 const at = (x, y) => x >= 0 && y >= 0 && x < N && y < N ? grid[y * N + x] : null;
 const near = (i, r, f) => { const x = i % N, y = i / N | 0; let n = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if ((dx || dy) && f(at(x + dx, y + dy))) n++; return n; };
@@ -61,34 +71,33 @@ function totals() {
 function start() {
   grid = Array(N * N).fill(null); pops = Array(N * N).fill(0);
   for (let x = 0; x < N; x++) grid[5 * N + x] = 'road';      // 처음에는 가운데 도로 하나
-  money = 500; day = 0; tool = 'road'; speed = 1; popMax = 0;
+  money = 500; day = 0; tool = 'road'; speed = 1; popMax = 0; acc = 0; boom = 0; miles = 0;
   $('stage').innerHTML = `<div id="wrap"><div id="info"><span id="dd"></span><span id="mm"></span><span id="pp"></span><span id="jj"></span><button class="kit-btn sub" id="spd"></button></div>
-    <div id="grid"></div><div id="say" role="status">도로 옆에 집을 지으면 사람들이 이사 와요. 일자리도 필요해요!</div><div id="tools"></div></div>`;
+    <div id="bar"><i></i></div><div id="grid"></div><div id="say" role="status">도로 옆에 집을 지으면 사람들이 이사 와요. 일자리도 필요해요!</div><div id="tools"></div></div>`;
   $('grid').innerHTML = grid.map((_, i) => `<button class="c" data-i="${i}"></button>`).join('');
   $('grid').onclick = e => { const b = e.target.closest('.c'); if (b) place(+b.dataset.i); };
   $('tools').innerHTML = Object.entries(B).map(([k, b]) => `<button data-k="${k}"><b>${b.icon}</b>${b.name}<span>${b.cost ? b.cost + '💰' : '반값 환불'}</span></button>`).join('');
   $('tools').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { tool = b.dataset.k; draw(); } };
-  $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0 : 1; loop(); draw(); };
+  $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0 : 1; Kit.sfx('click'); draw(); };
   fit(); addEventListener('resize', fit);
-  draw(); loop();
+  draw(); Kit.loop(dt => { if (!$('grid')) return false; if (!speed || day >= DAYS) return; acc += dt * 16.67; const per = speed === 2 ? 450 : 900; if (acc >= per) { acc -= per; tickDay(); } });
 }
 function fit() { const g = $('grid'); if (!g) return; const r = g.parentElement.getBoundingClientRect(); g.style.width = Math.min(r.width - 20, g.getBoundingClientRect().height) + 'px'; }
-function loop() { clearInterval(timer); if (speed) timer = setInterval(tickDay, speed === 2 ? 450 : 900); }
 function say(t) { $('say').textContent = t; }
 function place(i) {
   if (day >= DAYS) return;
   const cur = grid[i];
   if (tool === 'bulldoze') {
     if (!cur) return;
-    money += Math.floor(B[cur].cost / 2); grid[i] = null; pops[i] = 0; Kit.beep(160, 120, 'sawtooth'); return draw();
+    money += Math.floor(B[cur].cost / 2); grid[i] = null; pops[i] = 0; Kit.sfx('break'); return draw();
   }
   const b = B[tool];
-  if (cur) return say('이미 지어진 곳이에요. 🚜 철거한 다음 지으세요.');
+  if (cur) { Kit.sfx('error'); return say('이미 지어진 곳이에요. 🚜 철거한 다음 지으세요.'); }
   if (b.need && totals().pop < b.need) return say(`${b.name}는 인구 ${b.need}명부터 지을 수 있어요.`);
-  if (money < b.cost) return say('돈이 모자라요. 💰 세금이 들어올 때까지 기다리세요.');
-  money -= b.cost; grid[i] = tool; Kit.beep(520, 70, 'square');
+  if (money < b.cost) { Kit.sfx('error'); Kit.shake($('mm')); return say('돈이 모자라요. 💰 세금이 들어올 때까지 기다리세요.'); }
+  money -= b.cost; grid[i] = tool; fresh = i; Kit.sfx(tool === 'road' ? 'tap' : 'clang');
   if (tool !== 'road' && !linked(i)) say(`⚠️ ${b.name}가 도로에 붙어 있지 않으면 쓸모가 없어요.`);
-  draw();
+  draw(); fresh = -1;
 }
 function tickDay() {
   day++;
@@ -101,12 +110,25 @@ function tickDay() {
   });
   t = totals();
   const workers = Math.min(t.pop, t.jobs);
-  const income = Math.ceil(t.pop / 2) + workers + t.shops * 3 + t.factories * 5 - t.parks;   // 주민세 + 일하는 사람 + 가게·공장 수입 - 공원 관리비
+  let income = Math.ceil(t.pop / 2) + workers + t.shops * 3 + t.factories * 5 - t.parks;
+  if (boom > 0) { boom--; income *= 2; }
+  event(t);   // 주민세 + 일하는 사람 + 가게·공장 수입 - 공원 관리비
   money += Math.max(0, income);
   popMax = Math.max(popMax, t.pop);
   if (t.pop > t.jobs + 10) say('😟 일자리가 모자라서 더 이사 오지 않아요. 🏪 가게나 🏭 공장을 지어요.');
+  while (miles < MILES.length && t.pop >= MILES[miles]) { Kit.sfx('levelup'); Kit.confetti(40); say(`🎉 인구 ${MILES[miles]}명 돌파!`); miles++; }
+  if (day % 10 === 0 && income > 0) { const el = $('mm').getBoundingClientRect(); Kit.pop('+' + income + '💰', el.left + el.width / 2, el.top + 30, '#f59e0b', 18); Kit.sfx('coin'); }
+  $('bar').firstChild.style.width = day / DAYS * 100 + '%';
+  $('grid').classList.toggle('night', day % 30 >= 22);
   draw(income);
-  if (day >= DAYS) { clearInterval(timer); setTimeout(() => Kit.over(t.pop, `${DAYS}일 동안 인구 ${t.pop.toLocaleString()}명 도시를 만들었어요! (돈 ${money.toLocaleString()}💰)`), 400); }
+  if (day >= DAYS) { Kit.sfx('win'); Kit.wait(400, () => Kit.over(t.pop, `${DAYS}일 동안 인구 ${t.pop.toLocaleString()}명 도시를 만들었어요! (돈 ${money.toLocaleString()}💰)`, { stats: [['최고 인구', popMax + '명'], ['남은 돈', money.toLocaleString() + '💰']] })); }
+}
+function event(t) {
+  if (day % 25 || day === 0 || t.pop < 10) return;
+  const r = Math.random();
+  if (r < .4) { const v = 100 + t.pop * 2; money += v; say(`🎉 축제가 열렸어요! 관광객이 ${v}💰를 쓰고 갔어요`); Kit.sfx('coin'); }
+  else if (r < .75) { boom = 5; say('📈 호황! 5일 동안 수입 2배'); Kit.sfx('power'); }
+  else { const v = Math.min(money, 50 + t.pop); money -= v; say(`🌧️ 태풍 피해 복구비 −${v}💰`); Kit.sfx('bad'); }
 }
 function draw(income) {
   const t = totals();
@@ -118,7 +140,8 @@ function draw(income) {
   Kit.stat('인구', t.pop);
   $('grid').querySelectorAll('.c').forEach((el, i) => {
     const k = grid[i];
-    el.className = 'c' + (k === 'road' ? ' road' : '') + (k && k !== 'road' && k !== 'park' && !linked(i) ? ' off' : '');
+    const x = i % N, y = i / N | 0, rh = at(x - 1, y) === 'road' || at(x + 1, y) === 'road', rv = at(x, y - 1) === 'road' || at(x, y + 1) === 'road';
+    el.className = 'c' + (k === 'road' ? ' road' + (rh && !rv ? ' rh' : rv && !rh ? ' rv' : '') : '') + (k && k !== 'road' && k !== 'park' && !linked(i) ? ' off' : '') + (i === fresh ? ' new' : '');
     el.innerHTML = k && k !== 'road' ? B[k].icon + (B[k].cap ? `<small>${pops[i]}/${cap(i)}</small>` : '') : '';
     el.setAttribute('aria-label', k ? B[k].name : '빈 땅');
   });
@@ -128,8 +151,9 @@ function draw(income) {
     b.disabled = !!(B[k].need && t.pop < B[k].need);
   });
 }
-Kit.setup({ pausable: false, game: 'city', title: '도시 건설', emoji: '🏙️', unit: '명',
-  help: '180일 동안 도시를 키워요. 도로 옆에 🏠 집을 지으면 사람이 이사 오고, 🏪 가게와 🏭 공장이 일자리와 돈을 만들어요. 🌳 공원 근처 집은 더 많이 살고, 공장 옆 집은 반만 살아요. 마지막 날 인구가 점수!', onStart: start });
+Kit.setup({ game: 'city', title: '도시 건설', emoji: '🏙️', unit: '명',
+  help: '180일 동안 도시를 키워요. 도로 옆에 🏠 집을 지으면 사람이 이사 오고, 🏪 가게와 🏭 공장이 일자리와 돈을 만들어요. 🌳 공원 근처 집은 더 많이 살고, 공장 옆 집은 반만 살아요. 마지막 날 인구가 점수!',
+  tips: ['인구 80명부터 🏢 아파트를 지을 수 있어요', '25일마다 축제·호황·태풍 같은 일이 생겨요', '⚠️ 표시는 도로에 붙지 않은 건물', '⏩ 버튼으로 2배속·멈춤'], onStart: start });
 </script>
 </body>
 </html>

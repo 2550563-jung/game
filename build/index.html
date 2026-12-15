@@ -46,9 +46,10 @@ const T = {
   lamp: { name: '가로등', draw(c, x, y, s) { c.fillStyle = '#334155'; c.fillRect(x + s * .45, y + s * .3, s * .1, s * .7); c.fillStyle = '#fde047'; c.beginPath(); c.arc(x + s / 2, y + s * .25, s * .17, 0, 7); c.fill(); } },
   fence: { name: '울타리', draw(c, x, y, s) { c.fillStyle = '#f5f5f4'; c.fillRect(x + s * .15, y + s * .3, s * .14, s * .7); c.fillRect(x + s * .7, y + s * .3, s * .14, s * .7); c.fillRect(x, y + s * .45, s, s * .1); c.fillRect(x, y + s * .75, s, s * .1); } },
   gold: { name: '금', draw(c, x, y, s) { c.fillStyle = '#eab308'; c.fillRect(x, y, s, s); c.fillStyle = '#fde68a'; c.fillRect(x + s * .1, y + s * .1, s * .3, s * .12); c.strokeStyle = '#a16207'; c.lineWidth = s * .06; c.strokeRect(x + s * .03, y + s * .03, s * .94, s * .94); } },
+  fill: { name: '채우기', draw(c, x, y, s) { c.fillStyle = '#fff'; c.fillRect(x, y, s, s); c.font = s * .7 + 'px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000'; c.fillText('🪣', x + s / 2, y + s / 2); } },
   erase: { name: '지우개', draw(c, x, y, s) { c.fillStyle = '#fff'; c.fillRect(x, y, s, s); c.strokeStyle = '#ef4444'; c.lineWidth = s * .12; c.beginPath(); c.moveTo(x + s * .2, y + s * .2); c.lineTo(x + s * .8, y + s * .8); c.moveTo(x + s * .8, y + s * .2); c.lineTo(x + s * .2, y + s * .8); c.stroke(); } },
 };
-let map, tool = 'brick', cv, ctx, S, undo = [], painting = false, night = false;
+let map, tool = 'brick', fillWith = 'brick', cv, ctx, S, undo = [], redo = [], painting = false, night = false, hover = null, grid = true, lastSnd = 0;
 const $ = id => document.getElementById(id);
 function blank() { const m = Array.from({ length: ROWS }, () => Array(COLS).fill(null)); m[ROWS - 1].fill('dirt'); m[ROWS - 2].fill('grass'); return m; }
 function load() { try { const m = JSON.parse(localStorage.getItem(KEY)); if (m && m.length === ROWS) return m; } catch (e) {} return blank(); }
@@ -56,19 +57,22 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(map)); } catch 
 function start() {
   map = load();
   $('stage').innerHTML = `<div id="wrap"><div id="board"><canvas aria-label="건축 판"></canvas></div><div id="say">블록을 고르고 판을 누르거나 끌어서 칠하세요. 자동으로 저장돼요.</div>
-    <div id="tools"></div><div id="acts"><button class="kit-btn sub" id="undo">↩️ 되돌리기</button><button class="kit-btn sub" id="sky">🌙 밤</button><button class="kit-btn sub" id="png">🖼️ 그림 저장</button><button class="kit-btn sub" id="clear">🗑️ 새로 짓기</button></div></div>`;
+    <div id="tools"></div><div id="acts"><button class="kit-btn sub" id="undo">↩️</button><button class="kit-btn sub" id="redo">↪️</button><button class="kit-btn sub" id="gridb">▦ 칸</button><button class="kit-btn sub" id="sky">🌙 밤</button><button class="kit-btn sub" id="png">🖼️ 그림 저장</button><button class="kit-btn sub" id="clear">🗑️ 새로 짓기</button></div></div>`;
   cv = document.querySelector('#board canvas'); ctx = cv.getContext('2d');
   $('tools').innerHTML = Object.entries(T).map(([k, t]) => `<button data-k="${k}" class="${k === tool ? 'on' : ''}" aria-label="${t.name}"><canvas width="56" height="56"></canvas>${t.name}</button>`).join('');
   $('tools').querySelectorAll('button').forEach(b => {
     const c = b.querySelector('canvas').getContext('2d'); T[b.dataset.k].draw(c, 0, 0, 56);
-    b.onclick = () => { tool = b.dataset.k; $('tools').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+    b.onclick = () => { Kit.sfx('click'); tool = b.dataset.k; if (tool !== 'fill' && tool !== 'erase') fillWith = tool; $('tools').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   });
-  $('undo').onclick = () => { if (undo.length) { map = undo.pop(); save(); draw(); } };
+  $('undo').onclick = () => { if (undo.length) { redo.push(JSON.stringify(map)); map = undo.pop(); save(); draw(); Kit.sfx('whoosh'); } };
+  $('redo').onclick = () => { if (redo.length) { undo.push(JSON.parse(JSON.stringify(map))); map = JSON.parse(redo.pop()); save(); draw(); Kit.sfx('whoosh'); } };
+  $('gridb').onclick = () => { grid = !grid; draw(); };
   $('clear').onclick = () => { if (confirm('지금 건물을 모두 지우고 새로 지을까요?')) { undo.push(JSON.parse(JSON.stringify(map))); map = blank(); save(); draw(); } };
   $('sky').onclick = () => { night = !night; $('sky').textContent = night ? '☀️ 낮' : '🌙 밤'; draw(); };
-  $('png').onclick = () => { const a = document.createElement('a'); a.download = '내-건물.png'; a.href = cv.toDataURL('image/png'); a.click(); };
-  cv.onpointerdown = e => { painting = true; cv.setPointerCapture(e.pointerId); undo.push(JSON.parse(JSON.stringify(map))); if (undo.length > 50) undo.shift(); paint(e); };
-  cv.onpointermove = e => painting && paint(e);
+  $('png').onclick = () => { const h = hover, gr = grid; hover = null; grid = false; draw(); Kit.sfx('win'); setTimeout(() => { hover = h; grid = gr; draw(); }, 50); const a = document.createElement('a'); a.download = '내-건물.png'; a.href = cv.toDataURL('image/png'); a.click(); };
+  cv.onpointerdown = e => { painting = true; cv.setPointerCapture(e.pointerId); undo.push(JSON.parse(JSON.stringify(map))); redo = []; if (undo.length > 50) undo.shift(); paint(e); };
+  cv.onpointermove = e => { const r = cv.getBoundingClientRect(); hover = [Math.floor((e.clientX - r.left) / S), Math.floor((e.clientY - r.top) / S)]; if (painting) paint(e); else draw(); };
+  cv.onpointerleave = () => { hover = null; draw(); };
   cv.onpointerup = cv.onpointercancel = () => { if (painting) { painting = false; save(); } };
   fit(); addEventListener('resize', fit);
 }
@@ -83,20 +87,32 @@ function paint(e) {
   const r = cv.getBoundingClientRect();
   const x = Math.floor((e.clientX - r.left) / S), y = Math.floor((e.clientY - r.top) / S);
   if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+  if (tool === 'fill') { painting = false; return flood(x, y, fillWith); }
   const v = tool === 'erase' ? null : tool;
   if (map[y][x] === v) return;
   map[y][x] = v; draw();
+  const now = performance.now(); if (now - lastSnd > 60) { lastSnd = now; v ? Kit.tone(300 + y * 20 + x * 6, 50, 'triangle', .15) : Kit.sfx('tap'); }
+}
+function flood(x, y, v) {
+  const from = map[y][x]; if (from === v) return;
+  const st = [[x, y]]; let n = 0;
+  while (st.length && n < COLS * ROWS) { const [a, b] = st.pop(); if (a < 0 || b < 0 || a >= COLS || b >= ROWS || map[b][a] !== from) continue; map[b][a] = v; n++; st.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]); }
+  Kit.sfx('splash'); save(); draw();
 }
 function draw() {
   const g = ctx.createLinearGradient(0, 0, 0, ROWS * S);
   if (night) { g.addColorStop(0, '#0b1340'); g.addColorStop(1, '#3b2a6b'); } else { g.addColorStop(0, '#7cc4ff'); g.addColorStop(1, '#dff1ff'); }
   ctx.fillStyle = g; ctx.fillRect(0, 0, COLS * S, ROWS * S);
   if (night) { ctx.fillStyle = '#fff'; for (let i = 0; i < 30; i++) ctx.fillRect((i * 97) % (COLS * S), (i * 53) % (ROWS * S * .5), 2, 2); ctx.fillStyle = '#fef3c7'; ctx.beginPath(); ctx.arc(COLS * S * .85, S * 1.6, S * .9, 0, 7); ctx.fill(); }
-  else { ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(COLS * S * .85, S * 1.6, S * .9, 0, 7); ctx.fill(); }
+  else { ctx.fillStyle = '#fde04755'; ctx.beginPath(); ctx.arc(COLS * S * .85, S * 1.6, S * 1.5, 0, 7); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(COLS * S * .85, S * 1.6, S * .9, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffffcc'; for (const [cx, cy, k] of [[.2, 1.4, 1], [.55, 2.6, .8], [.35, .8, .6]]) { const x0 = COLS * S * cx, y0 = S * cy, r = S * .6 * k; ctx.beginPath(); ctx.arc(x0, y0, r, 0, 7); ctx.arc(x0 + r, y0 - r * .4, r * 1.2, 0, 7); ctx.arc(x0 + r * 2, y0, r * .9, 0, 7); ctx.fill(); } }
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
     const k = map[y][x]; if (!k || !T[k]) continue;
     T[k].draw(ctx, x * S, y * S, S);
+    if (y + 1 < ROWS && !map[y + 1][x] && !['leaf', 'flower', 'lamp', 'fence', 'trunk', 'roofL', 'roofR'].includes(k)) { ctx.fillStyle = '#0000001a'; ctx.fillRect(x * S, (y + 1) * S, S, S * .18); }
   }
+  if (grid) { ctx.strokeStyle = night ? '#ffffff10' : '#00000012'; ctx.lineWidth = 1; ctx.beginPath(); for (let x = 1; x < COLS; x++) { ctx.moveTo(x * S + .5, 0); ctx.lineTo(x * S + .5, ROWS * S); } for (let y = 1; y < ROWS; y++) { ctx.moveTo(0, y * S + .5); ctx.lineTo(COLS * S, y * S + .5); } ctx.stroke(); }
+  if (hover && !painting && hover[0] >= 0 && hover[1] >= 0 && hover[0] < COLS && hover[1] < ROWS) { ctx.globalAlpha = .5; if (tool !== 'fill') T[tool].draw(ctx, hover[0] * S, hover[1] * S, S); ctx.globalAlpha = 1; ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2; ctx.strokeRect(hover[0] * S + 1, hover[1] * S + 1, S - 2, S - 2); }
   if (!night) return;
   ctx.fillStyle = '#0b134066'; ctx.fillRect(0, 0, COLS * S, ROWS * S);   // 밤에는 건물을 어둡게, 불빛만 밝게
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
@@ -105,7 +121,7 @@ function draw() {
     if (k === 'lamp') { ctx.fillStyle = '#fde04733'; ctx.beginPath(); ctx.arc(x * S + S / 2, y * S + S * .25, S * 1.4, 0, 7); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(x * S + S / 2, y * S + S * .25, S * .17, 0, 7); ctx.fill(); }
   }
 }
-Kit.setup({ pausable: false, game: 'build', title: '자유 건축', emoji: '🏠', noScore: true,
+Kit.setup({ pausable: false, game: 'build', tips: ['끌면서 여러 칸을 한 번에 칠해요', '🪣 채우기는 마지막에 고른 블록으로 같은 칸들을 한꺼번에 칠해요', '↩️ ↪️ 로 되돌리기·다시하기', '🌙 밤으로 바꾸면 유리창과 가로등에 불이 켜져요'], title: '자유 건축', emoji: '🏠', noScore: true,
   help: '벽돌, 나무, 유리창, 지붕 같은 블록으로 마음대로 집과 마을을 지어 보세요. 점수는 없고, 만든 건 이 기기에 자동 저장돼요.', onStart: start });
 </script>
 </body>
