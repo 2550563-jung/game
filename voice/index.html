@@ -67,9 +67,11 @@ async function start() {
 const hearts = () => Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives)) || '💔');
 // 3D: 카메라 뒤에서 앞을 봐요. 세로(Y)는 음높이(1 = 반음), 벽은 멀리(z 큰 곳)에서 다가와요
 const ZP = 7, ZFAR = 52;
-let pz = 0, camY = 2.6, camX = -1.4, ptrail = [];   // 플레이어 높이(반음, 기준음 = 0)
+let pz = 0, camY = 2.6, camX = -4.2, ptrail = [];
+const YAW = .5, CY = Math.cos(YAW), SY = Math.sin(YAW);   // 플레이어 높이(반음, 기준음 = 0)
 // 3인칭: 카메라가 캐릭터 뒤쪽 위(z = 0)에서 따라가요
-const proj = (x, y, z) => { const f = g.H * .5 * ZP / (M.span / 2 + 2.5); return [g.W / 2 + (x - camX) * f / z, g.H * .5 - (y - camY) * f / z, f / z]; };
+// 옆에서 비스듬히: 카메라를 왼쪽으로 빼고 캐릭터 쪽으로 몸을 돌려요
+const proj = (x, y, z) => { const f = g.H * .5 * ZP / (M.span / 2 + 2.5), dx = x - camX, xr = dx * CY - z * SY, zr = Math.max(.05, dx * SY + z * CY); return [g.W * .5 + xr * f / zr, g.H * .5 - (y - camY) * f / zr, f / zr, zr]; };
 function wall() {
   const half = M.gap / 2, lim = M.span / 2 - half - .3;
   let c = lastC === undefined ? 0 : lastC + (Math.random() * 2 - 1) * Math.min(M.span * .45, 2 + passed * .15);
@@ -135,7 +137,7 @@ function step(dt) {
       }
     }
     walls = walls.filter(w => w.z > 1.2);
-    camY += (pz * .55 + 2.6 - camY) * Math.min(1, .06 * dt); camX += (-1.4 - pz * .05 - camX) * .05;
+    camY += (pz * .55 + 2.6 - camY) * Math.min(1, .06 * dt); 
     ptrail.unshift(pz); if (ptrail.length > 14) ptrail.pop();
     if (inv > 0) inv -= dt;
   }
@@ -144,15 +146,21 @@ function step(dt) {
   const drawWalls = list => { for (const w of list) {
     const fog = Math.min(1, Math.max(0, (ZFAR - w.z) / 14)), near = w.z < ZP ? Math.max(0, (w.z - 1.2) / (ZP - 1.2)) : 1, al = fog * near;
     if (al <= .01) continue;
-    const [x0, y0] = proj(-WX, M.span / 2 + 1.5, w.z), [x1, y1] = proj(WX, -M.span / 2 - 1.5, w.z), [hx, hy, sc] = proj(0, w.c, w.z), hr = w.gap / 2 * sc;
+    const T = M.span / 2 + 1.5, C = [proj(-WX, T, w.z), proj(WX, T, w.z), proj(WX, -T, w.z), proj(-WX, -T, w.z)];
+    if (C.some(q => q[3] < .3)) continue;
+    const [hx, hy, sc] = proj(0, w.c, w.z), hr = w.gap / 2 * sc, y0 = C[0][1], y1 = C[3][1];
+    // 벽 옆면 (두께)
+    const D = [proj(-WX, T, w.z + .9), proj(-WX, -T, w.z + .9)];
+    ctx.globalAlpha = al * (w.z < ZP ? .35 : .92);
+    ctx.fillStyle = `hsl(${w.hue + 20} 60% 20%)`; ctx.beginPath(); ctx.moveTo(C[0][0], C[0][1]); ctx.lineTo(D[0][0], D[0][1]); ctx.lineTo(D[1][0], D[1][1]); ctx.lineTo(C[3][0], C[3][1]); ctx.fill();
     ctx.globalAlpha = al * (w.z < ZP ? .35 : .92);
     ctx.fillStyle = Kit.draw.vgrad(ctx, y0, y1, [`hsl(${w.hue} 70% 46%)`, `hsl(${w.hue + 30} 70% 26%)`]);
-    ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.moveTo(hx + hr, hy); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.fill('evenodd');
+    ctx.beginPath(); ctx.moveTo(C[0][0], C[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(C[i][0], C[i][1]); ctx.closePath(); ctx.moveTo(hx + hr * CY, hy); ctx.ellipse(hx, hy, hr * CY, hr, 0, 0, Math.PI * 2); ctx.fill('evenodd');
     // 구멍 테두리 (두께감)
     const [, , sc2] = proj(0, w.c, w.z + .8);
-    ctx.strokeStyle = `hsl(${w.hue} 90% 75%)`; ctx.lineWidth = Math.max(1.5, sc * .22); ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 7); ctx.stroke();
-    ctx.strokeStyle = `hsla(${w.hue} 80% 20% / .8)`; ctx.lineWidth = Math.max(1, (sc - sc2) * w.gap / 2); ctx.beginPath(); ctx.arc(hx, hy + (sc - sc2) * .3, hr - ctx.lineWidth / 2, 0, 7); ctx.stroke();
-    ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = `hsl(${w.hue} 90% 75%)`; ctx.lineWidth = Math.max(1.5, sc * .22); ctx.beginPath(); ctx.ellipse(hx, hy, hr * CY, hr, 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = `hsla(${w.hue} 80% 20% / .8)`; ctx.lineWidth = Math.max(1, (sc - sc2) * w.gap / 2); ctx.beginPath(); ctx.ellipse(hx + (sc - sc2) * .4, hy, Math.max(1, (hr - ctx.lineWidth / 2) * CY), Math.max(1, hr - ctx.lineWidth / 2), 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(C[0][0], C[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(C[i][0], C[i][1]); ctx.closePath(); ctx.stroke();
     if (w.z > ZP && w.z < 30) { ctx.fillStyle = '#ffffffcc'; ctx.font = `${Math.max(10, Math.min(28, sc * .7))}px Jua, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(nameOf(base + w.c), hx, hy); }
     ctx.globalAlpha = 1;
   } };
@@ -191,9 +199,9 @@ function drawBg(ctx, W, H) {
   ctx.strokeStyle = M.grid || 'rgba(240,171,252,.35)'; ctx.lineWidth = 1;
   const zs = [], off = (dist || 0) % 3;
   for (let z = 3 - off + 1.2; z < ZFAR; z += 3) zs.push(z);
-  for (const z of zs) { const a = Math.max(0, 1 - z / ZFAR); ctx.globalAlpha = a; const [x0, y0] = proj(-X, S, z), [x1, y1] = proj(X, -S, z); ctx.beginPath(); ctx.moveTo(x0, y1); ctx.lineTo(x1, y1); ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.stroke(); }
+  for (const z of zs) { const a = Math.max(0, 1 - z / ZFAR); ctx.globalAlpha = a; const P = proj(-X, S, z), Q = proj(X, S, z), Rr = proj(X, -S, z), L = proj(-X, -S, z); if (P[3] < .3 || L[3] < .3) continue; ctx.beginPath(); ctx.moveTo(L[0], L[1]); ctx.lineTo(Rr[0], Rr[1]); ctx.moveTo(P[0], P[1]); ctx.lineTo(Q[0], Q[1]); ctx.moveTo(P[0], P[1]); ctx.lineTo(L[0], L[1]); ctx.stroke(); }
   ctx.globalAlpha = .5;
-  for (let i = -4; i <= 4; i++) { const x = X * i / 4; const [a1, b1] = proj(x, -S, 1.2), [a2, b2] = proj(x, -S, ZFAR); ctx.beginPath(); ctx.moveTo(a1, b1); ctx.lineTo(a2, b2); const [c1, d1] = proj(x, S, 1.2), [c2, d2] = proj(x, S, ZFAR); ctx.moveTo(c1, d1); ctx.lineTo(c2, d2); ctx.stroke(); }
+  for (let i = -4; i <= 4; i++) { const x = X * i / 4; const [a1, b1] = proj(x, -S, 3.2), [a2, b2] = proj(x, -S, ZFAR); ctx.beginPath(); ctx.moveTo(a1, b1); ctx.lineTo(a2, b2); const [c1, d1] = proj(x, S, 3.2), [c2, d2] = proj(x, S, ZFAR); ctx.moveTo(c1, d1); ctx.lineTo(c2, d2); ctx.stroke(); }
   ctx.globalAlpha = 1;
   // 날아오는 별
   ctx.fillStyle = '#fff';
