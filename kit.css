@@ -167,3 +167,19 @@ button{font:inherit}
 .kit-buy{border:0;border-radius:10px;padding:6px 12px;background:linear-gradient(#fde047,#f59e0b);color:#5b3a00;cursor:pointer;font-size:15px;box-shadow:0 3px 0 #b45309}
 .kit-buy:disabled{filter:grayscale(1);opacity:.5;cursor:default}
 .kit-item label{font-size:12.5px;display:flex;gap:4px;align-items:center;cursor:pointer}
+.kit-vs{display:flex;flex-direction:column;gap:12px;align-items:stretch;padding:4px 2px}
+.kit-vsfriend{display:flex;gap:8px;align-items:center}
+.kit-vsfriend .kit-btn{font-size:16px;min-height:46px;padding:0 12px;flex:none}
+.kit-vsfriend input{flex:1;min-width:0;height:46px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:20px;text-align:center;letter-spacing:4px;user-select:text;-webkit-user-select:text}
+.kit-code{font-size:52px;letter-spacing:10px;margin:2px 0;color:var(--accent)}
+.kit-spin{animation:kitspin 1.4s ease-in-out infinite}
+@keyframes kitspin{0%,100%{transform:rotate(-12deg) scale(1)}50%{transform:rotate(12deg) scale(1.12)}}
+.kit-vsres{margin:10px 0;padding:12px;border-radius:16px;background:var(--line);display:flex;flex-direction:column;gap:8px;align-items:center}
+.kit-vsres.win{background:color-mix(in srgb,#22c55e 22%,transparent)}
+.kit-vsres.lose{background:color-mix(in srgb,#ef4444 18%,transparent)}
+.kit-vshead{font-weight:400;font-size:22px}
+.kit-vsrow{display:flex;gap:10px;align-items:center;justify-content:center;width:100%}
+.kit-vsrow span{flex:1;display:flex;flex-direction:column;font-size:24px}
+.kit-vsrow i{font-style:normal;font-size:13px;opacity:.7}
+.kit-vsrow em{font-style:normal;opacity:.5}
+.kit-vsres .kit-btn{font-size:17px;min-height:44px}

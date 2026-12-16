@@ -151,6 +151,7 @@
       box.append(s);
       stats[label] = s.querySelector('b');
     }
+    if (label !== '최고' && !label.startsWith('🆚')) { if (!primary) primary = label; if (label === primary) { const n = Number(String(value).replace(/[^\d.-]/g, '')); myLive = isNaN(n) || String(value).trim() === '' ? null : n; } }
     const b = stats[label], v = String(value);
     if (b.textContent !== v) { b.textContent = v; if (label !== '최고') { b.classList.remove('kit-bump'); void b.offsetWidth; b.classList.add('kit-bump'); } }
   }
@@ -163,6 +164,7 @@
     const tabs = [['how', '📖 방법', `<p class="kit-help">${esc(opt.help)}</p>${tips ? `<ul class="kit-tips">${tips}</ul>` : ''}`]];
     if (P) tabs.unshift(['mis', `🎯 도전 ${P.misDone}/${P.misAll}`, P.mis]), tabs.push(['tier', '📊 기록', P.tier], ['ach', `🏆 업적 ${P.got}/${ACH.length}`, P.ach]);
     if (SHOP[opt.game]) tabs.splice(1, 0, ['shop', '🛒 상점', shopHtml()]);
+    if (!opt.noScore) tabs.splice(1, 0, ['vs', '⚔️ 대결', vsHtml()]);
     const first = P && plays === 0 ? 'how' : tabs[0][0];
     stage.innerHTML = `<div class="kit-start">
       <div class="kit-head"><div class="kit-hero"><img src="../icons/${esc(opt.game)}.svg" alt=""></div>
@@ -174,11 +176,12 @@
     shopBind();
     stage.querySelector('.kit-tabs').onclick = e => { const t = e.target.closest('button'); if (!t) return; sfx('click'); stage.querySelectorAll('.kit-tabs button').forEach(x => x.classList.toggle('on', x === t)); stage.querySelectorAll('.kit-pane').forEach(x => x.hidden = x.dataset.t !== t.dataset.t); };
     document.getElementById('kit-go').onclick = () => begin();
+    vsBind();
   }
   async function begin() {
     audio(); sfx('tap'); runCnt = {};
     const go = document.getElementById('kit-go'); if (go) { go.disabled = true; go.textContent = '준비 중…'; }
-    await shopConsume();
+    if (vsLive()) active.clear(); else { vsClose(); await shopConsume(); }
     if (active.size) setTimeout(() => { const names = SHOP[opt.game].filter(x => active.has(x[0])).map(x => x[1] + ' ' + x[2]).join(' · '); pop('🛒 ' + names, innerWidth / 2, innerHeight * .25, '#facc15', 20); sfx('power'); }, opt.countdown ? 2400 : 300);
     const stage = document.getElementById('stage');
     stage.innerHTML = '';
@@ -195,9 +198,9 @@
       step();
     } else { playing = true; paused = false; showPauseBtn(true); opt.onStart(); }
   }
-  function showPauseBtn(v) { const pb = document.getElementById('kit-pause'); if (pb) pb.hidden = !v; const t = document.querySelector('.kit-top'); if (t) t.classList.toggle('kit-on', !!v); }
+  function showPauseBtn(v) { const pb = document.getElementById('kit-pause'); if (pb) pb.hidden = !v || vsLive(); const t = document.querySelector('.kit-top'); if (t) t.classList.toggle('kit-on', !!v); }
   function pause(p) {
-    if (!playing || p === paused) return;
+    if (!playing || p === paused || (p && vsLive())) return;
     paused = p;
     let box = document.getElementById('kit-pausebox');
     if (p) {
@@ -371,6 +374,8 @@
   async function over(score, note, extra) {
     if (!playing && score === undefined) return;
     playing = false; paused = false; showPauseBtn(false);
+    const V = vs && vs.state === 'play' ? vs : null;
+    if (V) { V.state = 'end'; V.mine = score === undefined ? null : score; clearInterval(V.iv); V.cast('d', { id: V.me.id, s: V.mine }); }
     const box = document.getElementById('kit-over');
     const old = best();
     const isBest = score !== null && (old === null ? (opt.lowBetter || score > 0) : better(score, old));
@@ -384,6 +389,7 @@
       ${score === null ? '' : `<div class="kit-big" id="kit-big">0</div>`}
       ${!isBest && old !== null && score !== null ? `<p class="kit-sub">내 최고 ${fmt(old)}</p>` : ''}
       ${note ? `<p>${esc(note)}</p>` : ''}
+      ${V ? '<div id="kit-vs" class="kit-vsres"></div>' : ''}
       ${st.length ? `<div class="kit-grid">${st.map(([k, v]) => `<div><i>${esc(k)}</i><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
       ${prog ? metaOverHtml(prog) : ''}
       <p id="kit-online" class="kit-sub">${who ? '랭킹에 올리는 중…' : '<a href="../account.html">로그인</a>하면 랭킹에 올라가고 골드도 받아요.'}</p>
@@ -391,8 +397,9 @@
       <div class="kit-row"><button class="kit-btn" id="kit-again">↻ 다시 하기</button><a class="kit-btn sub" href="../ranking.html#${esc(opt.game)}">🏆 랭킹</a></div><div class="kit-row kit-row2"><button class="kit-link" id="kit-lobby">🎯 도전·업적 보기</button><a class="kit-link" href="../">🏠 게임 목록</a></div>
     </div>`;
     box.hidden = false;
-    document.getElementById('kit-again').onclick = () => { box.hidden = true; begin(); };
-    document.getElementById('kit-lobby').onclick = () => { box.hidden = true; showStart(); };
+    document.getElementById('kit-again').onclick = () => { box.hidden = true; vsClose(); begin(); };
+    document.getElementById('kit-lobby').onclick = () => { box.hidden = true; vsClose(); showStart(); };
+    if (V) vsFoe();
     if (score !== null) countUp(document.getElementById('kit-big'), score);
     if (prog) { setTimeout(() => { const xb = document.getElementById('kit-xpbar'); if (xb) xb.style.width = xb.dataset.to + '%'; }, 500); if (prog.m.lv > prog.before.lv || prog.newA.length || prog.newM.length) setTimeout(() => { sfx('levelup'); if (prog.m.lv > prog.before.lv) confetti(80); }, 900); }
     if (isBest) { setTimeout(() => { confetti(); sfx('win'); }, 250); } else sfx(score === null ? 'tap' : 'lose');
@@ -551,6 +558,146 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+
+  // ---- 실시간 대결: Supabase Realtime(broadcast + presence)를 웹소켓으로 직접 쓴다 ----
+  const RT = 'wss://nkeeayhodmauifevmaga.supabase.co/realtime/v1/websocket?apikey=sb_publishable_u7M3MApb_n-h-5gAUe4rTg_fN2kj4yW&vsn=1.0.0';
+  let vs = null, primary = null, myLive = null;
+  const vsLive = () => vs && (vs.state === 'play' || vs.state === 'ready');
+  function vsMe() {
+    let id = sessionStorage.getItem('kit-vsid');
+    if (!id) { id = Math.random().toString(36).slice(2, 10); sessionStorage.setItem('kit-vsid', id); }
+    const u = window.Hub && Hub.user();
+    return { id, name: (u && u.name) || ('손님' + id.slice(0, 3).toUpperCase()) };
+  }
+  function vsRec(d) {
+    const k = 'vs:' + opt.game; let r; try { r = JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { r = {}; }
+    r = { w: r.w || 0, l: r.l || 0, d: r.d || 0 };
+    if (d) { r[d]++; try { localStorage.setItem(k, JSON.stringify(r)); } catch (e) {} }
+    return r;
+  }
+  function vsHtml() {
+    const r = vsRec();
+    return `<div class="kit-vs">
+      <p class="kit-help">같은 게임을 <b>동시에</b> 시작해서 점수로 겨뤄요. 상대 점수는 위쪽에 실시간으로 보여요.</p>
+      <button class="kit-btn" id="kit-vsq">⚡ 빠른 대결</button>
+      <div class="kit-vsfriend"><button class="kit-btn sub" id="kit-vsmk">🏠 방 만들기</button><input id="kit-vscode" maxlength="4" inputmode="numeric" placeholder="방 코드"><button class="kit-btn sub" id="kit-vsjoin">입장</button></div>
+      <p class="kit-sub">내 전적 <b>${r.w}승 ${r.l}패${r.d ? ' ' + r.d + '무' : ''}</b> · 대결 중엔 아이템·일시정지를 쓰지 않아요</p>
+    </div>`;
+  }
+  function vsBind() {
+    const q = document.getElementById('kit-vsq'); if (!q) return;
+    q.onclick = () => { audio(); sfx('tap'); vsOpen('open'); };
+    document.getElementById('kit-vsmk').onclick = () => { audio(); sfx('tap'); vsOpen(String(1000 + Math.random() * 9000 | 0)); };
+    const inp = document.getElementById('kit-vscode');
+    inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') document.getElementById('kit-vsjoin').click(); };
+    document.getElementById('kit-vsjoin').onclick = () => { const c = inp.value.trim(); if (!/^\d{4}$/.test(c)) { inp.focus(); pop('숫자 4자리를 넣어 주세요', innerWidth / 2, innerHeight * .4, '#f87171'); return; } audio(); sfx('tap'); vsOpen(c); };
+  }
+  function vsBox(html) {
+    let b = document.getElementById('kit-vsbox');
+    if (!html) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'kit-vsbox'; b.className = 'kit-over'; document.body.append(b); }
+    b.innerHTML = `<div class="kit-card kit-pop">${html}</div>`;
+  }
+  function vsClose() {
+    const v = vs; vs = null; if (!v) return;
+    clearInterval(v.hb); clearInterval(v.iv); clearTimeout(v.to);
+    try { v.ws.close(); } catch (e) {}
+    const k = Object.keys(stats).find(x => x.startsWith('🆚'));
+    if (k) { stats[k].parentNode.remove(); delete stats[k]; }
+  }
+  function vsOpen(code) {
+    vsClose();
+    const me = vsMe(), topic = 'realtime:kitvs-' + opt.game + '-' + code;
+    let ws; try { ws = new WebSocket(RT); } catch (e) { ws = null; }
+    const v = vs = { ws, topic, me, code, foe: null, state: 'wait', t0: Date.now(), people: {}, joined: false, ref: 0 };
+    v.send = (event, payload, t) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ topic: t || topic, event, payload, ref: String(++v.ref) })); };
+    v.cast = (event, payload) => v.send('broadcast', { type: 'broadcast', event, payload });
+    v.track = busy => v.send('presence', { type: 'presence', event: 'track', payload: { name: me.name, t: v.t0, busy: busy ? 1 : 0 } });
+    v.to = setTimeout(() => { if (vs === v && !v.joined) { v.closed = true; vsPaint(); } }, 9000);
+    if (!ws) { v.closed = true; vsPaint(); return; }
+    ws.onopen = () => {
+      v.send('phx_join', { config: { broadcast: { self: false, ack: false }, presence: { key: me.id }, private: false } });
+      v.hb = setInterval(() => v.send('heartbeat', {}, 'phoenix'), 25000);
+    };
+    ws.onmessage = e => {
+      if (vs !== v) return;
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.topic !== topic) return;
+      const pl = m.payload || {};
+      if (m.event === 'phx_reply' && !v.joined && pl.status === 'ok') { v.joined = true; v.track(false); vsPaint(); }
+      else if (m.event === 'phx_reply' && !v.joined && pl.status === 'error') { v.closed = true; vsPaint(); }
+      else if (m.event === 'presence_state') vsPres(pl, {});
+      else if (m.event === 'presence_diff') vsPres(pl.joins || {}, pl.leaves || {});
+      else if (m.event === 'broadcast') vsMsg(pl.event, pl.payload || {});
+    };
+    ws.onclose = () => { if (vs !== v) return; clearInterval(v.hb); v.closed = true; if (v.state === 'wait') vsPaint(); else if (v.foe && !v.foe.done) { v.foe.lost = true; vsFoe(); } };
+    vsPaint();
+  }
+  function vsPres(joins, leaves) {
+    const v = vs; if (!v) return;
+    for (const k in leaves) delete v.people[k];
+    for (const k in joins) { const mt = (joins[k].metas || [])[0] || {}; v.people[k] = { name: String(mt.name || '?').slice(0, 12), t: mt.t || 0, busy: mt.busy }; }
+    if (v.state === 'wait') {
+      const free = Object.entries(v.people).filter(([, p]) => !p.busy).sort((a, b) => a[1].t - b[1].t || (a[0] < b[0] ? -1 : 1));
+      if (v.people[v.me.id] && free.length >= 2 && free[0][0] === v.me.id) { const [gk, gp] = free[1]; v.cast('m', { a: v.me.id, b: gk, an: v.me.name }); vsGo({ id: gk, name: gp.name }); return; }
+      vsPaint();
+    } else if (v.foe && !v.foe.done && !v.people[v.foe.id]) { v.foe.left = true; vsFoe(); }
+  }
+  function vsMsg(ev, p) {
+    const v = vs; if (!v) return;
+    if (ev === 'm' && p.b === v.me.id && v.state === 'wait') vsGo({ id: p.a, name: String(p.an || '?').slice(0, 12) });
+    else if (v.foe && p.id === v.foe.id && (ev === 's' || ev === 'd')) {
+      const s = p.s === null || p.s === undefined || isNaN(p.s) ? null : Number(p.s);
+      if (ev === 's' && !v.foe.done) v.foe.s = s;
+      if (ev === 'd') { v.foe.s = s; v.foe.done = true; }
+      vsFoe();
+    }
+  }
+  function vsPaint() {
+    const v = vs; if (!v || v.state !== 'wait') return;
+    if (v.closed) {
+      vsBox(`<div class="kit-medal">📡</div><h2>연결하지 못했어요</h2><p>인터넷 연결을 확인하고 다시 해 주세요.</p><div class="kit-row"><button class="kit-btn" id="kit-vsx">닫기</button></div>`);
+    } else {
+      const n = Object.keys(v.people).length;
+      vsBox(`<div class="kit-medal kit-spin">⚔️</div><h2>${v.joined ? '상대를 기다리는 중…' : '연결하는 중…'}</h2>
+        ${v.code === 'open' ? '<p>같은 게임에서 <b>빠른 대결</b>을 누른 사람과 바로 이어져요.</p>' : `<p>방 코드</p><div class="kit-code">${v.code}</div><p>친구에게 이 번호를 알려 주세요.</p>`}
+        <p class="kit-sub">${v.joined ? `이 방에 ${n}명` : ''}</p>
+        <div class="kit-row"><button class="kit-btn sub" id="kit-vsx">취소</button></div>`);
+    }
+    document.getElementById('kit-vsx').onclick = () => { sfx('click'); vsClose(); vsBox(); };
+  }
+  function vsGo(foe) {
+    const v = vs; v.foe = Object.assign(foe, { s: null, done: false }); v.state = 'ready'; v.track(true);
+    vsBox(`<div class="kit-medal">🆚</div><h2>${esc(foe.name)} 님과 대결!</h2><p>곧 시작해요. 점수가 더 ${opt.lowBetter ? '낮은' : '높은'} 사람이 이겨요.</p>`); sfx('power');
+    setTimeout(() => {
+      if (vs !== v) return;
+      vsBox(); document.getElementById('kit-over').hidden = true; v.state = 'play'; myLive = null;
+      begin().then(() => { stat('🆚 ' + foe.name.slice(0, 5), '-'); v.iv = setInterval(() => { if (vs === v && v.state === 'play') v.cast('s', { id: v.me.id, s: myLive }); }, 600); });
+    }, 1800);
+  }
+  function vsFoe() {
+    const v = vs; if (!v || !v.foe) return;
+    const f = v.foe, k = Object.keys(stats).find(x => x.startsWith('🆚'));
+    if (k) stat(k, (f.s === null ? '-' : fmt(f.s)) + (f.done ? '✔' : f.left || f.lost ? '✖' : ''));
+    const el = document.getElementById('kit-vs'); if (!el || v.state !== 'end') return;
+    const a = v.mine, gone = (f.left || f.lost) && !f.done;
+    let win = null;
+    if (gone) win = 1;
+    else if (f.done) win = a === null ? (f.s === null ? 0 : -1) : f.s === null ? 1 : a === f.s ? 0 : better(a, f.s) ? 1 : -1;
+    const head = win === null ? '⏳ 상대가 아직 하는 중…' : gone ? '🏳️ 상대가 나갔어요 · 승리!' : win > 0 ? '🎉 승리!' : win < 0 ? '😢 패배' : '🤝 무승부';
+    el.className = 'kit-vsres' + (win > 0 ? ' win' : win < 0 ? ' lose' : '');
+    el.innerHTML = `<b class="kit-vshead">${head}</b>
+      <div class="kit-vsrow"><span><i>나</i>${fmt(a)}</span><em>VS</em><span><i>${esc(f.name)}</i>${fmt(f.s)}${f.done ? '' : ' …'}</span></div>
+      ${win === null ? '' : `<button class="kit-btn" id="kit-vsre">⚔️ 다시 대결</button>`}`;
+    const re = document.getElementById('kit-vsre');
+    if (re) re.onclick = () => { sfx('tap'); const c = v.code; document.getElementById('kit-over').hidden = true; vsOpen(c); };
+    if (win !== null && !v.rec) {
+      v.rec = 1; vsRec(win > 0 ? 'w' : win < 0 ? 'l' : 'd');
+      if (win > 0) { setTimeout(() => { confetti(90); sfx('win'); }, 200); } else if (win < 0) sfx('lose');
+      clearInterval(v.hb); setTimeout(() => { if (vs === v) { try { v.ws.close(); } catch (e) {} } }, 1500);
+    }
+  }
 
   window.Kit = {
     count, boost,
