@@ -210,6 +210,7 @@
     if (SHOP[opt.game]) tabs.splice(1, 0, ['shop', '🛒 상점', shopHtml()]);
     if (!opt.noScore && opt.versus !== false) tabs.splice(1, 0, ['vs', '⚔️ 대결', vsHtml()]);
     { const lk = opt.noScore ? '' : linkLobbyHtml(); if (lk) tabs.splice(1, 0, ['link', '🔗 연결', lk]); }
+    if ((opt.maps || []).length > 1) { const ml = mapList(); tabs.splice(1, 0, ['map', `🗺️ 맵 ${ml.filter(x => x.open).length}/${ml.length}`, mapHtml()]); }
     const first = P && plays === 0 ? 'how' : tabs[0][0];
     stage.innerHTML = `<div class="kit-start">
       <div class="kit-head"><div class="kit-hero"><img src="../icons/${esc(opt.game)}.svg" alt=""></div>
@@ -221,7 +222,7 @@
     shopBind();
     stage.querySelector('.kit-tabs').onclick = e => { const t = e.target.closest('button'); if (!t) return; sfx('click'); stage.querySelectorAll('.kit-tabs button').forEach(x => x.classList.toggle('on', x === t)); stage.querySelectorAll('.kit-pane').forEach(x => x.hidden = x.dataset.t !== t.dataset.t); };
     document.getElementById('kit-go').onclick = () => begin();
-    vsBind();
+    vsBind(); mapBind();
   }
   async function begin() {
     audio(); sfx('tap'); runCnt = {};
@@ -419,10 +420,36 @@
       ${(() => { const T = TIERS[opt.game]; if (!T || m.tier >= 3) return ''; const n = m.tier + 1; return `<p class="kit-goal">다음 목표: ${TI[n]} ${TN[n]} <b>${fmt(T[n])}</b>${opt.lowBetter ? ' 이하' : ''}</p>`; })()}
       ${linkOverHtml(ch, jr, bg)}
       ${up ? `<div class="kit-lvup">🎉 레벨 업! Lv.${m.lv} ${lvTitle(m.lv)}</div>` : ''}
+      ${up ? (opt.maps || []).map((x, i) => i && before.lv < (x.lv || i * 2 + 1) && m.lv >= (x.lv || i * 2 + 1) ? `<div class="kit-jr new">🗺️ 새 맵 열림: ${x.icon} ${esc(x.name)}</div>` : '').join('') : ''}
       ${newM.length || newA.length ? `<div class="kit-toasts">${newM.map(x => `<span class="kit-toast">🎯 ${esc(x.replace(/ \(.*\)/, ''))} <b>+40</b></span>`).join('')}${newA.map(a => `<span class="kit-toast ach">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
     </div>`;
   }
 
+
+  /* ---------------- 맵: 게임마다 여러 맵, 이 게임 레벨이 오르면 하나씩 열림 ---------------- */
+  const mapKey = () => 'map:' + opt.game;
+  function mapList() { const lv = metaGet().lv; return (opt.maps || []).map((m, i) => Object.assign({ i, open: i === 0 || lv >= (m.lv || i * 2 + 1) }, m)); }
+  function mapCur() {
+    const L2 = mapList(); if (!L2.length) return null;
+    if (vsLive()) return L2[0];
+    const id = ls.get(mapKey()), m = L2.find(x => x.id === id && x.open);
+    return m || L2[0];
+  }
+  function mapHtml() {
+    const L2 = mapList(), cur = mapCur();
+    return `<p class="kit-note">이 게임 레벨이 오르면 새 맵이 열려요. 고른 맵으로 시작해요.</p><div class="kit-maps">${L2.map(m => `<button class="kit-map ${m.open ? '' : 'lock'} ${cur && cur.id === m.id ? 'on' : ''}" data-m="${esc(m.id)}" style="--mc:${m.color || 'var(--accent)'}"><span class="e">${m.open ? m.icon : '🔒'}</span><b>${esc(m.name)}</b><small>${m.open ? esc(m.desc || '') : `Lv.${m.lv || m.i * 2 + 1}에 열려요`}</small></button>`).join('')}</div>`;
+  }
+  function mapBind() {
+    const box = document.querySelector('.kit-pane[data-t="map"]'); if (!box) return;
+    box.onclick = e => {
+      const b = e.target.closest('.kit-map'); if (!b) return;
+      if (b.classList.contains('lock')) { sfx('error'); return; }
+      ls.set(mapKey(), b.dataset.m); sfx('click');
+      box.querySelectorAll('.kit-map').forEach(x => x.classList.toggle('on', x === b));
+      const go = document.getElementById('kit-go'); const m = mapCur(); if (go && m) go.textContent = `▶ ${m.icon} ${m.name}에서 시작`;
+    };
+    const go = document.getElementById('kit-go'), m = mapCur(); if (go && m && (opt.maps || []).length > 1) go.textContent = `▶ ${m.icon} ${m.name}에서 시작`;
+  }
   /* ---------------- 게임끼리 잇기: 여정 · 연결 보너스 · 다음 게임 ---------------- */
   function linkOverHtml(ch, jr, bg) {
     if (!L) return '';
@@ -813,7 +840,7 @@
   }
 
   window.Kit = {
-    count, boost, link, perk, sword,
+    count, boost, link, perk, sword, map: () => mapCur() || {},
     setup, stat, over, beep, sfx, tone, noise, vibrate, fmt: v => fmt(v), best, canvas, loop, wait, dark, keys, esc,
     pop, confetti, shake, flash, draw, rand, pick, clamp, lerp, shuffle,
     get paused() { return paused; }, get playing() { return playing; }, pause, restart: () => begin(),

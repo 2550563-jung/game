@@ -212,3 +212,12 @@ button{font:inherit}
 .kit-next span:not(.e){font-size:16px}
 .kit-next small{opacity:.85!important}
 .kit-meta-over .kit-bond *,.kit-meta-over .kit-chain{color:var(--fg)}
+.kit-maps{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.kit-map{border:2px solid var(--line);background:var(--card);color:var(--fg);border-radius:16px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font-family:inherit;text-align:center;position:relative;overflow:hidden}
+.kit-map::before{content:'';position:absolute;inset:0;background:linear-gradient(160deg,color-mix(in srgb,var(--mc) 26%,transparent),transparent 70%);pointer-events:none}
+.kit-map .e{font-size:30px}
+.kit-map b{font-weight:400;font-size:16px}
+.kit-map small{font-size:12px;opacity:.7;line-height:1.25}
+.kit-map.on{border-color:var(--mc);box-shadow:0 0 0 3px color-mix(in srgb,var(--mc) 35%,transparent)}
+.kit-map.on::after{content:'✔';position:absolute;top:6px;right:9px;color:var(--mc)}
+.kit-map.lock{opacity:.5;filter:grayscale(.7)}

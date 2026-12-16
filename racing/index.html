@@ -13,10 +13,11 @@
 <script src="../kit.js"></script>
 <script>
 const D = Kit.draw, LANES = 4, COLS = ['#ef4444', '#3b82f6', '#22c55e', '#a855f7', '#f59e0b', '#ec4899', '#14b8a6'];
-let g, lane, carX, tilt, cars, coins, dist, speed, nextAt, alive, stripe, near, coinN, nitroT, nitro, trees, smoke;
-const road = () => { const w = Math.min(g.W * .86, 400); return { x: (g.W - w) / 2, w, lw: w / LANES }; };
+let M, g, lane, carX, tilt, cars, coins, dist, speed, nextAt, alive, stripe, near, coinN, nitroT, nitro, trees, smoke;
+const road = () => { const w = Math.min(g.W * .76, 400); return { x: (g.W - w) / 2, w, lw: w / LANES }; };
 const laneX = i => road().x + road().lw * (i + .5);
 function start() {
+  M = Object.assign({ spd: 1, slip: 1, coin: 1 }, Kit.map());
   g = Kit.canvas('레이싱, 왼쪽 오른쪽 눌러 차선 바꾸기');
   lane = 1; carX = laneX(1); tilt = 0; cars = []; coins = []; dist = 0; speed = 6; nextAt = 30; alive = true; stripe = 0; near = 0; coinN = 0; nitroT = 0; nitro = Kit.boost('plus') ? 100 : Kit.perk('legs') ? 40 : 0; smoke = [];
   trees = Array.from({ length: 14 }, (_, i) => ({ side: i % 2, y: i * 90, k: Math.random() }));
@@ -39,17 +40,17 @@ function spawn() {
 function crash() {
   alive = false; Kit.sfx('boom'); Kit.vibrate(250); g.fx.shake(18); g.fx.flash('#fff', .6);
   g.fx.burst(carX, g.H - 100, { n: 50, color: ['#f97316', '#fde047', '#ef4444', '#555'], speed: 8, gravity: .05, glow: true });
-  const score = Math.floor(dist) + coinN * 10 + near * 5;
-  Kit.wait(1200, () => Kit.over(score, `${Math.floor(dist)}m 달림`, { stats: [['동전', coinN + '개 (×10)'], ['아슬아슬', near + '번 (×5)'], ['거리', Math.floor(dist) + 'm']] }));
+  const cv = Math.round(10 * M.coin), score = Math.floor(dist) + coinN * cv + near * 5;
+  Kit.wait(1200, () => Kit.over(score, `${M.icon || ''} ${M.name || ''} · ${Math.floor(dist)}m 달림`, { stats: [['동전', `${coinN}개 (×${cv})`], ['아슬아슬', near + '번 (×5)'], ['거리', Math.floor(dist) + 'm']] }));
 }
 function step(dt, t) {
   const { ctx, W, H } = g, R = road(), py = H - 100, ms = dt * 16.67;
   if (alive) {
     nitroT -= ms;
-    speed = Math.min(20, 6 + dist / 250) * (nitroT > 0 ? 1.6 : 1);
+    speed = Math.min(20, 6 + dist / 250) * M.spd * (nitroT > 0 ? 1.6 : 1);
     dist += speed * dt / 10; stripe = (stripe + speed * dt) % 70;
     if (dist > nextAt) spawn();
-    carX += (laneX(lane) - carX) * Math.min(1, .3 * dt); tilt *= Math.pow(.85, dt);
+    carX += (laneX(lane) - carX) * Math.min(1, .3 * M.slip * dt); tilt *= Math.pow(.85, dt);
     for (const c of cars) {
       c.y += speed * (1 - c.v) * dt;
       if (c.sw && c.y > 0 && c.y < H * .4 && Math.random() < .01 * dt) { const nl = Kit.clamp(c.lane + (Math.random() < .5 ? -1 : 1), 0, LANES - 1); if (!cars.some(o => o !== c && o.lane === nl && Math.abs(o.y - c.y) < 120)) c.lane = nl; }
@@ -65,17 +66,25 @@ function step(dt, t) {
   }
   // 풀밭·나무
   const dark = Kit.dark();
-  ctx.fillStyle = dark ? '#052e16' : '#65a30d'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = dark ? '#064e3b' : '#84cc16'; for (let y = -70 + stripe; y < H; y += 70) { ctx.fillRect(0, y, R.x, 35); ctx.fillRect(R.x + R.w, y, W, 35); }
+  ctx.fillStyle = M.side ? M.side[0] : dark ? '#052e16' : '#65a30d'; ctx.fillRect(0, 0, W, H);
+  if (M.sea) { ctx.fillStyle = D.vgrad(ctx, 0, H, ['#0ea5e9', '#0369a1']); ctx.fillRect(R.x + R.w + 26, 0, W, H); ctx.fillStyle = 'rgba(255,255,255,.5)'; for (let y = -70 + (stripe * .6) % 70; y < H; y += 70) ctx.fillRect(R.x + R.w + 30 + Math.sin(y / 40) * 6, y, W, 3); }
+  ctx.fillStyle = M.side ? M.side[1] : dark ? '#064e3b' : '#84cc16'; for (let y = -70 + stripe; y < H; y += 70) { ctx.fillRect(0, y, R.x, 35); ctx.fillRect(R.x + R.w, y, W, 35); }
   for (const tr of trees) {
     if (alive) tr.y += speed * dt; if (tr.y > H + 40) { tr.y -= 14 * 90; tr.k = Math.random(); }
     const x = tr.side ? R.x + R.w + 14 + tr.k * Math.max(0, W - R.x - R.w - 40) : 14 + tr.k * Math.max(0, R.x - 40);
     if (x < -10 || x > W + 10) continue;
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x + 6, tr.y + 8, 16, 10, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = dark ? '#166534' : '#15803d'; ctx.beginPath(); ctx.arc(x, tr.y, 16, 0, 7); ctx.fill(); ctx.fillStyle = dark ? '#22c55e' : '#4ade80'; ctx.beginPath(); ctx.arc(x - 4, tr.y - 4, 9, 0, 7); ctx.fill();
+    if (M.sea && tr.side) continue;
+    if (M.deco === 'cactus') { ctx.fillStyle = '#15803d'; D.rr(ctx, x - 5, tr.y - 20, 10, 34, 5); ctx.fill(); D.rr(ctx, x - 15, tr.y - 8, 8, 14, 4); ctx.fill(); D.rr(ctx, x + 7, tr.y - 14, 8, 12, 4); ctx.fill(); }
+    else if (M.deco === 'pine') { ctx.fillStyle = '#14532d'; ctx.beginPath(); ctx.moveTo(x, tr.y - 24); ctx.lineTo(x - 15, tr.y + 10); ctx.lineTo(x + 15, tr.y + 10); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x, tr.y - 24); ctx.lineTo(x - 7, tr.y - 8); ctx.lineTo(x + 7, tr.y - 8); ctx.fill(); }
+    else if (M.deco === 'palm') { ctx.strokeStyle = '#92400e'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, tr.y + 12); ctx.quadraticCurveTo(x + 6, tr.y, x + 2, tr.y - 14); ctx.stroke(); ctx.fillStyle = '#16a34a'; for (let a = 0; a < 5; a++) { ctx.beginPath(); ctx.ellipse(x + 2 + Math.cos(a * 1.26) * 10, tr.y - 14 + Math.sin(a * 1.26) * 5, 12, 4, a * 1.26, 0, 7); ctx.fill(); } }
+    else if (M.deco === 'lamp') { ctx.fillStyle = '#475569'; ctx.fillRect(x - 2, tr.y - 22, 4, 34); D.shadow(ctx, 24, '#fde68a'); ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x, tr.y - 22, 6, 0, 7); ctx.fill(); D.noShadow(ctx); }
+    else if (M.deco === 'flag') { ctx.fillStyle = '#e5e7eb'; ctx.fillRect(x - 1, tr.y - 20, 3, 30); ctx.fillStyle = tr.k > .5 ? '#ef4444' : '#111'; ctx.fillRect(x + 2, tr.y - 20, 16, 10); }
+    else { ctx.fillStyle = dark ? '#166534' : '#15803d'; ctx.beginPath(); ctx.arc(x, tr.y, 16, 0, 7); ctx.fill(); ctx.fillStyle = dark ? '#22c55e' : '#4ade80'; ctx.beginPath(); ctx.arc(x - 4, tr.y - 4, 9, 0, 7); ctx.fill(); }
   }
   // 도로
-  ctx.fillStyle = D.vgrad(ctx, 0, H, ['#374151', '#1f2937']); ctx.fillRect(R.x, 0, R.w, H);
+  ctx.fillStyle = D.vgrad(ctx, 0, H, M.road || ['#374151', '#1f2937']); ctx.fillRect(R.x, 0, R.w, H);
+  if (M.snow) { ctx.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < 18; i++) { const y = (i * 61 + stripe * 1.5) % H; ctx.beginPath(); ctx.ellipse(R.x + (i * 47) % R.w, y, 18, 6, 0, 0, 7); ctx.fill(); } }
   for (let y = -70 + stripe; y < H; y += 35) { ctx.fillStyle = ((y - stripe) / 35 | 0) % 2 ? '#ef4444' : '#fff'; ctx.fillRect(R.x - 8, y, 8, 35); ctx.fillRect(R.x + R.w, y, 8, 35); }
   ctx.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 1; i < LANES; i++) for (let y = -70 + stripe; y < H; y += 70) ctx.fillRect(R.x + R.lw * i - 2, y, 4, 36);
   if (nitroT > 0) { ctx.strokeStyle = 'rgba(165,243,252,.5)'; ctx.lineWidth = 2; for (let i = 0; i < 12; i++) { const x = R.x + Math.random() * R.w, y = Math.random() * H; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 60); ctx.stroke(); } }
@@ -89,6 +98,8 @@ function step(dt, t) {
   for (const c of cars) car(c.x, c.y, c.c, c.truck, 0, Math.min(R.lw * .7, 48));
   if (alive) car(carX, py, '#facc15', false, tilt * .2, Math.min(R.lw * .7, 48), true);
   // 니트로 막대
+  if (M.night) { ctx.save(); const gr = ctx.createRadialGradient(carX, py - 120, 30, carX, py - 60, Math.max(W, H) * .7); gr.addColorStop(0, 'rgba(2,6,23,0)'); gr.addColorStop(.35, 'rgba(2,6,23,.55)'); gr.addColorStop(1, 'rgba(2,6,23,.92)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); ctx.fillStyle = 'rgba(254,240,138,.10)'; ctx.beginPath(); ctx.moveTo(carX - 14, py - 30); ctx.lineTo(carX - 70, py - 300); ctx.lineTo(carX + 70, py - 300); ctx.lineTo(carX + 14, py - 30); ctx.fill(); ctx.restore(); }
+  if (M.snow) { ctx.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 40; i++) { const y = (i * 53 + t * .15 * (1 + i % 3)) % H, x = (i * 97 + Math.sin(t / 900 + i) * 20) % W; ctx.fillRect(x, y, 2.5, 2.5); } }
   const bw = Math.min(200, W * .5); ctx.fillStyle = 'rgba(0,0,0,.45)'; D.rr(ctx, W / 2 - bw / 2, 12, bw, 16, 8); ctx.fill();
   ctx.fillStyle = nitro >= 100 ? `hsl(190 90% ${55 + Math.sin(t / 100) * 10}%)` : '#38bdf8'; D.rr(ctx, W / 2 - bw / 2, 12, bw * (nitroT > 0 ? nitroT / 3500 : nitro / 100), 16, 8); ctx.fill();
   D.text(ctx, nitroT > 0 ? '니트로!' : nitro >= 100 ? '↑ 니트로 준비! (위·스페이스 또는 두 손가락)' : '니트로', W / 2, 40, 13, '#fff', { stroke: '#0008' });
@@ -108,7 +119,14 @@ function car(x, y, col, truck, rot, w, me) {
   c.restore();
 }
 addEventListener('touchstart', e => { if (e.touches.length >= 2) boost(); }, { passive: true });
-Kit.setup({ countdown: true, game: 'racing', title: '레이싱 피하기', emoji: '🏎️', unit: '점',
+Kit.setup({ maps: [
+    { id: 'country', name: '시골길', icon: '🌳', color: '#65a30d', desc: '기본 맵' },
+    { id: 'coast', name: '해안 도로', icon: '🏖️', color: '#0ea5e9', desc: '바다 옆을 달려요 · 동전 ×12', side: ['#fde68a', '#fcd34d'], deco: 'palm', sea: true, coin: 1.2 },
+    { id: 'desert', name: '사막 고속도로', icon: '🏜️', color: '#f59e0b', desc: '조금 더 빨라요 · 동전 ×13', side: ['#f59e0b', '#fbbf24'], road: ['#57534e', '#292524'], deco: 'cactus', spd: 1.08, coin: 1.3 },
+    { id: 'snow', name: '눈길', icon: '❄️', color: '#38bdf8', desc: '미끄러워서 차선 바꾸기가 느려요 · 동전 ×15', side: ['#f1f5f9', '#e2e8f0'], road: ['#64748b', '#475569'], deco: 'pine', snow: true, slip: .55, coin: 1.5 },
+    { id: 'night', name: '밤 고속도로', icon: '🌃', color: '#6366f1', desc: '헤드라이트만 보여요 · 동전 ×18', side: ['#0f172a', '#1e293b'], road: ['#1f2937', '#111827'], deco: 'lamp', night: true, coin: 1.8 },
+    { id: 'circuit', name: '레이싱 서킷', icon: '🏁', color: '#ef4444', desc: '가장 빨라요 · 동전 ×22', side: ['#166534', '#15803d'], road: ['#4b5563', '#374151'], deco: 'flag', spd: 1.22, coin: 2.2 },
+  ], countdown: true, game: 'racing', title: '레이싱 피하기', emoji: '🏎️', unit: '점',
   help: '차선을 바꿔 다른 차를 피하며 최대한 멀리 달리세요!',
   tips: ['화면 왼쪽/오른쪽을 누르거나 밀기, 또는 ←→ 키', '아슬아슬하게 옆을 지나가면 +5점과 니트로 충전', '니트로가 가득 차면 ↑·스페이스(두 손가락)로 부스트: 빨라지고 다른 차를 날려 버려요', '점수 = 거리 + 동전×10 + 아슬아슬×5'], missions: [
     { key: '아슬아슬', need: 15, sum: true, text: '아슬아슬 피하기 15번' },

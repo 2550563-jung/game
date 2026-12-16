@@ -22,11 +22,31 @@ const MAPS = [
   ['11111111', '13111131', '12222221', '11111111', '1..11..1', '11111111'],
   ['...22...', '..2112..', '.211112.', '21111112', '.211112.', '..2112..', '...22...'],
   ['22222222', '1.3..3.1', '11111111', '2.2..2.2', '11111111', '13.11.31'],
+  ['1......1', '11....11', '111..111', '11111111', '22222222'],
+  ['22....22', '2.1111.2', '.111111.', '.13..31.', '.111111.', '2.1111.2', '22....22'],
+  ['11.11.11', '11.11.11', '........', '22.22.22', '22.22.22', '........', '11.11.11'],
+  ['....1...', '...111..', '..11111.', '.1111111', '22222222', '...33...'],
+  ['12121212', '21212121', '12121212', '21212121'],
+  ['2......2', '.2....2.', '..2..2..', '...22...', '..1331..', '.111111.', '11111111'],
+  ['11111111', '1......1', '1.2222.1', '1.2332.1', '1.2222.1', '1......1', '11111111'],
+  ['2.2.2.2.', '11111111', '.2.2.2.2', '11111111', '2.2.2.2.', '11111111'],
+  ['..1111..', '.122221.', '12222221', '12222221', '.122221.', '..1111..'],
+  ['1.......', '11......', '111.....', '1111....', '11111...', '222222..', '2222222.', '22222222'],
+  ['22222222', '2......2', '2.1111.2', '2.1..1.2', '2.1..1.2', '2.1111.2', '2......2', '22222222'],
+  ['.1.1.1.1', '1.2.2.2.', '.1.3.1.3', '1.2.2.2.', '.1.1.1.1', '22222222'],
+  ['11111111', '22222222', '22222222', '22222222', '11111111', '.2.22.2.'],
+  ['...11...', '..1221..', '.123321.', '12322321', '.123321.', '..1221..', '...11...', '22....22'],
+  ['2.2.2.2.', '.2.2.2.2', '2.2.2.2.', '.2.2.2.2', '11111111', '12211221'],
+  ['1111....', '2222....', '2222....', '....1111', '....2222', '....2222', '11111111'],
+  ['.222222.', '2......2', '2.3..3.2', '2......2', '2.2222.2', '2......2', '.222222.'],
+  ['22222222', '2......2', '2.2222.2', '2.2112.2', '2.2112.2', '2.2222.2', '2......2', '22222222'],
 ];
-let g, pad, balls, bricks, items, score, lives, level, alive, held, combo, slowT, fireT, best, trail, clearT;
+// 24단계 다음부터는 좌우 대칭 배치를 그때그때 만들어요
+function genMap(lv) { let n = lv * 7919; const r = () => (n = n * 16807 % 2147483647) / 2147483647; const rows = 5 + (r() * 4 | 0), out = []; for (let y = 0; y < rows; y++) { let h = ''; for (let x = 0; x < 4; x++) { const v = r(); h += v < .22 ? '.' : v < .55 ? '1' : v < .94 ? '2' : '3'; } out.push(h + [...h].reverse().join('')); } return out; }
+let M, g, pad, balls, bricks, items, score, lives, level, alive, held, combo, slowT, fireT, best, trail, clearT;
 function start() {
   g = Kit.canvas('벽돌 깨기');
-  score = 0; lives = Kit.boost('plus') ? 4 : 3; level = 1; alive = true; combo = 0; slowT = 0; fireT = 0; best = 0; clearT = 0;
+  M = Object.assign({ start: 1 }, Kit.map()); score = 0; lives = Kit.boost('plus') ? 4 : 3; level = M.start; alive = true; combo = 0; slowT = 0; fireT = 0; best = 0; clearT = 0;
   pad = { x: g.W / 2, w: base(), tw: base(), hit: 0 };
   g.cv.onpointermove = e => { pad.x = g.pos(e).x; };
   g.cv.onpointerdown = e => { pad.x = g.pos(e).x; launch(); };
@@ -38,7 +58,7 @@ const base = () => Math.min(120, g.W * .26);
 addEventListener('keydown', e => { if (e.code === 'Space' && g) { e.preventDefault(); launch(); } });
 function build() {
   bricks = []; items = [];
-  const m = MAPS[(level - 1) % MAPS.length], extra = Math.floor((level - 1) / MAPS.length);
+  const m = level <= MAPS.length ? MAPS[level - 1] : genMap(level), extra = Math.floor((level - 1) / MAPS.length);
   const cols = 8, bw = (g.W - 16) / cols, bh = Math.min(24, g.H * .035);
   m.forEach((row, r) => [...row].forEach((ch, c) => {
     if (ch === '.') return;
@@ -124,7 +144,8 @@ function step(dt, t) {
   }
   // ---- 그리기
   const dark = Kit.dark();
-  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#1a0b3d', '#05030f'] : ['#1e3a8a', '#0f172a']); ctx.fillRect(0, 0, W, H);
+  const WB = [['#1e3a8a', '#0f172a'], ['#14532d', '#052e16'], ['#7c2d12', '#1c0a00'], ['#581c87', '#0f0524'], ['#0f766e', '#042f2e'], ['#334155', '#020617']][Math.floor((level - 1) / 6) % 6];
+  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#1a0b3d', '#05030f'] : WB); ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
   for (let x = 0; x < W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
   for (let y = (t / 40) % 32; y < H; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
@@ -158,7 +179,13 @@ function step(dt, t) {
   if (combo > 2) D.text(ctx, `콤보 ×${Math.min(8, combo)}`, W / 2, 21, 18, '#ffd166');
   if (held && alive && clearT <= 0) D.text(ctx, '눌러서 공 발사', W / 2, H * .62 + Math.sin(t / 200) * 4, 22, '#fff', { stroke: '#0008' });
 }
-Kit.setup({ countdown: true, game: 'breakout', title: '벽돌 깨기', emoji: '🧱', unit: '점',
+Kit.setup({ maps: [
+    { id: 'w1', name: '월드 1 · 파란 하늘', icon: '🌌', color: '#3b82f6', desc: '1단계부터 · 단계 24개 + 무한', start: 1 },
+    { id: 'w2', name: '월드 2 · 숲', icon: '🌲', color: '#16a34a', desc: '7단계부터 시작', start: 7, lv: 3 },
+    { id: 'w3', name: '월드 3 · 화산', icon: '🌋', color: '#ea580c', desc: '13단계부터 시작', start: 13, lv: 5 },
+    { id: 'w4', name: '월드 4 · 보랏빛 성', icon: '🏰', color: '#9333ea', desc: '19단계부터 시작', start: 19, lv: 8 },
+    { id: 'w5', name: '무한 모드', icon: '♾️', color: '#14b8a6', desc: '25단계부터, 매번 새로 만든 배치', start: 25, lv: 11 },
+  ], countdown: true, game: 'breakout', title: '벽돌 깨기', emoji: '🧱', unit: '점',
   help: '판을 움직여 공을 튕기고 벽돌을 모두 깨세요. 공을 3번 놓치면 끝!',
   tips: ['손가락·마우스 또는 ←→ 키로 판 움직이기, 눌러서 발사', '판에 닿기 전에 벽돌을 연달아 깨면 콤보 점수 최대 8배', '아이템: ●●● 공 늘리기 · ⟷ 판 길게 · ◷ 느리게 · 🔥 불공 · ♥ 목숨', '회색 철 벽돌은 깨지지 않아요'], missions: [
     { key: '벽돌', need: 150, sum: true, text: '오늘 벽돌 150개' },

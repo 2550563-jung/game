@@ -13,14 +13,24 @@
 <script src="../kit.js"></script>
 <script>
 const N = 17, D = Kit.draw;
-let g, body, prev, dir, queue, food, bonus, acc, alive, score, eaten, combo, comboT, slowT, dblT, touch, deathT, tongue, maxCombo;
+let M, rocks, g, body, prev, dir, queue, food, bonus, acc, alive, score, eaten, combo, comboT, slowT, dblT, touch, deathT, tongue, maxCombo;
 const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
 const BONUS = [
   { k: 'star', icon: '⭐', c: '#ffd166', say: '+5' },
   { k: 'slow', icon: '🐢', c: '#06d6a0', say: '느리게!' },
   { k: 'dbl', icon: '💎', c: '#4cc9f0', say: '점수 2배!' },
 ];
+// 맵별 돌 배치 (시작 줄 y=8, x 3~10은 비워 둠)
+const WALLS = {
+  garden: () => { const r = []; for (const [x0, y0, dx, dy] of [[2, 2, 1, 1], [14, 2, -1, 1], [2, 14, 1, -1], [14, 14, -1, -1]]) for (let i = 0; i < 3; i++) { r.push([x0 + dx * i, y0]); r.push([x0, y0 + dy * i]); } return r; },
+  cross: () => { const r = []; for (let i = 0; i < N; i++) { if (i < 5 || i > 11) { r.push([8, i]); if (i !== 8) r.push([i, 4]); } } return r; },
+  bars: () => { const r = []; for (const y of [3, 13]) for (let x = 2; x < 15; x++) if (x !== 8) r.push([x, y]); for (const x of [3, 13]) for (let y = 6; y < 11; y++) if (y !== 8) r.push([x, y]); return r; },
+  ring: () => { const r = []; for (let i = 6; i <= 10; i++) { r.push([i, 5]); r.push([i, 11]); } return r; },
+  volcano: () => { const r = [], rnd = (n => () => (n = n * 16807 % 2147483647) / 2147483647)(7); while (r.length < 16) { const x = rnd() * N | 0, y = rnd() * N | 0; if (y === 8 || r.some(q => q[0] === x && q[1] === y)) continue; r.push([x, y]); } return r; },
+};
 function start() {
+  M = Object.assign({ mul: 1, spd: 1 }, Kit.map());
+  rocks = new Set((WALLS[M.walls] ? WALLS[M.walls]() : []).map(p => p[0] + ',' + p[1]));
   g = Kit.canvas('뱀 게임, 밀어서 방향 바꾸기');
   body = [[8, 8], [7, 8], [6, 8], [5, 8]]; prev = body.map(p => p.slice());
   dir = [1, 0]; queue = []; acc = 0; alive = true; score = 0; eaten = 0; combo = 0; comboT = 0; slowT = 0; dblT = 0; bonus = null; deathT = 0; tongue = 0; maxCombo = 0;
@@ -41,27 +51,29 @@ function turn(d) {
   if ((d[0] === -last[0] && d[1] === -last[1]) || (d[0] === last[0] && d[1] === last[1])) return;
   if (queue.length < 3) { queue.push(d); Kit.sfx('click'); }
 }
-const occupied = p => body.some(b => b[0] === p[0] && b[1] === p[1]);
+const occupied = p => rocks.has(p[0] + ',' + p[1]) || body.some(b => b[0] === p[0] && b[1] === p[1]);
 function free() { let p, n = 0; do p = [Math.random() * N | 0, Math.random() * N | 0]; while ((occupied(p) || (food && food[0] === p[0] && food[1] === p[1]) || (bonus && bonus.p[0] === p[0] && bonus.p[1] === p[1])) && ++n < 500); return p; }
 function geo() { const cell = Math.floor(Math.min(g.W - 16, g.H - 16) / N); return { cell, ox: (g.W - cell * N) / 2, oy: (g.H - cell * N) / 2 }; }
 const center = (p, c) => [c.ox + (p[0] + .5) * c.cell, c.oy + (p[1] + .5) * c.cell];
-function speed() { return Math.max(65, 160 - eaten * 2.2) * (slowT > 0 ? 1.6 : 1); }
+function speed() { return Math.max(60, 160 - eaten * 2.2) / M.spd * (slowT > 0 ? 1.6 : 1); }
 function die() {
   alive = false; deathT = 1; Kit.sfx('boom'); Kit.vibrate(200);
   const c = geo(), [x, y] = center(body[0], c);
   g.fx.burst(x, y, { n: 40, color: ['#22c55e', '#86efac', '#facc15'], speed: 7, size: 5 }); g.fx.shake(14); g.fx.flash('#ff3b3b', .35);
-  Kit.wait(1100, () => Kit.over(score, `사과 ${eaten}개 · 길이 ${body.length}`, { stats: [['최대 콤보', '×' + maxCombo], ['길이', body.length]] }));
+  Kit.wait(1100, () => Kit.over(score, `${M.icon || ''} ${M.name || ''} · 사과 ${eaten}개 · 길이 ${body.length}`, { stats: [['최대 콤보', '×' + maxCombo], ['길이', body.length]] }));
 }
 function move() {
   if (queue.length) dir = queue.shift();
   const h = [body[0][0] + dir[0], body[0][1] + dir[1]];
+  if (M.wrap) { h[0] = (h[0] + N) % N; h[1] = (h[1] + N) % N; }
+  if (rocks.has(h[0] + ',' + h[1])) return die();
   if (h[0] < 0 || h[1] < 0 || h[0] >= N || h[1] >= N || body.slice(0, -1).some(b => b[0] === h[0] && b[1] === h[1])) return die();
   prev = body.map(p => p.slice());
   body.unshift(h); prev.unshift(body[1].slice());
   const c = geo(), [x, y] = center(h, c);
   if (h[0] === food[0] && h[1] === food[1]) {
     eaten++; combo = comboT > 0 ? combo + 1 : 1; comboT = 4200; maxCombo = Math.max(maxCombo, combo); Kit.count('사과', 1); Kit.count('콤보', combo, 'max'); Kit.count('길이', body.length + 1, 'max');
-    const pts = Math.min(5, combo) * (dblT > 0 ? 2 : 1); score += pts;
+    const pts = Math.round(Math.min(5, combo) * (dblT > 0 ? 2 : 1) * M.mul); score += pts;
     Kit.sfx('coin', Math.min(8, combo)); Kit.vibrate(15);
     g.fx.burst(x, y, { n: 16, color: ['#ef4444', '#fca5a5', '#fff'], speed: 4 }); g.fx.ring(x, y, { color: '#fff', max: c.cell * 1.4 });
     g.fx.text(x, y - c.cell * .6, combo > 1 ? `+${pts}  콤보 ×${combo}` : `+${pts}`, { color: combo > 1 ? '#ffd166' : '#fff', size: 18 + Math.min(10, combo * 2) });
@@ -87,10 +99,15 @@ function step(dt, t) {
 }
 function draw(t, k) {
   const { ctx, W, H } = g, c = geo(), { cell, ox, oy } = c, dark = Kit.dark();
-  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#120a2e', '#05030f'] : ['#d9f99d', '#86c56a']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = D.vgrad(ctx, 0, H, M.bg || (dark ? ['#120a2e', '#05030f'] : ['#d9f99d', '#86c56a'])); ctx.fillRect(0, 0, W, H);
   // 판
-  D.shadow(ctx, 30, '#0006', 10); ctx.fillStyle = dark ? '#1b1340' : '#7cc45c'; D.rr(ctx, ox - 8, oy - 8, cell * N + 16, cell * N + 16, 18); ctx.fill(); D.noShadow(ctx);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = (x + y) % 2 ? (dark ? '#231a52' : '#a3e07f') : (dark ? '#2b2160' : '#b5ea90'); ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell); }
+  D.shadow(ctx, 30, '#0006', 10); ctx.fillStyle = M.frame || (dark ? '#1b1340' : '#7cc45c'); D.rr(ctx, ox - 8, oy - 8, cell * N + 16, cell * N + 16, 18); ctx.fill(); D.noShadow(ctx);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = M.tiles ? M.tiles[(x + y) % 2] : (x + y) % 2 ? (dark ? '#231a52' : '#a3e07f') : (dark ? '#2b2160' : '#b5ea90'); ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell); }
+  for (const r of rocks) { const [x, y] = r.split(',').map(Number), rx = ox + x * cell, ry = oy + y * cell;
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; D.rr(ctx, rx + 2, ry + 4, cell - 2, cell - 2, cell * .3); ctx.fill();
+    ctx.fillStyle = D.vgrad(ctx, ry, ry + cell, M.rock || ['#a8a29e', '#57534e']); D.rr(ctx, rx + 1, ry + 1, cell - 2, cell - 3, cell * .3); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; D.rr(ctx, rx + cell * .2, ry + cell * .15, cell * .35, cell * .18, cell * .09); ctx.fill(); }
+  if (M.wrap) { ctx.strokeStyle = `rgba(56,189,248,${.4 + .3 * Math.sin(t / 300)})`; ctx.lineWidth = 3; ctx.setLineDash([6, 6]); ctx.strokeRect(ox - 4, oy - 4, cell * N + 8, cell * N + 8); ctx.setLineDash([]); }
   if (slowT > 0) { ctx.fillStyle = 'rgba(6,214,160,.12)'; ctx.fillRect(ox, oy, cell * N, cell * N); }
   if (dblT > 0) { ctx.strokeStyle = `rgba(76,201,240,${.5 + .3 * Math.sin(t / 120)})`; ctx.lineWidth = 4; D.rr(ctx, ox - 4, oy - 4, cell * N + 8, cell * N + 8, 14); ctx.stroke(); }
   // 사과
@@ -127,7 +144,14 @@ function draw(t, k) {
   // 콤보 막대
   if (combo > 1 && alive) { const w = cell * N * .4 * Math.max(0, comboT / 4200); ctx.fillStyle = 'rgba(0,0,0,.3)'; D.rr(ctx, W / 2 - cell * N * .2, oy + 6, cell * N * .4, 8, 4); ctx.fill(); ctx.fillStyle = '#ffd166'; D.rr(ctx, W / 2 - cell * N * .2, oy + 6, w, 8, 4); ctx.fill(); D.text(ctx, '콤보 ×' + combo, W / 2, oy + 26, 16, '#ffd166', { stroke: '#0008' }); }
 }
-Kit.setup({ game: 'snake', title: '꼬리 늘리기 뱀', emoji: '🐍', unit: '점', countdown: true,
+Kit.setup({ maps: [
+    { id: 'grass', name: '풀밭', icon: '🌿', color: '#22c55e', desc: '기본 맵 · 벽에 닿으면 끝' },
+    { id: 'garden', name: '돌담 정원', icon: '🪨', color: '#a8a29e', desc: '네 모서리에 돌담 · 점수 ×1.2', walls: 'garden', mul: 1.2, tiles: ['#bbf7d0', '#a7f3d0'], frame: '#65a30d' },
+    { id: 'portal', name: '순간이동 들판', icon: '🌀', color: '#38bdf8', desc: '벽을 지나면 반대편으로! 가운데 돌 · 점수 ×1', walls: 'ring', wrap: true, mul: 1, tiles: ['#bae6fd', '#a5f3fc'], frame: '#0284c7', bg: ['#e0f2fe', '#7dd3fc'] },
+    { id: 'cross', name: '십자 성벽', icon: '🏰', color: '#f59e0b', desc: '길이 좁아요 · 점수 ×1.5', walls: 'cross', mul: 1.5, tiles: ['#fde68a', '#fcd34d'], frame: '#b45309', bg: ['#fef3c7', '#f59e0b'], rock: ['#d6d3d1', '#78716c'] },
+    { id: 'maze', name: '미로 정원', icon: '🌀', color: '#8b5cf6', desc: '긴 벽 사이를 지나가요 · 점수 ×1.8', walls: 'bars', mul: 1.8, tiles: ['#ddd6fe', '#c4b5fd'], frame: '#6d28d9', bg: ['#ede9fe', '#a78bfa'], rock: ['#7c3aed', '#4c1d95'] },
+    { id: 'volcano', name: '화산섬', icon: '🌋', color: '#ef4444', desc: '돌이 흩어져 있고 빨라요 · 점수 ×2.5', walls: 'volcano', mul: 2.5, spd: 1.25, tiles: ['#44403c', '#3f3a36'], frame: '#7f1d1d', bg: ['#450a0a', '#1c0a00'], rock: ['#f97316', '#7c2d12'] },
+  ], game: 'snake', title: '꼬리 늘리기 뱀', emoji: '🐍', unit: '점', countdown: true,
   help: '사과를 먹고 꼬리를 늘려요. 벽이나 내 몸에 부딪히면 끝!',
   tips: ['화면을 밀거나 방향키로 방향 바꾸기', '빨리 연달아 먹으면 콤보로 점수 최대 5배', '⭐ +5점 · 🐢 잠깐 느리게 · 💎 8초 동안 점수 2배'], missions: [
     { key: '사과', need: 50, sum: true, text: '오늘 사과 50개' },
