@@ -22,7 +22,7 @@ html[data-theme=dark] #pad button{background:linear-gradient(#2c2458,#1d1740);co
 <script>
 const LEN = 90, D = { U: [0, -1, 1, 4], R: [1, 0, 2, 8], D: [0, 1, 4, 1], L: [-1, 0, 8, 2] };
 const { rr, vgrad, rgrad, text, shadow, noShadow } = Kit.draw;
-let g, n, open, me, goal, solved, left, alive, trail, touch, path, pos, queue, cheese, hints, hintPath, hintT, appear, lastTick, eaten, facing;
+let usedHint, g, n, open, me, goal, solved, left, alive, trail, touch, path, pos, queue, cheese, hints, hintPath, hintT, appear, lastTick, eaten, facing;
 function start() {
   g = Kit.canvas('미로, 밀어서 움직이기');
   const st = document.getElementById('stage');
@@ -31,7 +31,7 @@ function start() {
   document.getElementById('hint').onclick = useHint;
   g.cv.onpointerdown = e => touch = g.pos(e);
   g.cv.onpointerup = e => { if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) > 18) go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); };
-  solved = 0; eaten = 0; alive = true; left = LEN; hints = 2; lastTick = 99; facing = 1;
+  solved = 0; eaten = 0; usedHint = false; alive = true; left = LEN; hints = 2; lastTick = 99; facing = 1;
   Kit.stat('탈출', 0); Kit.stat('🧀', 0);
   make();
   Kit.loop(step);
@@ -75,7 +75,7 @@ function go(dir) {
 }
 function useHint() {
   if (!alive || !hints || !Kit.playing) return;
-  hints--; document.getElementById('hint').textContent = '💡 힌트 ' + hints; document.getElementById('hint').disabled = !hints;
+  hints--; usedHint = true; document.getElementById('hint').textContent = '💡 힌트 ' + hints; document.getElementById('hint').disabled = !hints;
   const prev = new Map([[me, -1]]), q = [me];
   while (q.length) { const c = q.shift(); if (c === goal) break; for (const [dx, dy, a] of Object.values(D)) if (open[c] & a) { const nc = c + dy * n + dx; if (!prev.has(nc)) { prev.set(nc, c); q.push(nc); } } }
   hintPath = []; for (let c = goal; c !== -1; c = prev.get(c)) hintPath.push(c);
@@ -86,11 +86,11 @@ const cellXY = c => ({ x: L.ox + (c % n + .5) * L.cell, y: L.oy + ((c / n | 0) +
 function arrive(c) {
   me = c; trail.set(c, 1);
   if (cheese.has(c)) {
-    cheese.delete(c); eaten++; left += 3; Kit.stat('🧀', eaten);
+    cheese.delete(c); eaten++; Kit.count('치즈', 1); left += 3; Kit.stat('🧀', eaten);
     const p = cellXY(c); g.fx.burst(p.x, p.y, { n: 12, color: ['#facc15', '#fde68a'], speed: 3 }); g.fx.text(p.x, p.y - 10, '+3초', { color: '#facc15', size: 20 }); Kit.sfx('coin');
   }
   if (c === goal) {
-    solved++; Kit.stat('탈출', solved); const bonus = 8; left += bonus;
+    solved++; Kit.stat('탈출', solved); Kit.count('탈출', 1); Kit.count('최대 탈출', solved, 'max'); if (!usedHint) Kit.count('힌트 없이', solved, 'max'); const bonus = 8; left += bonus;
     const p = cellXY(c); g.fx.burst(p.x, p.y, { n: 40, color: ['#22d3ee', '#a78bfa', '#facc15', '#fff'], speed: 6 }); g.fx.ring(p.x, p.y, { color: '#a78bfa', max: 90 });
     g.fx.text(g.W / 2, g.H * .35, `탈출 ${solved}! +${bonus}초`, { color: '#fff', size: 30, decay: .012 });
     Kit.sfx(solved % 5 ? 'levelup' : 'win'); if (solved % 5 === 0) Kit.confetti(60);
@@ -169,6 +169,12 @@ function step(dt) {
 Kit.setup({ game: 'maze', title: '미로 탈출', emoji: '🐭', unit: '개', countdown: true,
   help: '밀거나 방향 버튼(방향키·WASD)으로 🐭를 움직여 🚪까지! 한 번 밀면 갈림길까지 쭉 미끄러져요. 90초 동안 몇 개나 탈출할까요?',
   tips: ['탈출하면 +8초, 미로는 점점 커져요', '막다른 길의 🧀 치즈는 +3초', '💡 힌트(H키)는 판 전체에서 2번만 쓸 수 있어요', '움직이는 중에 다음 방향을 미리 넣어둘 수 있어요'],
+  missions: [
+    { key: '최대 탈출', need: 8, text: '한 판에 미로 8개 탈출' },
+    { key: '치즈', need: 10, sum: true, text: '🧀 치즈 10개 먹기' },
+    { key: '힌트 없이', need: 5, text: '힌트 없이 5개 탈출' },
+    { key: '탈출', need: 20, sum: true, text: '오늘 미로 20개 탈출' },
+  ],
   onStart: start });
 </script>
 </body>

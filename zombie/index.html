@@ -40,7 +40,7 @@ function start() {
 const wallY = () => g.H - 80;
 function hud() { Kit.stat('웨이브', wave); Kit.stat('점수', score); }
 function nextWave() {
-  wave++; left = 6 + wave * 4; spawnAt = 900;
+  wave++; left = 6 + wave * 4; spawnAt = 900; Kit.count('웨이브', wave - 1, 'max');
   g.fx.text(g.W / 2, g.H * .4, wave % 5 === 0 ? `⚠ 웨이브 ${wave} · 거대 좀비!` : `웨이브 ${wave}`, { color: wave % 5 === 0 ? '#ef4444' : '#fff', size: 38, decay: .01, vy: 0 });
   Kit.sfx(wave % 5 === 0 ? 'power' : 'count');
   if (wave % 5 === 0) { const t = TYPES.tank, hp = 60 * wave / 5; zs.push({ kind: 'tank', boss: true, x: g.W / 2, y: -60, hp, max: hp, sp: .2 * (g.H / 700), r: 54, hit: 0, ph: 0 }); }
@@ -59,7 +59,7 @@ function hurtZ(z, d, crit) {
   g.fx.burst(z.x, z.y, { n: crit ? 12 : 5, color: ['#65a30d', '#3f6212'], speed: crit ? 5 : 3 });
   if (crit) g.fx.text(z.x, z.y - z.r - 10, '치명타!', { color: '#facc15', size: 20 });
   if (z.hp <= 0 && !z.dead) {
-    z.dead = true; kills++;
+    z.dead = true; kills++; Kit.count('좀비', 1); if (z.boss) Kit.count('보스', 1);
     const pts = (z.boss ? 500 : TYPES[z.kind].pts) * (1 + Math.floor(wave / 3));
     score += pts; hud();
     g.fx.text(z.x, z.y, '+' + pts, { color: '#fff', size: z.boss ? 30 : 18 });
@@ -179,7 +179,12 @@ function zombie(z, t) {
 }
 Kit.setup({ countdown: true, game: 'zombie', title: '좀비 방어선', emoji: '🧟', unit: '점',
   help: '몰려오는 좀비를 눌러서 쏘고 바리케이드를 지키세요!',
-  tips: ['좀비를 누르면 그쪽으로 발사', '웨이브를 막을 때마다 강화를 하나 골라요 (총·수리·포탑·치명타·산탄)', '파란 좀비는 산성 침을 뱉어요 · 5웨이브마다 거대 좀비', '바리케이드 아래쪽을 누르면 ❄ 얼음 수류탄 (20초마다)'], onStart: start });
+  tips: ['좀비를 누르면 그쪽으로 발사', '웨이브를 막을 때마다 강화를 하나 골라요 (총·수리·포탑·치명타·산탄)', '파란 좀비는 산성 침을 뱉어요 · 5웨이브마다 거대 좀비', '바리케이드 아래쪽을 누르면 ❄ 얼음 수류탄 (20초마다)'], missions: [
+    { key: '좀비', need: 150, sum: true, text: '오늘 좀비 150마리' },
+    { key: '웨이브', need: 6, text: '웨이브 6 버티기' },
+    { key: '보스', need: 1, sum: true, text: '거대 좀비 쓰러뜨리기' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

@@ -187,7 +187,7 @@ function place(k, p, r, c) {
   let gained = p.cells.length; pieces++;
   const lines = countLines(grid), gone = [...fullLines(grid)].map(i => [i, grid[i]]);
   if (lines) {
-    streak++; totalLines += lines;
+    streak++; totalLines += lines; Kit.count('줄', lines); Kit.count('콤보', streak, 'max'); if (lines >= 2) Kit.count('여러 줄', 1);
     gained += Math.round(10 * lines * lines * (1 + (streak - 1) * 0.5));
     gone.forEach(([i]) => grid[i] = null);
     const clean = grid.every(v => !v);
@@ -223,6 +223,11 @@ function say(t) { const e = $('pop'); e.textContent = t; e.classList.remove('sho
 
 Kit.setup({ pausable: false, game: 'blocks', title: '블록 채우기', emoji: '🟦', unit: '점',
   help: '아래 조각 3개를 끌어다 8×8 판에 놓아요. 가로나 세로 한 줄이 꽉 차면 사라지고 점수를 받아요. 여러 줄을 한꺼번에, 또는 연달아 지우면 콤보 점수! 놓을 곳이 없으면 끝나요.',
+  missions: [
+    { key: '줄', need: 40, sum: true, text: '오늘 40줄 지우기' },
+    { key: '콤보', need: 4, text: '4콤보 만들기' },
+    { key: '여러 줄', need: 5, sum: true, text: '두 줄 이상 한 번에 5번' },
+  ],
   tips: ['여러 줄을 한 번에 지우면 점수가 제곱으로 늘어요', '연달아 줄을 지우면 콤보 배율이 올라가요', '판을 전부 비우면 +300점', '흐린 조각은 지금 놓을 곳이 없는 조각이에요'],
   onStart: () => { maxStreak = 0; totalLines = 0; pieces = 0; start(); } });
 </script>

@@ -66,7 +66,7 @@ function step(dt, t) {
     for (const c of coins) if (!c.got && Math.abs(c.x - (px + 20)) < 28 && Math.abs(c.y - (py + 24)) < 34) {
       c.got = true;
       if (c.item) { if (c.item === 'shield') shieldT = 99999; else magnetT = 8000; Kit.sfx('power'); g.fx.text(c.x, c.y - 20, c.item === 'shield' ? '보호막!' : '자석!', { color: '#4cc9f0', size: 24 }); }
-      else { coinN++; Kit.sfx('coin', coinN % 6); g.fx.burst(c.x, c.y, { n: 6, color: '#ffd166', speed: 3, gravity: 0 }); Kit.stat('🪙', coinN); }
+      else { coinN++; Kit.count('동전', 1); Kit.sfx('coin', coinN % 6); g.fx.burst(c.x, c.y, { n: 6, color: '#ffd166', speed: 3, gravity: 0 }); Kit.stat('🪙', coinN); }
     }
     obs = obs.filter(o => o.x > -90 && !o.dead); coins = coins.filter(c => c.x > -40 && !c.got);
     if (Math.floor(dist / 500) > Math.floor((dist - speed * dt / 10) / 500)) { Kit.sfx('levelup'); g.fx.text(g.W / 2, g.H * .3, `${Math.floor(dist / 500) * 500}m 돌파!`, { color: '#ffd166', size: 30, decay: .012 }); }
@@ -141,7 +141,10 @@ function draw(t, dt) {
 }
 Kit.setup({ countdown: true, game: 'runner', title: '점프 러너', emoji: '🐕', unit: '점',
   help: '강아지가 자동으로 달려요. 장애물을 뛰어넘고 동전을 모으세요!',
-  tips: ['화면·스페이스로 점프, 공중에서 한 번 더 누르면 2단 점프', '오래 누르고 있으면 더 높이 떠요', '점수 = 달린 거리 + 동전 × 10', '🛡 한 번 막아 주는 보호막 · 🧲 동전 끌어오기'], onStart: start });
+  tips: ['화면·스페이스로 점프, 공중에서 한 번 더 누르면 2단 점프', '오래 누르고 있으면 더 높이 떠요', '점수 = 달린 거리 + 동전 × 10', '🛡 한 번 막아 주는 보호막 · 🧲 동전 끌어오기'], missions: [
+    { key: '동전', need: 60, sum: true, text: '오늘 동전 60개' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

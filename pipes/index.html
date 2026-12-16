@@ -108,7 +108,7 @@ function spin(i) {
   rot[i] = (rot[i] + 1) % 4; acc[i]++; taps++; Kit.sfx('click'); Kit.tone(340 + Math.random() * 60, 40, 'triangle', .1); draw();
   const wet = flow();
   if (wet.has(end_) && (shape(end_) & R)) {
-    busy = true; solved++; Kit.stat('완성', solved); Kit.sfx('splash'); Kit.sfx('good');
+    busy = true; solved++; Kit.stat('완성', solved); Kit.count('완성', 1); Kit.count('한 판', solved, 'max'); Kit.sfx('splash'); Kit.sfx('good');
     $('board').classList.add('done'); Kit.pop('💧 연결 성공! +10초', $('board'), '#7dd3fc', 28);
     $('say').textContent = '💧 연결 성공! +10초';
     deadline += 10000;
@@ -126,7 +126,11 @@ function draw() {
   document.querySelectorAll('.p').forEach((b, i) => { b.classList.toggle('wet', wet.has(i)); b.firstChild.style.transform = `rotate(${acc[i] * 90}deg)`; });
 }
 Kit.setup({ pausable: false, game: 'pipes', title: '파이프 연결', emoji: '🚰', unit: '판',
-  help: '파이프를 눌러 돌려서 왼쪽 ▶ 입구부터 오른쪽 ▶ 출구까지 물길을 이으세요. 2분 동안 몇 판이나 완성할까요? 한 판 완성할 때마다 +10초!', onStart: start });
+  help: '파이프를 눌러 돌려서 왼쪽 ▶ 입구부터 오른쪽 ▶ 출구까지 물길을 이으세요. 2분 동안 몇 판이나 완성할까요? 한 판 완성할 때마다 +10초!', missions: [
+    { key: '완성', need: 8, sum: true, text: '오늘 8판 완성' },
+    { key: '한 판', need: 5, text: '한 번에 5판 연속 완성' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

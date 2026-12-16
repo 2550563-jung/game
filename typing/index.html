@@ -69,7 +69,7 @@ function fire(enter) {
   const i = words.findIndex(w => w.text === v);
   if (i < 0) { if (enter) { Kit.sfx('error'); combo = 0; const el = $('in'); el.classList.remove('bad'); void el.offsetWidth; el.classList.add('bad'); el.select(); } return; }
   const w = words[i]; words.splice(i, 1);
-  combo++; best = Math.max(best, combo); kills++;
+  combo++; best = Math.max(best, combo); kills++; Kit.count('낱말', 1); Kit.count('연속', combo, 'max'); if (w.text.length >= 4) Kit.count('긴 낱말', 1);
   const mult = combo >= 10 ? 2 : combo >= 5 ? 1.5 : 1;
   const pts = Math.round(w.text.length * 10 * (w.type === 'gold' ? 3 : 1) * mult);
   score += pts; typed += w.text.length; Kit.stat('점수', score);
@@ -131,6 +131,11 @@ function step(dt) {
 Kit.setup({ game: 'typing', title: '타자 방어전', emoji: '⌨️', unit: '점',
   help: '하늘에서 떨어지는 낱말을 땅에 닿기 전에 똑같이 입력하세요. 긴 낱말일수록 점수가 높아요. 집 5채가 다 무너지면 끝나요.',
   tips: ['⭐ 노란 낱말은 3배 점수', '❄️ 얼음 낱말은 4초 동안 모두 느리게', '🏠 초록 낱말은 무너진 집을 복구', '5연속 ×1.5, 10연속 ×2 점수'],
+  missions: [
+    { key: '낱말', need: 60, sum: true, text: '오늘 낱말 60개 격추' },
+    { key: '연속', need: 12, text: '12연속 격추' },
+    { key: '긴 낱말', need: 10, sum: true, text: '4글자 이상 낱말 10개' },
+  ],
   onStart: start });
 </script>
 </body>

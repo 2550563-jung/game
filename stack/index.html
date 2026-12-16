@@ -46,7 +46,7 @@ function drop() {
   let nx = l, nw = r - l;
   const y = yOf(i);
   if (Math.abs(cur.x - top.x) < 5) {
-    nx = top.x; nw = top.w; perfect++; bestPerfect = Math.max(bestPerfect, perfect);
+    nx = top.x; nw = top.w; perfect++; bestPerfect = Math.max(bestPerfect, perfect); Kit.count('완벽', 1); Kit.count('연속 완벽', perfect, 'max');
     if (perfect >= 3) { const grow = Math.min(14, tower[0].w - nw); nx -= grow / 2; nw += grow; }   // 3연속 완벽부터 블록이 조금씩 다시 커져요
     Kit.tone(440 * Math.pow(2, Math.min(perfect, 12) / 12), 160, 'triangle', .25);
     g.fx.ring(nx + nw / 2, y + BH / 2, { color: '#fff', max: nw * .7, width: 5 });
@@ -61,7 +61,7 @@ function drop() {
     g.fx.burst(cur.x < top.x ? l : r, y + BH / 2, { n: 6, color: hue(i), speed: 2 });
   }
   tower.push({ x: nx, w: nw, t: 0 });
-  Kit.stat('층', tower.length - 1); Kit.stat('연속', perfect);
+  Kit.stat('층', tower.length - 1); Kit.stat('연속', perfect); Kit.count('층', tower.length - 1, 'max'); Kit.count('쌓은 층', 1);
   if ((tower.length - 1) % 25 === 0) { Kit.sfx('levelup'); g.fx.text(g.W / 2, g.H * .3, `${tower.length - 1}층 돌파!`, { color: '#fff', size: 34, decay: .012 }); }
   speed = Math.min(2.3 + tower.length * .085, 7.5);
   newBlock();
@@ -110,6 +110,12 @@ function step(dt) {
 Kit.setup({ game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
   help: '움직이는 블록을 눌러(스페이스) 떨어뜨려요. 아래 블록에서 벗어난 부분은 잘려 나가요. 얼마나 높이 쌓을 수 있을까요?',
   tips: ['딱 맞추면 "완벽!" — 잘리지 않아요', '완벽을 3번 이어가면 블록이 다시 조금씩 커져요', '올라갈수록 빨라지고 하늘이 바뀌어요'],
+  missions: [
+    { key: '층', need: 30, text: '한 판에 30층' },
+    { key: '연속 완벽', need: 5, text: '완벽 5연속' },
+    { key: '완벽', need: 20, sum: true, text: '오늘 완벽 20번' },
+    { key: '쌓은 층', need: 100, sum: true, text: '오늘 100층 쌓기' },
+  ],
   onStart: start });
 </script>
 </body>

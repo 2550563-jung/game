@@ -82,7 +82,7 @@ function check(enter) {
   const a = $('ans').value.trim();
   if (!a) return;
   if (a === word) {
-    score++; streak++; best = Math.max(best, streak); Kit.stat('정답', score);
+    score++; streak++; best = Math.max(best, streak); Kit.stat('정답', score); Kit.count('정답', 1); Kit.count('연속', streak, 'max'); if (!hints) Kit.count('힌트 없이', 1);
     const bonus = 3 + (streak % 5 === 0 ? 3 : 0); left += bonus;
     Kit.sfx(streak >= 3 ? 'combo' : 'good', { n: streak });
     [...$('cho').children].forEach((b, i) => { b.textContent = word[i]; b.classList.add('done'); });
@@ -99,6 +99,11 @@ function check(enter) {
 Kit.setup({ game: 'chosung', title: '초성 퀴즈', emoji: '🔤', unit: '개',
   help: '초성(예: ㅅㄱ → 사과)을 보고 낱말을 맞혀요. 60초 동안 몇 개나 맞힐까요?',
   tips: ['맞히면 +3초, 5연속마다 +3초 더', '💡 힌트는 한 글자씩 열어 줘요 (−2초)', '⏭️ 넘기기는 −3초', '다 치면 엔터 없이도 정답 처리돼요'],
+  missions: [
+    { key: '정답', need: 30, sum: true, text: '오늘 30문제 맞히기' },
+    { key: '연속', need: 8, text: '8연속 정답' },
+    { key: '힌트 없이', need: 15, sum: true, text: '힌트 없이 15문제' },
+  ],
   onStart: start });
 </script>
 </body>

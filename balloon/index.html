@@ -50,12 +50,12 @@ function tap(e) {
       const cnt = {}; balloons.forEach(o => o.type === 'n' && (cnt[o.color] = (cnt[o.color] || 0) + 1));
       const col = Object.keys(cnt).sort((a, c) => cnt[c] - cnt[a])[0];
       let n = 0; balloons = balloons.filter(o => { if (o.type === 'n' && o.color === col) { burst(o); n++; return false; } return true; });
-      const gain = 5 + n * 2; score += gain; Kit.sfx('power'); g.fx.flash('#facc15', .3);
+      const gain = 5 + n * 2; score += gain; Kit.count('금풍선', 1); Kit.sfx('power'); g.fx.flash('#facc15', .3);
       g.fx.text(b.x, b.y, `⭐ +${gain}`, { color: '#facc15', size: 30 }); Kit.stat('점수', score); return;
     }
     if (b.type === 'ice') { slow = 5; Kit.sfx('splash'); g.fx.text(b.x, b.y, '❄️ 느려져요!', { color: '#7dd3fc', size: 24 }); return; }
     if (b.type === 'heart') { lives = Math.min(3, lives + 1); hearts(); Kit.sfx('levelup'); g.fx.text(b.x, b.y, '❤️ +1', { color: '#fb7185', size: 26 }); return; }
-    combo = b.color === lastColor ? combo + 1 : 1; lastColor = b.color; best = Math.max(best, combo);
+    combo = b.color === lastColor ? combo + 1 : 1; lastColor = b.color; best = Math.max(best, combo); Kit.count('터뜨림', 1); Kit.count('콤보', combo, 'max');
     const gain = combo; score += gain; Kit.stat('점수', score);
     Kit.sfx(combo >= 3 ? 'combo' : 'pop', { n: combo });
     g.fx.text(b.x, b.y - 10, '+' + gain + (combo > 1 ? ` ×${combo}` : ''), { color: combo > 2 ? '#facc15' : '#fff', size: 20 + Math.min(combo, 8) * 2 });
@@ -106,6 +106,11 @@ function step(dt) {
 Kit.setup({ game: 'balloon', title: '풍선 터뜨리기', emoji: '🎈', unit: '점', countdown: true,
   help: '올라가는 풍선을 눌러 터뜨려요. 같은 색을 이어서 터뜨리면 콤보 점수! 풍선을 3개 놓치거나 💣를 누르면 끝나요.',
   tips: ['⭐ 금색 풍선: 가장 많은 색 풍선을 한꺼번에 펑!', '❄️ 얼음 풍선: 5초 동안 느려져요', '❤️ 하트 풍선: 목숨 +1', '허공을 누르면 콤보가 끊겨요'],
+  missions: [
+    { key: '터뜨림', need: 120, sum: true, text: '오늘 풍선 120개 터뜨리기' },
+    { key: '콤보', need: 8, text: '같은 색 8콤보' },
+    { key: '금풍선', need: 3, sum: true, text: '⭐ 금색 풍선 3번 터뜨리기' },
+  ],
   onStart: start });
 </script>
 </body>

@@ -59,7 +59,7 @@ function move() {
   body.unshift(h); prev.unshift(body[1].slice());
   const c = geo(), [x, y] = center(h, c);
   if (h[0] === food[0] && h[1] === food[1]) {
-    eaten++; combo = comboT > 0 ? combo + 1 : 1; comboT = 4200; maxCombo = Math.max(maxCombo, combo);
+    eaten++; combo = comboT > 0 ? combo + 1 : 1; comboT = 4200; maxCombo = Math.max(maxCombo, combo); Kit.count('사과', 1); Kit.count('콤보', combo, 'max'); Kit.count('길이', body.length + 1, 'max');
     const pts = Math.min(5, combo) * (dblT > 0 ? 2 : 1); score += pts;
     Kit.sfx('coin', Math.min(8, combo)); Kit.vibrate(15);
     g.fx.burst(x, y, { n: 16, color: ['#ef4444', '#fca5a5', '#fff'], speed: 4 }); g.fx.ring(x, y, { color: '#fff', max: c.cell * 1.4 });
@@ -128,7 +128,12 @@ function draw(t, k) {
 }
 Kit.setup({ game: 'snake', title: '꼬리 늘리기 뱀', emoji: '🐍', unit: '점', countdown: true,
   help: '사과를 먹고 꼬리를 늘려요. 벽이나 내 몸에 부딪히면 끝!',
-  tips: ['화면을 밀거나 방향키로 방향 바꾸기', '빨리 연달아 먹으면 콤보로 점수 최대 5배', '⭐ +5점 · 🐢 잠깐 느리게 · 💎 8초 동안 점수 2배'], onStart: start });
+  tips: ['화면을 밀거나 방향키로 방향 바꾸기', '빨리 연달아 먹으면 콤보로 점수 최대 5배', '⭐ +5점 · 🐢 잠깐 느리게 · 💎 8초 동안 점수 2배'], missions: [
+    { key: '사과', need: 50, sum: true, text: '오늘 사과 50개' },
+    { key: '콤보', need: 5, text: '콤보 ×5 만들기' },
+    { key: '길이', need: 25, text: '꼬리 길이 25' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

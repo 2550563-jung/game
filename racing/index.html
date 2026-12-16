@@ -55,7 +55,7 @@ function step(dt, t) {
       c.x += (laneX(c.lane) - c.x) * .08 * dt;
       const len = c.truck ? 70 : 50;
       if (Math.abs(c.y - py) < len / 2 + 24 && Math.abs(c.x - carX) < R.lw * .55) { if (nitroT > 0) { c.dead = true; Kit.sfx('hit'); g.fx.burst(c.x, c.y, { n: 20, color: [c.c, '#fff'], speed: 6 }); g.fx.shake(6); dist += 10; } else { crash(); break; } }
-      if (!c.passed && c.y > py + 40) { c.passed = true; if (Math.abs(c.x - carX) < R.lw * 1.3) { near++; nitro = Math.min(100, nitro + 12); Kit.sfx('combo', near % 10); g.fx.text(carX, py - 50, '아슬아슬! +5', { color: '#4cc9f0', size: 18 }); } }
+      if (!c.passed && c.y > py + 40) { c.passed = true; if (Math.abs(c.x - carX) < R.lw * 1.3) { near++; Kit.count('아슬아슬', 1); nitro = Math.min(100, nitro + 12); Kit.sfx('combo', near % 10); g.fx.text(carX, py - 50, '아슬아슬! +5', { color: '#4cc9f0', size: 18 }); } }
     }
     for (const c of coins) { c.y += speed * dt; if (!c.got && Math.abs(c.y - py) < 36 && c.lane === lane) { c.got = true; if (c.nitro) { nitro = 100; Kit.sfx('power'); g.fx.text(carX, py - 50, '니트로 가득!', { color: '#4cc9f0', size: 22 }); } else { coinN++; nitro = Math.min(100, nitro + 4); Kit.sfx('coin', coinN % 6); Kit.stat('🪙', coinN); g.fx.burst(laneX(c.lane), c.y, { n: 6, color: '#ffd166', speed: 3, gravity: 0 }); } } }
     cars = cars.filter(c => !c.dead && c.y < H + 100); coins = coins.filter(c => !c.got && c.y < H + 40);
@@ -109,7 +109,10 @@ function car(x, y, col, truck, rot, w, me) {
 addEventListener('touchstart', e => { if (e.touches.length >= 2) boost(); }, { passive: true });
 Kit.setup({ countdown: true, game: 'racing', title: '레이싱 피하기', emoji: '🏎️', unit: '점',
   help: '차선을 바꿔 다른 차를 피하며 최대한 멀리 달리세요!',
-  tips: ['화면 왼쪽/오른쪽을 누르거나 밀기, 또는 ←→ 키', '아슬아슬하게 옆을 지나가면 +5점과 니트로 충전', '니트로가 가득 차면 ↑·스페이스(두 손가락)로 부스트: 빨라지고 다른 차를 날려 버려요', '점수 = 거리 + 동전×10 + 아슬아슬×5'], onStart: start });
+  tips: ['화면 왼쪽/오른쪽을 누르거나 밀기, 또는 ←→ 키', '아슬아슬하게 옆을 지나가면 +5점과 니트로 충전', '니트로가 가득 차면 ↑·스페이스(두 손가락)로 부스트: 빨라지고 다른 차를 날려 버려요', '점수 = 거리 + 동전×10 + 아슬아슬×5'], missions: [
+    { key: '아슬아슬', need: 15, sum: true, text: '아슬아슬 피하기 15번' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

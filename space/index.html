@@ -54,7 +54,7 @@ function hit() {
   if (lives <= 0) { alive = false; Kit.sfx('boom'); Kit.wait(1100, () => Kit.over(score, `${wave}웨이브까지 버텼어요`, { stats: [['격추', kills], ['웨이브', wave]] })); }
 }
 function kill(f) {
-  f.dead = true; kills++; combo = comboT > 0 ? combo + 1 : 1; comboT = 90;
+  f.dead = true; kills++; combo = comboT > 0 ? combo + 1 : 1; comboT = 90; Kit.count('격추', 1); Kit.count('콤보', combo, 'max');
   const pts = FOE[f.kind].pts * Math.min(4, 1 + Math.floor(combo / 5)); score += pts; Kit.stat('점수', score);
   const big = f.kind === 'boss';
   Kit.sfx(big ? 'boom' : 'hit');
@@ -62,7 +62,7 @@ function kill(f) {
   g.fx.ring(f.x, f.y, { color: FOE[f.kind].c, max: big ? 200 : 50 });
   if (big || f.kind === 'mid') g.fx.shake(big ? 20 : 5);
   if (combo >= 5 && combo % 5 === 0) g.fx.text(f.x, f.y - 20, `${combo} 연속!`, { color: '#ffd166', size: 22 });
-  if (big) { bossOn = false; wave++; score += 0; g.fx.flash('#fff', .6); g.fx.text(g.W / 2, g.H * .4, `웨이브 ${wave}!`, { color: '#ffd166', size: 36, decay: .01 }); Kit.sfx('levelup'); for (let i = 0; i < 3; i++) items.push({ x: f.x + (i - 1) * 40, y: f.y, kind: ['power', 'life', 'bomb'][i] }); }
+  if (big) { bossOn = false; wave++; Kit.count('보스', 1); Kit.count('웨이브', wave, 'max'); score += 0; g.fx.flash('#fff', .6); g.fx.text(g.W / 2, g.H * .4, `웨이브 ${wave}!`, { color: '#ffd166', size: 36, decay: .01 }); Kit.sfx('levelup'); for (let i = 0; i < 3; i++) items.push({ x: f.x + (i - 1) * 40, y: f.y, kind: ['power', 'life', 'bomb'][i] }); }
   else if (Math.random() < (f.kind === 'small' ? .04 : f.kind === 'zig' ? .1 : .35)) items.push({ x: f.x, y: f.y, kind: Kit.pick(['power', 'power', 'life', 'bomb']) });
 }
 function step(dt, tm) {
@@ -152,7 +152,12 @@ function step(dt, tm) {
 }
 Kit.setup({ countdown: true, game: 'space', title: '우주선 슈팅', emoji: '🚀', unit: '점',
   help: '우주선을 움직여 적을 물리치고 보스를 무찌르세요! 총알은 자동으로 나가요.',
-  tips: ['화면을 끌거나 방향키로 움직이기', '두 번 빠르게 누르거나 B 키 = 💣 폭탄 (화면의 적 총알 모두 지우기)', '30초마다 보스 등장, 이기면 다음 웨이브', 'P 파워 업 · ♥ 목숨 · B 폭탄 아이템', '빠르게 연속으로 잡으면 점수가 최대 4배'], onStart: start });
+  tips: ['화면을 끌거나 방향키로 움직이기', '두 번 빠르게 누르거나 B 키 = 💣 폭탄 (화면의 적 총알 모두 지우기)', '30초마다 보스 등장, 이기면 다음 웨이브', 'P 파워 업 · ♥ 목숨 · B 폭탄 아이템', '빠르게 연속으로 잡으면 점수가 최대 4배'], missions: [
+    { key: '격추', need: 100, sum: true, text: '오늘 적 100대 격추' },
+    { key: '보스', need: 1, sum: true, text: '보스 1번 물리치기' },
+    { key: '콤보', need: 20, text: '20콤보' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

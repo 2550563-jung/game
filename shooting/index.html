@@ -57,7 +57,7 @@ function fire() {
     else if (t.kind === 'clock') { gain = 5; left += 5000; g.fx.text(t.x, t.y - 30, '+5초', { color: '#4cc9f0', size: 22 }); }
     else gain = d < t.r * .22 ? 10 : d < t.r * .6 ? 5 : 2;
     if (t.kind === 'pop') gain += 5;
-    if (gain > 0) { hits++; combo++; best = Math.max(best, combo); if (combo >= 3) gain = Math.round(gain * (1 + Math.min(1, (combo - 2) * .1))); }
+    if (gain > 0) { hits++; combo++; best = Math.max(best, combo); Kit.count('명중', 1); Kit.count('콤보', combo, 'max'); if (gain >= 10 && t.kind !== 'gold') Kit.count('정중앙', 1); if (combo >= 3) gain = Math.round(gain * (1 + Math.min(1, (combo - 2) * .1))); }
     else { combo = 0; Kit.vibrate(100); g.fx.flash('#ef4444', .3); }
     score = Math.max(0, score + gain); Kit.stat('점수', score);
     const bull = gain >= 10 && t.kind === 'target';
@@ -138,7 +138,12 @@ function step(dt, now) {
 }
 Kit.setup({ countdown: true, game: 'shooting', title: '사격장', emoji: '🎯', unit: '점',
   help: '45초 동안 과녁을 최대한 많이 맞히세요!',
-  tips: ['과녁 한가운데 10점, 가장자리 2점 · 금빛 과녁 30점', '🐰 토끼를 쏘면 −20점! · 하늘색 시계는 +5초', '3발 이상 연속 명중하면 점수 보너스', '6발을 다 쏘면 자동 재장전, R 키·우클릭으로 미리 재장전'], onStart: start });
+  tips: ['과녁 한가운데 10점, 가장자리 2점 · 금빛 과녁 30점', '🐰 토끼를 쏘면 −20점! · 하늘색 시계는 +5초', '3발 이상 연속 명중하면 점수 보너스', '6발을 다 쏘면 자동 재장전, R 키·우클릭으로 미리 재장전'], missions: [
+    { key: '명중', need: 80, sum: true, text: '오늘 80발 명중' },
+    { key: '콤보', need: 12, text: '12연속 명중' },
+    { key: '정중앙', need: 15, sum: true, text: '정중앙 15발' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

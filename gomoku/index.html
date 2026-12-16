@@ -133,7 +133,7 @@ function end(w) {
     Kit.wait(1600, () => Kit.over(null, w ? `${w === 1 ? '흑' : '백'}이 이겼어요. (둘이서 모드는 랭킹이 없어요)` : '무승부예요.', { stats: [['수', moves.length + '수']] })); return;
   }
   if (w === 1 || w === 0) {
-    if (w === 1) { wins++; Kit.stat('연승', wins); Kit.sfx('win'); Kit.confetti(70); const p = xy(last), r = cv.getBoundingClientRect(); Kit.pop(`${wins}연승!`, r.left + p.x, r.top + p.y, '#f59e0b', 30); }
+    if (w === 1) { wins++; Kit.stat('연승', wins); Kit.count('승리', 1); Kit.count('연승', wins, 'max'); if (moves.length <= 30) Kit.count('빠른 승리', 1); Kit.sfx('win'); Kit.confetti(70); const p = xy(last), r = cv.getBoundingClientRect(); Kit.pop(`${wins}연승!`, r.left + p.x, r.top + p.y, '#f59e0b', 30); }
     say(w ? `🎉 이겼어요! ${wins}연승` : '무승부! 연승은 이어져요');
     $('again').hidden = false; $('undo').hidden = true;
   } else {
@@ -187,6 +187,11 @@ function draw(dt, t) {
 Kit.setup({ game: 'gomoku', title: '오목', emoji: '⚫', unit: '연승', pausable: false,
   help: '가로·세로·대각선으로 내 돌 5개를 먼저 이으면 이겨요. 컴퓨터를 이길 때마다 연승이 쌓이고, 컴퓨터는 점점 강해져요.',
   tips: ['컴퓨터 레벨은 1부터 6까지 올라가요', '무르기는 한 판에 한 번', '무승부면 연승이 끊기지 않아요', '둘이서 모드는 랭킹 없이 친구와 한 화면에서'],
+  missions: [
+    { key: '승리', need: 3, sum: true, text: '오늘 컴퓨터 3번 이기기' },
+    { key: '연승', need: 3, text: '3연승 (레벨 3까지)' },
+    { key: '빠른 승리', need: 1, sum: true, text: '30수 안에 이기기' },
+  ],
   onStart: start });
 </script>
 </body>

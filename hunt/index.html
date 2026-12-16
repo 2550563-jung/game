@@ -82,7 +82,7 @@ function kill() {
   for (let i = 0; i < Math.min(12, 3 + st / 3); i++) coins.push({ x: g.W / 2, y: g.H * .45, vx: (Math.random() - .5) * 8, vy: -4 - Math.random() * 5, v: gg / Math.min(12, 3 + st / 3), t: 0 });
   g.fx.burst(g.W / 2, g.H * .45, { n: boss(st) ? 50 : 24, color: [mon.c, '#fff', '#facc15'], speed: boss(st) ? 9 : 6 }); g.fx.shake(boss(st) ? 16 : 6);
   Kit.sfx(boss(st) ? 'win' : 'break');
-  cleared = st; st++; spawn(); ui();
+  cleared = st; st++; Kit.count('스테이지', cleared, 'max'); Kit.count('처치', 1); if (boss(cleared)) Kit.count('보스', 1); spawn(); ui();
 }
 function hit(e) {
   if (!alive || Kit.paused) return;
@@ -149,7 +149,12 @@ function step(dt, t) {
 }
 Kit.setup({ game: 'hunt', title: '강화 몬스터 사냥', emoji: '🐉', unit: '스테이지',
   help: '90초 동안 몬스터를 눌러 잡고, 번 골드로 강해지세요!',
-  tips: ['몬스터를 빠르게 눌러 공격 · 떨어진 동전이 저절로 모여요', '🔨 검 강화(확률) · 🐲 펫(1초마다 자동 공격) · 🎯 치명타(4배)', '10스테이지마다 보스, 15초 안에 못 잡으면 체력이 다시 차요', '기록 = 깬 스테이지 수'], onStart: start });
+  tips: ['몬스터를 빠르게 눌러 공격 · 떨어진 동전이 저절로 모여요', '🔨 검 강화(확률) · 🐲 펫(1초마다 자동 공격) · 🎯 치명타(4배)', '10스테이지마다 보스, 15초 안에 못 잡으면 체력이 다시 차요', '기록 = 깬 스테이지 수'], missions: [
+    { key: '처치', need: 15, sum: true, text: '오늘 몬스터 15마리' },
+    { key: '스테이지', need: 10, text: '한 판에 10스테이지' },
+    { key: '보스', need: 1, sum: true, text: '보스 1마리 잡기' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

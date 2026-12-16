@@ -54,7 +54,7 @@ function tap() {
     const mid = (zone[0] + zone[1]) / 2, perfect = Math.abs(needle - mid) < (zone[1] - zone[0]) * .18;
     if (needle >= zone[0] && needle <= zone[1]) {
       streak++; const mult = (perfect ? 1.5 : 1) * (1 + Math.min(5, streak - 1) * .1), pts = Math.round(fish[2] * mult);
-      score += pts; catches++; Kit.stat('점수', score);
+      score += pts; catches++; Kit.stat('점수', score); Kit.count('물고기', 1); Kit.count('연속', streak, 'max'); if (perfect) Kit.count('완벽', 1); if (fish[2] >= 50) Kit.count('희귀', 1);
       dex[fish[1]] = (dex[fish[1]] || 0) + 1; try { localStorage.setItem('fishing:dex', JSON.stringify(dex)); } catch (e) {}
       show = { f: fish, t: 0, pts, perfect, first: dex[fish[1]] === 1 };
       msg = fish[2] ? '' : '쓰레기네요…';
@@ -142,7 +142,12 @@ function step(dt, now) {
 }
 Kit.setup({ game: 'fishing', title: '낚시왕', emoji: '🎣', unit: '점',
   help: '60초 동안 물고기를 최대한 많이 낚으세요!',
-  tips: ['눌러서 던지기 → 찌가 "!!" 하고 흔들리면 바로 누르기', '바늘이 초록 칸에 올 때 누르면 성공, 노란 가운데면 퍼펙트 ×1.5', '연속으로 성공하면 점수가 늘고 희귀 물고기가 더 잘 나와요', '전설 물고기를 잡으면 시간 +5초 · 📖 도감 모으기'], onStart: start });
+  tips: ['눌러서 던지기 → 찌가 "!!" 하고 흔들리면 바로 누르기', '바늘이 초록 칸에 올 때 누르면 성공, 노란 가운데면 퍼펙트 ×1.5', '연속으로 성공하면 점수가 늘고 희귀 물고기가 더 잘 나와요', '전설 물고기를 잡으면 시간 +5초 · 📖 도감 모으기'], missions: [
+    { key: '물고기', need: 30, sum: true, text: '오늘 물고기 30마리' },
+    { key: '완벽', need: 10, sum: true, text: '완벽 챔질 10번' },
+    { key: '연속', need: 6, text: '6연속 낚기' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

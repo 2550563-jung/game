@@ -105,7 +105,7 @@ function add(k) {
     best = Math.max(best, combo);
     const bonus = combo >= 3 ? combo * 20 : 0;
     const pay = order.length * 100 + tip + bonus;
-    score += pay; served++; Kit.stat('돈', score.toLocaleString() + '원');
+    score += pay; served++; Kit.count('손님', 1); Kit.count('완벽 연속', combo, 'max'); Kit.count('팁', tip); if (order.length >= 6) Kit.count('큰 버거', 1); Kit.stat('돈', score.toLocaleString() + '원');
     Kit.sfx('coin'); if (combo >= 3) Kit.sfx('combo', { n: combo });
     const m = $('mine').getBoundingClientRect(); Kit.pop(`+${pay}원`, m.left + m.width / 2, m.top + m.height / 2, '#16a34a', 28);
     $('mood').textContent = r > .6 ? '😍' : r > .3 ? '😋' : '🙂';
@@ -134,6 +134,12 @@ function step(dt) {
 Kit.setup({ game: 'cook', title: '요리 주문 맞추기', emoji: '🍔', unit: '원',
   help: '손님 주문서대로 재료를 아래부터 순서대로 쌓아 햄버거를 만들어요. 90초 동안 얼마나 벌까요?',
   tips: ['빨리 만들수록 팁이 많아요', '실수 없이 3번 연속이면 보너스', '순서를 틀리면 −1.5초, 손님이 가 버리면 −5초', '키보드 1~7로 재료, 0으로 버리기'],
+  missions: [
+    { key: '손님', need: 25, sum: true, text: '오늘 손님 25명' },
+    { key: '완벽 연속', need: 5, text: '실수 없이 5명 연속' },
+    { key: '팁', need: 2000, sum: true, text: '오늘 팁 2,000원 받기' },
+    { key: '큰 버거', need: 5, sum: true, text: '재료 6층 이상 버거 5개' },
+  ],
   onStart: start });
 </script>
 </body>

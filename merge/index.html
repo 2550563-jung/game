@@ -78,7 +78,7 @@ function move(dir) {
   moved = merges > 0 || tiles.some(t => t.i !== old.get(t));
   if (!moved) { Kit.sfx('tick'); return; }
   hist.push(snap); if (hist.length > 10) hist.shift();
-  grid = next; score += gained; moves++;
+  grid = next; score += gained; moves++; Kit.count('합치기', merges); Kit.count('최대 숫자', biggest, 'max'); if (merges >= 3) Kit.count('3연합', 1);
   render(dead);
   setTimeout(() => { tiles = tiles.filter(t => !dead.includes(t)); dead.forEach(t => { const e = document.getElementById('t' + t.id); e && e.remove(); }); add(); render(); check(); }, 115);
   if (merges) { Kit.sfx('pop', Math.min(10, Math.log2(biggest) - 2)); if (merges >= 3) Kit.sfx('combo', merges); const b = document.getElementById('board').getBoundingClientRect(); Kit.pop('+' + gained, b.left + b.width / 2, b.top - 6, '#ffd166', 22 + Math.min(14, merges * 3)); }
@@ -108,7 +108,12 @@ function render(dead) {
 addEventListener('resize', () => grid && (document.querySelectorAll('.slot').forEach((s, i) => { const p = at(i); Object.assign(s.style, { left: p.x + 'px', top: p.y + 'px', width: p.cell + 'px', height: p.cell + 'px' }); }), render()));
 Kit.setup({ game: 'merge', title: '숫자 합치기', emoji: '🔢', unit: '점',
   help: '판을 밀면 숫자가 한쪽으로 미끄러지고, 같은 숫자끼리 부딪히면 합쳐져요!',
-  tips: ['밀거나 방향키로 움직이기', '합쳐진 숫자만큼 점수 · 한 번에 여러 개 합치면 더 신나요', '↶ 되돌리기 3번 (Z 키) · 막히면 되돌려서 살아나기', '128, 256, 512… 달성할 때마다 축하!'], onStart: start });
+  tips: ['밀거나 방향키로 움직이기', '합쳐진 숫자만큼 점수 · 한 번에 여러 개 합치면 더 신나요', '↶ 되돌리기 3번 (Z 키) · 막히면 되돌려서 살아나기', '128, 256, 512… 달성할 때마다 축하!'], missions: [
+    { key: '합치기', need: 150, sum: true, text: '오늘 150번 합치기' },
+    { key: '최대 숫자', need: 256, text: '256 만들기' },
+    { key: '3연합', need: 5, sum: true, text: '한 번에 3쌍 합치기 5번' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>

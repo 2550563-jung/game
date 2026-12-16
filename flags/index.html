@@ -76,7 +76,7 @@ function pick(b) {
   const ok = b.dataset.k === ans;
   $('opts').querySelectorAll('button').forEach(x => x !== b && x.dataset.k !== ans && x.classList.add('dim'));
   if (ok) {
-    streak++; best = Math.max(best, streak); score++; Kit.stat('정답', score); b.classList.add('right');
+    streak++; best = Math.max(best, streak); score++; Kit.stat('정답', score); Kit.count('정답', 1); Kit.count('연속', streak, 'max'); if (LOOK.some(f => f.includes(ans))) Kit.count('헷갈리는', 1); b.classList.add('right');
     const bonus = streak % 5 === 0 ? 5 : 1; left += bonus;
     Kit.sfx(streak % 5 === 0 ? 'levelup' : streak >= 3 ? 'combo' : 'good', { n: streak });
     const r = b.getBoundingClientRect(); Kit.pop(`+${bonus}초`, r.left + r.width / 2, r.top, '#16a34a', 22);
@@ -94,6 +94,11 @@ function say(t, c) { $('say').textContent = t; $('say').style.color = c || ''; }
 Kit.setup({ game: 'flags', title: '국기 퀴즈', emoji: '🏳️', unit: '개',
   help: '국기를 보고 어느 나라인지 4개 중에서 고르세요. 60초 동안 몇 개나 맞힐까요?',
   tips: ['맞히면 +1초, 5연속이면 +5초', '틀리면 −3초', '3문제부터는 비슷하게 생긴 국기가 보기로 나와요', '키보드 1~4로도 고를 수 있어요'],
+  missions: [
+    { key: '정답', need: 40, sum: true, text: '오늘 국기 40개 맞히기' },
+    { key: '연속', need: 10, text: '10연속 정답' },
+    { key: '헷갈리는', need: 8, sum: true, text: '헷갈리는 국기 8개 맞히기' },
+  ],
   onStart: start });
 </script>
 </body>

@@ -37,7 +37,7 @@ function tap(e) {
   b.vy = -(11 + Math.min(4, score * .04)) * (perfect ? 1.12 : 1);
   b.vx = Kit.clamp((b.x - p.x) / b.r * 5, -7, 7);
   b.sq = 1; b.glow = perfect ? 1 : .4;
-  combo++; best = Math.max(best, combo);
+  combo++; best = Math.max(best, combo); Kit.count('튀기기', 1); Kit.count('콤보', combo, 'max');
   const pts = perfect ? 2 : 1; score += pts; Kit.stat('점수', score);
   Kit.sfx(perfect ? 'good' : 'pop', Math.min(10, combo)); Kit.vibrate(10);
   g.fx.burst(b.x, b.y + b.r, { n: perfect ? 16 : 7, color: perfect ? ['#ffd166', '#fff'] : ['#fff', '#cbd5e1'], speed: perfect ? 5 : 3, angle: Math.PI / 2, spread: 2.4 });
@@ -105,7 +105,11 @@ function step(dt, t) {
 }
 Kit.setup({ countdown: true, game: 'juggle', title: '공 튀기기', emoji: '⚽', unit: '점',
   help: '공을 눌러 위로 띄우세요. 땅에 떨어지면 끝!',
-  tips: ['공의 아랫부분 가운데를 정확히 누르면 퍼펙트 +2점', '공의 옆을 누르면 반대쪽으로 날아가요', '★ 별에 공을 맞히면 +5점', '30점마다 공이 하나씩 늘어나요 (비치볼은 천천히, 농구공은 빨리 떨어져요)'], onStart: start });
+  tips: ['공의 아랫부분 가운데를 정확히 누르면 퍼펙트 +2점', '공의 옆을 누르면 반대쪽으로 날아가요', '★ 별에 공을 맞히면 +5점', '30점마다 공이 하나씩 늘어나요 (비치볼은 천천히, 농구공은 빨리 떨어져요)'], missions: [
+    { key: '튀기기', need: 150, sum: true, text: '오늘 150번 튀기기' },
+    { key: '콤보', need: 25, text: '25콤보' },
+  ],
+  onStart: start });
 </script>
 </body>
 </html>
