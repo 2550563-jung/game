@@ -25,19 +25,39 @@ const f2m = f => 69 + 12 * Math.log2(f / 440);
 let M, g, ac, an, stream, buf, alive, phase, base, calib, t0, cur, hist, sayEl;
 let walls, passed, score, lives, inv, dist, nextAt, lastC, trail, parts, perfect, voiced;
 
+// YIN 방식 음높이 찾기: 옥타브를 잘못 잡는 일이 적고, 소리가 고르지 않으면(잡음) 버려요
+let noise = .004, yd;
 function detect() {
   an.getFloatTimeDomainData(buf);
   let rms = 0; for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
-  rms = Math.sqrt(rms / buf.length); if (rms < .012) return null;
-  const sr = ac.sampleRate, minL = Math.floor(sr / 1000), maxL = Math.min(buf.length >> 1, Math.floor(sr / 70)), n = buf.length - maxL;
-  const c = new Float32Array(maxL + 2);
-  for (let L = minL; L <= maxL + 1; L++) { let s2 = 0; for (let i = 0; i < n; i++) s2 += buf[i] * buf[i + L]; c[L] = s2; }
-  let e0 = 0; for (let i = 0; i < n; i++) e0 += buf[i] * buf[i];
-  let peak = 0; for (let L = minL; L <= maxL; L++) if (c[L] > peak) peak = c[L];
-  let bestL = 0; for (let L = minL + 1; L <= maxL; L++) if (c[L] > c[L - 1] && c[L] >= c[L + 1] && c[L] > peak * .9) { bestL = L; break; }
-  if (!bestL || c[bestL] / e0 < .5) return null;
-  const x = c[bestL - 1], y = c[bestL], z = c[bestL + 1], sh = (x - z) / (2 * (x - 2 * y + z)) || 0;
-  return sr / (bestL + sh);
+  rms = Math.sqrt(rms / buf.length);
+  // 잡음 문턱: 조용할 때의 소리 크기를 계속 배워서 그보다 충분히 커야 목소리로 봐요
+  if (rms < Math.max(.01, noise * 3.2)) { noise = noise * .97 + rms * .03; return null; }
+  const sr = ac.sampleRate, N = buf.length >> 1, tMin = Math.floor(sr / 900), tMax = Math.min(N - 2, Math.floor(sr / 70));
+  if (!yd || yd.length < tMax + 2) yd = new Float32Array(tMax + 2);
+  for (let t = 1; t <= tMax + 1; t++) { let s2 = 0; for (let i = 0; i < N; i++) { const d = buf[i] - buf[i + t]; s2 += d * d; } yd[t] = s2; }
+  yd[0] = 1; let run = 0;
+  for (let t = 1; t <= tMax + 1; t++) { run += yd[t]; yd[t] = run ? yd[t] * t / run : 1; }
+  let tau = -1;
+  for (let t = tMin; t <= tMax; t++) if (yd[t] < .12) { while (t + 1 <= tMax && yd[t + 1] < yd[t]) t++; tau = t; break; }
+  if (tau < 0) return null;
+  const x0 = yd[tau - 1], x1 = yd[tau], x2 = yd[tau + 1], den = x0 + x2 - 2 * x1, sh = den ? (x0 - x2) / (2 * den) : 0;
+  return sr / (tau + Math.max(-1, Math.min(1, sh)));
+}
+// 읽은 음을 안정시키기: 중앙값 → 옥타브 튐 보정 → 작은 흔들림은 꾹 눌러 주기 → 잠깐 끊겨도 0.2초는 유지
+let raw = [], shown = null, lastHeard = 0;
+function readPitch() {
+  const f = detect(), now = performance.now();
+  if (f && f > 70 && f < 900) {
+    let m = f2m(f);
+    if (shown !== null) { const d = m - shown; if (Math.abs(Math.abs(d) - 12) < 1.2) m -= Math.sign(d) * 12; }
+    raw.push(m); if (raw.length > 7) raw.shift();
+    const s2 = raw.slice().sort((a, b) => a - b), med = s2[s2.length >> 1];
+    if (shown === null || now - lastHeard > 400) shown = med;
+    else { const d = med - shown, a = Math.abs(d) < .35 ? .06 : Math.abs(d) < 1.5 ? .18 : .35; shown += d * a; }
+    lastHeard = now;
+  } else if (now - lastHeard > 220) { shown = null; raw = []; }
+  return shown;
 }
 function say(t) { sayEl.textContent = t; }
 function stopMic() { try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; try { ac && ac.close(); } catch (e) {} ac = null; }
@@ -52,7 +72,7 @@ async function start() {
   say('🎤 마이크 사용을 허용해 주세요');
   Kit.loop(step);
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 } });
   } catch (e) {
     alive = false; say('마이크를 쓸 수 없어요');
     return Kit.wait(600, () => Kit.over(null, '🎤 마이크가 없거나 허용되지 않았어요. 주소창의 🔒 표시에서 마이크를 허용한 뒤 다시 해 보세요.'));
@@ -60,7 +80,11 @@ async function start() {
   if (!alive) return stopMic();
   ac = new (window.AudioContext || window.webkitAudioContext)();
   an = ac.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(an.fftSize);
-  ac.createMediaStreamSource(stream).connect(an);
+  // 잡음 제거: 사람 목소리 밖의 낮은 웅웅거림·높은 쉭쉭 소리를 걸러요
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 65; hp.Q.value = .7;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = .7;
+  ac.createMediaStreamSource(stream).connect(hp); hp.connect(lp); lp.connect(an);
+  raw = []; shown = null; noise = .004;
   phase = 'calib'; calib = []; t0 = performance.now();
   say('편한 목소리로 "아~" 하고 길게 소리 내 주세요');
 }
@@ -92,8 +116,7 @@ function step(dt) {
   dt = Math.min(3, dt || 1);
   const now = performance.now(), { ctx, W, H } = g;
   if (an && (phase === 'calib' || phase === 'play')) {
-    const f = detect();
-    if (f && f > 70 && f < 1000) { hist.push(f2m(f)); if (hist.length > 3) hist.shift(); const s2 = hist.slice().sort((a, b) => a - b); cur = s2[s2.length >> 1]; } else { hist = []; cur = null; }
+    cur = readPitch();
   }
   const spd = phase === 'play' ? M.spd * .055 * (1 + Math.min(.6, passed * .012)) : .04;
   dist += spd * dt;
@@ -116,7 +139,7 @@ function step(dt) {
   }
   const lim = M.span / 2 - .4;
   if (phase === 'play') {
-    if (cur !== null) { const t = Math.max(-lim, Math.min(lim, cur - base)); pz += (t - pz) * Math.min(1, .22 * dt); }
+    if (cur !== null) { const t = Math.max(-lim, Math.min(lim, cur - base)); pz += (t - pz) * Math.min(1, .14 * dt); }
     else pz = Math.max(-lim, pz - .07 * dt);
     if (dist >= nextAt) { wall(); nextAt = dist + 9 * M.every / .62; }
     for (const w of walls) {
