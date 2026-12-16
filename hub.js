@@ -97,7 +97,7 @@
     const data = await res.json().catch(() => null);
     if (!res.ok) {
       const m = data && data.message;
-      throw fail({ 'not enough gold': 'gold', 'login required': 'wrong', 'too fast': 'fast', 'max level': 'max' }[m] || 'server');
+      throw fail({ 'not enough gold': 'gold', 'login required': 'wrong', 'too fast': 'fast', 'max level': 'max', 'max quantity': 'max' }[m] || 'server');
     }
     return data;
   }
@@ -109,6 +109,9 @@
     totalRanking: limit => rpc('hub_total_ranking', { p_limit: limit || 50 }),
     // 모든 게임이 같이 쓰는 지갑(허브 골드)
     wallet: () => rpc('hub_wallet', {}, true),
+    shopList: game => rpc('hub_shop_list', { p_game: game }),
+    shopBuy: (game, item) => rpc('hub_shop_buy', { p_game: game, p_item: item }, true),
+    shopUse: (game, items) => rpc('hub_shop_use', { p_game: game, p_items: items }, true),
     dailyClaim: () => rpc('hub_daily_claim', {}, true),
     forgeTable: () => rpc('hub_forge_table', {}),
     forgeUp: protect => rpc('hub_forge_up', { p_protect: !!protect }, true),

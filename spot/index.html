@@ -45,9 +45,9 @@ let items, alt, diffs, found, total, left, alive, cvs, W, H, scene, theme, marks
 const $ = id => document.getElementById(id);
 function start() {
   $('stage').innerHTML = '<div id="wrap"><div id="bar"><div id="time"><i></i></div><div id="dots"></div><button id="hint">🔍 힌트 3</button></div><div id="say"></div><div id="pics"><div class="pic"><canvas id="a" aria-label="원래 그림"></canvas><span class="lab">원래 그림</span></div><div class="pic"><canvas id="b" aria-label="달라진 그림"></canvas><span class="lab">달라진 그림</span></div></div></div>';
-  cvs = [$('a'), $('b')]; total = 0; scene = 0; alive = true; left = LEN; hints = 3; combo = 0; lastHit = 0; lowTick = 99;
+  cvs = [$('a'), $('b')]; total = 0; scene = 0; alive = true; left = LEN; hints = Kit.boost('plus') ? 5 : 3; combo = 0; lastHit = 0; lowTick = 99;
   cvs.forEach(c => c.onpointerdown = tap);
-  $('hint').onclick = useHint;
+  $('hint').onclick = useHint; $('hint').textContent = '🔍 힌트 ' + hints;
   Kit.stat('찾음', 0); Kit.stat('그림', 1);
   size(); make();
   Kit.loop(step);

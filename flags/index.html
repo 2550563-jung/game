@@ -44,7 +44,7 @@ const $ = id => document.getElementById(id);
 const img = k => `https://flagcdn.com/w320/${k}.png`;
 function start() {
   $('stage').innerHTML = '<div id="q"><div id="time"><i></i></div><div id="card"><div id="pole"></div><img id="flag" alt="어느 나라 국기일까요?"><div id="streak"></div></div><div id="opts"></div><div id="say"></div></div>';
-  score = 0; streak = 0; best = 0; alive = true; asked = new Set(); left = LEN; lowTick = 99; wrongs = [];
+  score = 0; streak = 0; best = 0; alive = true; asked = new Set(); left = LEN + (Kit.boost('plus') ? 10 : 0); lowTick = 99; wrongs = [];
   Kit.stat('정답', 0);
   next();
   Kit.loop(step);

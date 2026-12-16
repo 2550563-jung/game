@@ -17,7 +17,7 @@ const GY = () => g.H * .8;
 function start() {
   g = Kit.canvas('점프 러너, 누르면 점프');
   p = { y: 0, vy: 0, sq: 0 };
-  obs = []; coins = []; dist = 0; speed = 6; nextAt = 30; alive = true; jumps = 0; coinN = 0; shieldT = 0; magnetT = 0; dust = []; runT = 0; deadT = 0;
+  obs = []; coins = []; dist = 0; speed = 6; nextAt = 30; alive = true; jumps = 0; coinN = 0; shieldT = Kit.boost('plus') ? 99999 : 0; magnetT = 0; dust = []; runT = 0; deadT = 0;
   layers = [0, 1, 2].map(i => Array.from({ length: 8 }, (_, k) => ({ x: k * 140 + Math.random() * 80, h: 60 + Math.random() * 120 * (1 + i * .3), w: 90 + Math.random() * 80 })));
   g.cv.onpointerdown = jump;
   Kit.stat('거리', '0m'); Kit.stat('🪙', 0);

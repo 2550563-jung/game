@@ -33,7 +33,7 @@ function geo() { const b = document.getElementById('board').clientWidth, gap = b
 const at = i => { const { gap, cell } = geo(); return { x: gap + (i % N) * (cell + gap), y: gap + Math.floor(i / N) * (cell + gap), cell }; };
 function start() {
   document.getElementById('stage').innerHTML = '<div id="wrap"><div id="board" aria-label="숫자 판, 밀어서 합치기"></div><div id="bar"><button class="kit-btn sub" id="undo"></button><span id="tip">밀거나 방향키로 움직여요</span></div></div>';
-  grid = Array(N * N).fill(null); tiles = []; score = 0; alive = true; biggest = 2; idn = 0; undos = 3; hist = []; moves = 0; milestone = 128;
+  grid = Array(N * N).fill(null); tiles = []; score = 0; alive = true; biggest = 2; idn = 0; undos = Kit.boost('plus') ? 6 : 3; hist = []; moves = 0; milestone = 128;
   const b = document.getElementById('board');
   for (let i = 0; i < N * N; i++) { const s = document.createElement('div'), p = at(i); s.className = 'slot'; Object.assign(s.style, { left: p.x + 'px', top: p.y + 'px', width: p.cell + 'px', height: p.cell + 'px' }); b.append(s); }
   add(); add(); render();

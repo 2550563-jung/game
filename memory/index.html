@@ -49,7 +49,7 @@ function start() {
     board.insertBefore(b, $('hub'));
     return b;
   });
-  seq = []; lives = 1;
+  seq = []; lives = Kit.boost('plus') ? 2 : 1;
   Kit.stat('단계', 0); Kit.stat('기회', '💚');
   round();
 }

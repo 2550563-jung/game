@@ -22,7 +22,7 @@ let g, ship, shots, foes, bombs, items, stars, score, lives, power, t, fireAt, s
 function start() {
   g = Kit.canvas('우주선 슈팅, 끌어서 움직이기');
   ship = { x: g.W / 2, y: g.H - 90, tilt: 0 }; tx = null;
-  shots = []; foes = []; bombs = []; items = []; score = 0; lives = 3; power = 1; t = 0; fireAt = 0; spawnAt = 40; inv = 90; alive = true; wave = 1; bossOn = false; bombsLeft = 2; kills = 0; combo = 0; comboT = 0;
+  shots = []; foes = []; bombs = []; items = []; score = 0; lives = Kit.boost('plus') ? 4 : 3; power = Kit.boost('plus2') ? 2 : 1; t = 0; fireAt = 0; spawnAt = 40; inv = 90; alive = true; wave = 1; bossOn = false; bombsLeft = 2; kills = 0; combo = 0; comboT = 0;
   stars = Array.from({ length: 90 }, () => ({ x: Math.random() * g.W, y: Math.random() * g.H, s: .4 + Math.random() * 2.4 }));
   let lastTap = 0;
   g.cv.onpointerdown = e => { tx = g.pos(e); const n = performance.now(); if (n - lastTap < 300) bomb(); lastTap = n; };

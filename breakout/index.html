@@ -25,7 +25,7 @@ const MAPS = [
 let g, pad, balls, bricks, items, score, lives, level, alive, held, combo, slowT, fireT, best, trail, clearT;
 function start() {
   g = Kit.canvas('벽돌 깨기');
-  score = 0; lives = 3; level = 1; alive = true; combo = 0; slowT = 0; fireT = 0; best = 0; clearT = 0;
+  score = 0; lives = Kit.boost('plus') ? 4 : 3; level = 1; alive = true; combo = 0; slowT = 0; fireT = 0; best = 0; clearT = 0;
   pad = { x: g.W / 2, w: base(), tw: base(), hit: 0 };
   g.cv.onpointermove = e => { pad.x = g.pos(e).x; };
   g.cv.onpointerdown = e => { pad.x = g.pos(e).x; launch(); };

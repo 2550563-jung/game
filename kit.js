@@ -162,6 +162,7 @@
     const P = opt.noScore ? null : metaParts();
     const tabs = [['how', '📖 방법', `<p class="kit-help">${esc(opt.help)}</p>${tips ? `<ul class="kit-tips">${tips}</ul>` : ''}`]];
     if (P) tabs.unshift(['mis', `🎯 도전 ${P.misDone}/${P.misAll}`, P.mis]), tabs.push(['tier', '📊 기록', P.tier], ['ach', `🏆 업적 ${P.got}/${ACH.length}`, P.ach]);
+    if (SHOP[opt.game]) tabs.splice(1, 0, ['shop', '🛒 상점', shopHtml()]);
     const first = P && plays === 0 ? 'how' : tabs[0][0];
     stage.innerHTML = `<div class="kit-start">
       <div class="kit-head"><div class="kit-hero"><img src="../icons/${esc(opt.game)}.svg" alt=""></div>
@@ -170,11 +171,15 @@
       <div class="kit-panes">${tabs.map(([k, , h]) => `<div class="kit-pane" data-t="${k}" ${k === first ? '' : 'hidden'}>${h}</div>`).join('')}</div>
       <div class="kit-gobar"><button class="kit-btn kit-go" id="kit-go">▶ 시작하기</button><small class="kit-hint">Enter 시작 · P 일시정지</small></div>
     </div>`;
+    shopBind();
     stage.querySelector('.kit-tabs').onclick = e => { const t = e.target.closest('button'); if (!t) return; sfx('click'); stage.querySelectorAll('.kit-tabs button').forEach(x => x.classList.toggle('on', x === t)); stage.querySelectorAll('.kit-pane').forEach(x => x.hidden = x.dataset.t !== t.dataset.t); };
     document.getElementById('kit-go').onclick = () => begin();
   }
-  function begin() {
+  async function begin() {
     audio(); sfx('tap'); runCnt = {};
+    const go = document.getElementById('kit-go'); if (go) { go.disabled = true; go.textContent = '준비 중…'; }
+    await shopConsume();
+    if (active.size) setTimeout(() => { const names = SHOP[opt.game].filter(x => active.has(x[0])).map(x => x[1] + ' ' + x[2]).join(' · '); pop('🛒 ' + names, innerWidth / 2, innerHeight * .25, '#facc15', 20); sfx('power'); }, opt.countdown ? 2400 : 300);
     const stage = document.getElementById('stage');
     stage.innerHTML = '';
     ls.set(playsKey(), Number(ls.get(playsKey()) || 0) + 1);
@@ -209,6 +214,61 @@
     opt.onPause && opt.onPause(p);
   }
 
+  /* ---------------- 상점: 허브 골드로 아이템을 사서 다음 판에 씀 ---------------- */
+  const SHOP = {"balloon": [["plus", "❤️", "여분 풍선", "목숨 4개로 시작", 60], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "blocks": [["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "breakout": [["plus", "❤️", "여분 공", "목숨 4개로 시작", 60], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "chosung": [["plus", "⏰", "모래시계", "시간 +10초", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "city": [["plus", "🏦", "창업 자금", "시작 돈 1,000", 80], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "cook": [["plus", "⏰", "모래시계", "영업 시간 +10초", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "duel": [["plus", "🎩", "행운의 모자", "목숨 3개로 시작", 70], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "fishing": [["plus", "⏰", "모래시계", "시간 +10초", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "flags": [["plus", "⏰", "모래시계", "시간 +10초", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "gomoku": [["plus", "↩️", "무르기 묶음", "한 판 무르기 3번", 60], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "hunt": [["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "juggle": [["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "maze": [["plus", "💡", "손전등", "힌트 +2개", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "memory": [["plus", "💚", "두 번째 기회", "틀려도 봐주는 기회 +1", 60], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "merge": [["plus", "↩️", "되돌리기 묶음", "되돌리기 6번", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "mines": [["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "mole": [["plus", "⏰", "모래시계", "시간 +5초", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "pipes": [["plus", "⏰", "모래시계", "시간 +20초", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "racing": [["plus", "🔥", "니트로 탱크", "니트로 가득 채우고 시작", 60], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "reaction": [["plus", "🧤", "실수 면제 장갑", "실수 1번 벌점 없음", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "runner": [["plus", "🛡️", "방패", "방패를 들고 시작", 60], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "shooting": [["plus", "⏰", "모래시계", "시간 +10초", 60], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "smith": [["plus", "🔥", "예비 불씨", "불씨 4개로 시작", 60], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "snake": [["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "space": [["plus", "❤️", "예비 기체", "목숨 4개로 시작", 60], ["plus2", "⚡", "파워 코어", "무기 2단계로 시작", 70], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "spot": [["plus", "🔍", "돋보기", "힌트 +2개", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "stack": [["plus", "📏", "넓은 받침", "첫 블록 25% 넓게", 60], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "typing": [["plus", "❄️", "얼음 시작", "처음 6초 동안 느리게", 50], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]], "zombie": [["plus", "🧱", "강화 바리케이드", "방벽 체력 150", 70], ["xp2", "📚", "경험치 2배", "이번 판 XP 2배", 40]]};
+  let active = new Set(), shopState = null;
+  const selKey = () => 'shopsel:' + opt.game;
+  const getSel = () => { try { return new Set(JSON.parse(ls.get(selKey())) || []); } catch (e) { return new Set(); } };
+  const boost = id => active.has(id);
+  function shopHtml() {
+    const items = SHOP[opt.game]; if (!items) return '';
+    return `<div id="kit-shop"><div class="kit-wal" id="kit-wal">${window.Hub && Hub.user() ? '💰 골드 불러오는 중…' : '<a href="../account.html">로그인</a>하면 모든 게임에서 번 골드로 아이템을 살 수 있어요'}</div>
+      <div class="kit-items">${items.map(([id, ic, n, d, p]) => `<div class="kit-item" data-id="${id}"><span class="ic">${ic}</span><div><b>${esc(n)}</b><small>${esc(d)}</small><small class="own">보유 <em>-</em>개</small></div><div class="act"><button class="kit-buy" data-id="${id}">💰 ${p}</button><label><input type="checkbox" data-id="${id}"> 이번 판</label></div></div>`).join('')}</div>
+      <p class="kit-note">골드는 모든 게임에서 점수를 올리면 받아요 (하루 한도 있음) · 체크한 아이템은 시작할 때 1개씩 써요</p></div>`;
+  }
+  async function shopLoad() {
+    const box = document.getElementById('kit-shop'); if (!box || !(window.Hub && Hub.user())) return;
+    try {
+      const [w, list] = await Promise.all([Hub.wallet(), Hub.shopList(opt.game)]);
+      shopState = { gold: Number(w.gold), qty: Object.fromEntries(list.map(x => [x.item, x.qty])) };
+      shopPaint();
+    } catch (e) { const wl = document.getElementById('kit-wal'); if (wl) wl.textContent = '상점을 불러오지 못했어요'; }
+  }
+  function shopPaint() {
+    const box = document.getElementById('kit-shop'); if (!box || !shopState) return;
+    const sel = getSel();
+    document.getElementById('kit-wal').innerHTML = `💰 <b>${shopState.gold.toLocaleString('ko-KR')}</b> 골드`;
+    box.querySelectorAll('.kit-item').forEach(el => {
+      const id = el.dataset.id, q = shopState.qty[id] || 0, price = SHOP[opt.game].find(x => x[0] === id)[4];
+      el.querySelector('.own em').textContent = q;
+      el.querySelector('.kit-buy').disabled = shopState.gold < price || q >= 9;
+      const cb = el.querySelector('input'); cb.disabled = !q; cb.checked = q > 0 && sel.has(id);
+      el.classList.toggle('on', cb.checked);
+    });
+    const tab = document.querySelector('.kit-tabs [data-t="shop"]'); if (tab) { const n = [...sel].filter(id => shopState.qty[id]).length; tab.textContent = '🛒 상점' + (n ? ` (${n})` : ''); }
+  }
+  function shopBind() {
+    const box = document.getElementById('kit-shop'); if (!box) return;
+    box.onclick = async e => {
+      const b = e.target.closest('.kit-buy'); if (!b) return;
+      b.disabled = true;
+      try { const r = await Hub.shopBuy(opt.game, b.dataset.id); shopState.gold = Number(r.gold); shopState.qty[b.dataset.id] = r.qty; sfx('coin'); const s = getSel(); s.add(b.dataset.id); ls.set(selKey(), JSON.stringify([...s])); }
+      catch (err) { sfx('error'); }
+      shopPaint();
+    };
+    box.onchange = e => { const cb = e.target.closest('input'); if (!cb) return; const s = getSel(); cb.checked ? s.add(cb.dataset.id) : s.delete(cb.dataset.id); ls.set(selKey(), JSON.stringify([...s])); sfx('click'); shopPaint(); };
+    shopLoad();
+  }
+  // 시작할 때 고른 아이템을 서버에서 1개씩 차감하고 이번 판에 켬
+  async function shopConsume() {
+    active = new Set();
+    const sel = [...getSel()]; if (!sel.length || !(window.Hub && Hub.user()) || !SHOP[opt.game]) return;
+    try {
+      const used = await Promise.race([Hub.shopUse(opt.game, sel), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 4000))]);
+      active = new Set(used || []);
+      if (shopState) used.forEach(id => shopState.qty[id] = Math.max(0, (shopState.qty[id] || 1) - 1));
+    } catch (e) {}
+  }
   /* ---------------- 성장: 등급·레벨·오늘의 도전·업적 ---------------- */
   // 게임별 등급 점수 [브론즈, 실버, 골드, 마스터] (lowBetter 게임은 작을수록 위)
   const TIERS = {
@@ -272,10 +332,12 @@
     d.cnt = d.cnt || {}; d.max = d.max || {}; for (const k in runCnt) { d.cnt[k] = (d.cnt[k] || 0) + runCnt[k]; d.max[k] = Math.max(d.max[k] || 0, runCnt[k]); }
     m.games++; d.plays++; if (isBest) m.bests++; m.hist = (m.hist || []).concat([[Date.now(), score]]).slice(-20);
     let gain = 10 + Math.max(0, t + 1) * 8 + (isBest ? 15 : 0);
+    const dbl = active.has('xp2');
     const newM = [];
     for (const q of missions(m)) if (!d.done.includes(q.id) && q.ok(d, score)) { d.done.push(q.id); newM.push(q.text); gain += 40; }
     if (newM.length && d.done.length === missions(m).length) m.full++;
     if (t > m.tier) m.tier = t;
+    if (dbl) gain *= 2;
     m.xp += gain; while (m.xp >= needXp(m.lv)) { m.xp -= needXp(m.lv); m.lv++; }
     const newA = ACH.filter(a => !m.ach[a.id] && a.ok(m)); newA.forEach(a => m.ach[a.id] = 1);
     metaSave(m);
@@ -491,7 +553,7 @@
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
   window.Kit = {
-    count,
+    count, boost,
     setup, stat, over, beep, sfx, tone, noise, vibrate, fmt: v => fmt(v), best, canvas, loop, wait, dark, keys, esc,
     pop, confetti, shake, flash, draw, rand, pick, clamp, lerp, shuffle,
     get paused() { return paused; }, get playing() { return playing; }, pause, restart: () => begin(),

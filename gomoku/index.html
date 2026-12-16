@@ -46,7 +46,7 @@ function game() {
   cv = $('board'); ctx = cv.getContext('2d');
   const px = cv.getBoundingClientRect().width, d = Math.min(2, devicePixelRatio || 1);
   cv.width = cv.height = px * d; ctx.setTransform(d, 0, 0, d, 0, 0); S = px / N;
-  b = Array(N * N).fill(0); turn = 1; alive = true; last = -1; thinking = false; hover = -1; pending = -1; drops = {}; winLine = null; moves = []; undos = vsAI ? 1 : 99;
+  b = Array(N * N).fill(0); turn = 1; alive = true; last = -1; thinking = false; hover = -1; pending = -1; drops = {}; winLine = null; moves = []; undos = vsAI ? (Kit.boost('plus') ? 3 : 1) : 99;
   const cell = e => { const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / S), y = Math.floor((e.clientY - r.top) / S); return x < 0 || y < 0 || x >= N || y >= N ? -1 : y * N + x; };
   cv.onpointermove = e => { if (e.pointerType === 'mouse') hover = cell(e); };
   cv.onpointerleave = () => hover = -1;

@@ -17,7 +17,7 @@ let g, targets, holes, score, ammo, reloadT, left, nextAt, aim, alive, shots, hi
 function start() {
   g = Kit.canvas('사격장');
   targets = []; holes = []; shells = []; score = 0; ammo = MAG; reloadT = 0; shots = 0; hits = 0; alive = true; combo = 0; best = 0; recoil = 0; slowT = 0;
-  aim = { x: g.W / 2, y: g.H / 2 }; left = LEN; nextAt = 0;
+  aim = { x: g.W / 2, y: g.H / 2 }; left = LEN + (Kit.boost('plus') ? 10000 : 0); nextAt = 0;
   g.cv.onpointermove = e => { aim = g.pos(e); };
   g.cv.onpointerdown = e => { aim = g.pos(e); if (e.button === 2) reload(); else fire(); };
   g.cv.oncontextmenu = e => e.preventDefault();

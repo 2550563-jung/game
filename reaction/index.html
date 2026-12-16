@@ -49,7 +49,7 @@ function start() {
   document.getElementById('stage').innerHTML = '<button id="pad"></button>';
   pad = document.getElementById('pad');
   pad.onpointerdown = press;
-  times = []; round = 0; penalty = 0;
+  times = []; round = 0; penalty = Kit.boost('plus') ? -1 : 0;
   // 7라운드: 기본 2 + 나머지에서 섞기
   plan = ['basic', ...Kit.shuffle(['fake', 'target', 'color', 'sound', 'target', 'fake'])].slice(0, 6);
   plan.splice(Math.random() * 3 + 2 | 0, 0, 'basic');
@@ -117,12 +117,12 @@ function press(e) {
     if (round >= plan.length) {
       state = 'done';
       // 실수 하나에 +20ms 벌점
-      const raw = Math.round(times.reduce((a, b) => a + b, 0) / times.length), avg = raw + penalty * 20, [ic2, w2] = grade(avg);
-      if (!penalty) Kit.count('실수 없이', 1);
+      const raw = Math.round(times.reduce((a, b) => a + b, 0) / times.length), pen = Math.max(0, penalty), avg = raw + pen * 20, [ic2, w2] = grade(avg);
+      if (!pen) Kit.count('실수 없이', 1);
       Kit.stat('평균', avg + 'ms');
-      draw('info', ic2, `평균 ${avg}ms`, penalty ? `반응 ${raw}ms + 실수 ${penalty}번 × 20ms` : '실수 없이 완벽!', `<div id="grade">${w2}</div>`);
+      draw('info', ic2, `평균 ${avg}ms`, pen ? `반응 ${raw}ms + 실수 ${pen}번 × 20ms` : '실수 없이 완벽!', `<div id="grade">${w2}</div>`);
       Kit.sfx('win');
-      Kit.wait(1000, () => Kit.over(avg < 100 ? null : avg, avg < 100 ? '100ms보다 빠른 기록은 랭킹에 올리지 않아요.' : `${w2} · 평균 ${avg}ms`, { stats: [['가장 빠름', Math.min(...times) + 'ms'], ['가장 느림', Math.max(...times) + 'ms'], ['실수', penalty + '번']] }));
+      Kit.wait(1000, () => Kit.over(avg < 100 ? null : avg, avg < 100 ? '100ms보다 빠른 기록은 랭킹에 올리지 않아요.' : `${w2} · 평균 ${avg}ms`, { stats: [['가장 빠름', Math.min(...times) + 'ms'], ['가장 느림', Math.max(...times) + 'ms'], ['실수', pen + '번']] }));
     } else {
       state = 'shown';
       draw('info', ic, `${ms}ms`, '눌러서 다음 라운드로', `<div id="grade">${word}</div>`);

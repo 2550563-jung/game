@@ -48,7 +48,7 @@ function start() {
   }
   stage.onpointerdown = e => { hammer(e); if (!e.target.closest('.hole')) miss(); };
   score = 0; combo = 0; best = 0; hits = 0; left = LEN; t = 0; nextAt = 0; alive = true;
-  Kit.stat('점수', 0);
+  Kit.stat('점수', 0); if (Kit.boost('plus')) left += 5;
   addEventListener('keydown', key);
   Kit.loop(step);
 }

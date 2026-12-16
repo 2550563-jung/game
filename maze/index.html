@@ -31,8 +31,8 @@ function start() {
   document.getElementById('hint').onclick = useHint;
   g.cv.onpointerdown = e => touch = g.pos(e);
   g.cv.onpointerup = e => { if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) > 18) go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); };
-  solved = 0; eaten = 0; usedHint = false; alive = true; left = LEN; hints = 2; lastTick = 99; facing = 1;
-  Kit.stat('탈출', 0); Kit.stat('🧀', 0);
+  solved = 0; eaten = 0; usedHint = false; alive = true; left = LEN; hints = Kit.boost('plus') ? 4 : 2; lastTick = 99; facing = 1;
+  Kit.stat('탈출', 0); Kit.stat('🧀', 0); document.getElementById('hint').textContent = '💡 힌트 ' + hints;
   make();
   Kit.loop(step);
 }

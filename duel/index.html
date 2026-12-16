@@ -23,7 +23,7 @@ let lives, perk, down, g, state, wins, goAt, foeMs, waitT, times, sign, signT, m
 function start() {
   g = Kit.canvas('서부 결투, 신호가 뜨면 누르기');
   g.cv.onpointerdown = shoot;
-  wins = 0; times = []; lives = 2; perk = { quick: 0, eye: false, vest: 0 }; Kit.stat('목숨', '❤️❤️'); tumble = { x: -60, r: 0 }; dust = [];
+  wins = 0; times = []; lives = Kit.boost('plus') ? 3 : 2; perk = { quick: 0, eye: false, vest: 0 }; hearts(); tumble = { x: -60, r: 0 }; dust = [];
   Kit.stat('연승', 0);
   round();
   Kit.loop(step);

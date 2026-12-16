@@ -18,7 +18,7 @@ let g, tower, cur, dir, speed, cam, alive, cuts, perfect, bestPerfect, stars, sc
 const hue = (i, l) => `hsl(${(i * 9 + 190) % 360} 70% ${l || 58}%)`;
 function start() {
   g = Kit.canvas('탑 쌓기 화면. 누르면 블록이 떨어져요');
-  const w0 = Math.min(g.W * .58, 250);
+  const w0 = Math.min(g.W * .58, 250) * (Kit.boost('plus') ? 1.25 : 1);
   tower = [{ x: (g.W - w0) / 2, w: w0, t: 1 }];
   cuts = []; speed = 2.3; cam = 0; alive = true; perfect = 0; bestPerfect = 0;
   stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.6 + .4 }));

@@ -33,7 +33,7 @@ function start() {
   g = Kit.canvas('낚시, 눌러서 던지고 당기기');
   document.getElementById('stage').insertAdjacentHTML('beforeend', '<button class="kit-btn sub" id="book">📖 도감</button>');
   document.getElementById('book').onclick = showDex;
-  score = 0; catches = 0; alive = true; state = 'idle'; msg = '화면을 눌러 낚싯대를 던지세요!'; streak = 0; show = null; castT = 0; bubbles = []; timeLeft = LEN;
+  score = 0; catches = 0; alive = true; state = 'idle'; msg = '화면을 눌러 낚싯대를 던지세요!'; streak = 0; show = null; castT = 0; bubbles = []; timeLeft = LEN + (Kit.boost('plus') ? 10000 : 0);
   shadows = Array.from({ length: 6 }, () => ({ x: Math.random(), y: .5 + Math.random() * .4, v: (Math.random() - .5) * .002, s: .6 + Math.random() }));
   g.cv.onpointerdown = tap;
   Kit.stat('점수', 0); Kit.stat('⏱', '60초');

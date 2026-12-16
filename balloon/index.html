@@ -19,7 +19,7 @@ function start() {
   g = Kit.canvas('풍선 터뜨리기 화면');
   balloons = []; score = 0; lives = 3; combo = 0; best = 0; popped = 0; lastColor = null; alive = true; time = 0; nextAt = 0; slow = 0;
   clouds = Array.from({ length: 6 }, () => ({ x: Math.random() * g.W, y: Math.random() * g.H * .8, s: .5 + Math.random(), v: .1 + Math.random() * .25 }));
-  Kit.stat('점수', 0); hearts();
+  if (Kit.boost('plus')) lives = 4; Kit.stat('점수', 0); hearts();
   g.cv.onpointerdown = tap;
   Kit.loop(step);
 }

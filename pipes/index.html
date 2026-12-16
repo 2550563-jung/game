@@ -39,7 +39,7 @@ const turn = (m, k) => { for (let i = 0; i < k; i++) m = ((m << 1) | (m >> 3)) &
 const shape = i => turn(pipe[i], rot[i]);
 function start() {
   $('stage').innerHTML = '<div id="wrap"><div id="time"><i></i></div><div id="say"></div><div id="board"></div></div>';
-  solved = 0; deadline = performance.now() + LEN; busy = false; taps = 0;
+  solved = 0; deadline = performance.now() + LEN + (Kit.boost('plus') ? 20000 : 0); busy = false; taps = 0;
   Kit.stat('완성', 0);
   next();
   clearInterval(timer);

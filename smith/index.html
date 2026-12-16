@@ -16,7 +16,7 @@ let g, lv, lives, pos, dir, speed, zone, alive, cool, streak, hammer, say, sayT,
 function start() {
   g = Kit.canvas('대장장이, 바늘이 칸에 오면 누르기');
   g.cv.onpointerdown = strike;
-  lv = 0; lives = 3; pos = 0; dir = 1; alive = true; cool = 0; streak = 0; hammer = 0; heat = 0; perfects = 0; hits = 0;
+  lv = 0; lives = Kit.boost('plus') ? 4 : 3; pos = 0; dir = 1; alive = true; cool = 0; streak = 0; hammer = 0; heat = 0; perfects = 0; hits = 0;
   say = '초록 칸에서 누르세요! 노란 칸은 +2'; sayT = 0;
   newZone(); Kit.stat('강화', '+0'); Kit.stat('불씨', '🔥🔥🔥');
   Kit.loop(step);
@@ -61,7 +61,7 @@ function strike() {
   }
   sayT = 0;
   if (lv && Math.floor(lv / 10) > Math.floor((lv - 2) / 10) && alive) { g.fx.text(g.W / 2, g.H * .2, `+${Math.floor(lv / 10) * 10} 돌파!`, { color: '#ffd166', size: 30 }); Kit.sfx('levelup'); }
-  Kit.stat('강화', '+' + lv); Kit.stat('불씨', '🔥'.repeat(lives) + '·'.repeat(3 - lives));
+  Kit.stat('강화', '+' + lv); Kit.stat('불씨', '🔥'.repeat(lives) + '·'.repeat(Math.max(0, 3 - lives)));
   if (alive) newZone();
 }
 function step(dt, t) {

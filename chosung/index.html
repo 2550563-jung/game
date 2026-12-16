@@ -41,7 +41,7 @@ function start() {
   $('stage').innerHTML = `<div id="q"><div id="time"><i></i></div><div id="cat"></div><div id="cho"></div><div id="streak"></div>
     <form id="f" style="width:100%"><input id="ans" autocomplete="off" autocapitalize="off" placeholder="정답 입력 후 엔터" aria-label="정답"></form>
     <div class="row"><button class="kit-btn sub" id="hb">💡 힌트 <small>−2초</small></button><button class="kit-btn sub" id="pass">⏭️ 넘기기 <small>−3초</small></button></div><div id="say"></div></div>`;
-  score = 0; used = new Set(); alive = true; left = LEN; streak = 0; best = 0; lowTick = 99; missed = [];
+  score = 0; used = new Set(); alive = true; left = LEN + (Kit.boost('plus') ? 10 : 0); streak = 0; best = 0; lowTick = 99; missed = [];
   $('f').onsubmit = e => { e.preventDefault(); check(true); };
   $('ans').oninput = () => { if ($('ans').value.trim() === word) check(); };
   $('hb').onclick = hint;

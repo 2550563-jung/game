@@ -35,7 +35,7 @@ function start() {
   g = { cv, ctx }; g.fit = () => { const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); g.W = r.width; g.H = r.height; cv.width = r.width * d; cv.height = r.height * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
   g.fit(); onresize = () => g.fit();
   g.fx = Kit.canvas.fx ? Kit.canvas.fx(g) : fxLite();
-  words = []; score = 0; lives = 5; alive = true; time = 0; spawnAt = 0; typed = 0; lasers = []; combo = 0; best = 0; freeze = 0; kills = 0;
+  words = []; score = 0; lives = 5; alive = true; time = 0; spawnAt = 0; typed = 0; lasers = []; combo = 0; best = 0; freeze = Kit.boost('plus') ? 6 : 0; kills = 0;
   stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.5 + .3 }));
   $('f').onsubmit = e => { e.preventDefault(); fire(true); };
   $('in').oninput = () => { const v = $('in').value.trim(); if (words.some(w => w.text === v)) fire(); };
