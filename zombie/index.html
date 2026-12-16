@@ -28,8 +28,9 @@ const TYPES = {
   tank:   { hp: 14, sp: .25, r: 32, pts: 50, skin: '#4d7c0f', shirt: '#1e3a8a' },
   spit:   { hp: 4, sp: .4, r: 20, pts: 30, skin: '#22d3ee', shirt: '#581c87' },
 };
-let g, zs, shots, goo, wave, left, spawnAt, score, kills, dmg, wall, wallMax, turrets, turretAt, crit, alive, pausedPick, aimA, flashT, spread, slowT, slowCD, blood, bossKind;
+let M, g, zs, shots, goo, wave, left, spawnAt, score, kills, dmg, wall, wallMax, turrets, turretAt, crit, alive, pausedPick, aimA, flashT, spread, slowT, slowCD, blood, bossKind;
 function start() {
+  M = Object.assign({ spK: 1, hpK: 1, mul: 1, runK: 1 }, Kit.map());
   g = Kit.canvas('좀비 방어선');
   document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="pick" hidden></div>');
   zs = []; shots = []; goo = []; blood = []; wave = 0; score = 0; kills = 0; dmg = 1; crit = Kit.link('ammo') * .04; spread = 0; slowT = 0; slowCD = 0;
@@ -49,9 +50,9 @@ function nextWave() {
 }
 function spawn() {
   const roll = Math.random();
-  const kind = wave >= 4 && roll < .12 ? 'spit' : wave >= 3 && roll < .22 ? 'tank' : wave >= 2 && roll < .5 ? 'runner' : 'walker';
-  const t = TYPES[kind], hp = Math.ceil(t.hp * (1 + (wave - 1) * .18));
-  zs.push({ kind, x: t.r + Math.random() * (g.W - t.r * 2), y: -t.r, hp, max: hp, sp: t.sp * (1 + wave * .04) * (g.H / 700), r: t.r, hit: 0, ph: Math.random() * 6, spitT: 2000 + Math.random() * 2000 });
+  const kind = wave >= 4 && roll < .12 ? 'spit' : wave >= 3 && roll < .22 ? 'tank' : wave >= 2 && roll < .22 + .28 * M.runK ? 'runner' : 'walker';
+  const t = TYPES[kind], hp = Math.ceil(t.hp * (1 + (wave - 1) * .18) * M.hpK);
+  zs.push({ kind, x: t.r + Math.random() * (g.W - t.r * 2), y: -t.r, hp, max: hp, sp: t.sp * (1 + wave * .04) * (g.H / 700) * M.spK, r: t.r, hit: 0, ph: Math.random() * 6, spitT: 2000 + Math.random() * 2000 });
   left--;
   spawnAt = Math.max(250, 1100 - wave * 70) * (.5 + Math.random());
 }
@@ -61,7 +62,7 @@ function hurtZ(z, d, crit) {
   if (crit) g.fx.text(z.x, z.y - z.r - 10, '치명타!', { color: '#facc15', size: 20 });
   if (z.hp <= 0 && !z.dead) {
     z.dead = true; kills++; Kit.count('좀비', 1); if (z.boss) Kit.count('보스', 1);
-    const pts = (z.boss ? 500 : TYPES[z.kind].pts) * (1 + Math.floor(wave / 3));
+    const pts = Math.round((z.boss ? 500 : TYPES[z.kind].pts) * (1 + Math.floor(wave / 3)) * M.mul);
     score += pts; hud();
     g.fx.text(z.x, z.y, '+' + pts, { color: '#fff', size: z.boss ? 30 : 18 });
     g.fx.burst(z.x, z.y, { n: z.boss ? 60 : 18, color: ['#65a30d', '#a3e635', '#3f6212'], speed: z.boss ? 8 : 5 });
@@ -130,7 +131,7 @@ function step(dt, t) {
   flashT *= Math.pow(.7, dt);
   // 땅
   const dark = Kit.dark();
-  ctx.fillStyle = D.vgrad(ctx, 0, wy, dark ? ['#0f172a', '#1e293b'] : ['#3f6212', '#65a30d']); ctx.fillRect(0, 0, W, wy);
+  ctx.fillStyle = D.vgrad(ctx, 0, wy, dark ? ['#0f172a', '#1e293b'] : M.ground || ['#3f6212', '#65a30d']); ctx.fillRect(0, 0, W, wy);
   ctx.fillStyle = 'rgba(0,0,0,.12)'; for (let i = 0; i < 30; i++) { const x = (i * 97) % W, y = (i * 61) % wy; ctx.beginPath(); ctx.ellipse(x, y, 18, 6, 0, 0, 7); ctx.fill(); }
   // 배경 장식: 흙길 · 묘비 · 마른 나무 · 안개
   ctx.fillStyle = dark ? 'rgba(148,163,184,.08)' : 'rgba(120,83,45,.28)';
@@ -141,12 +142,15 @@ function step(dt, t) {
       ctx.strokeStyle = dark ? '#1e293b' : '#3f2d1d'; ctx.lineWidth = 5 * k; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(x, y + 24 * k); ctx.lineTo(x, y - 18 * k); ctx.moveTo(x, y - 4 * k); ctx.lineTo(x - 14 * k, y - 18 * k); ctx.moveTo(x, y - 10 * k); ctx.lineTo(x + 12 * k, y - 26 * k); ctx.stroke();
     } else { // 묘비
-      ctx.fillStyle = dark ? '#334155' : '#78716c'; D.rr(ctx, x - 9 * k, y - 14 * k, 18 * k, 26 * k, 8 * k); ctx.fill();
+      ctx.fillStyle = dark ? '#334155' : M.stone || '#78716c'; D.rr(ctx, x - 9 * k, y - 14 * k, 18 * k, 26 * k, 8 * k); ctx.fill();
       ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x - 5 * k, y - 6 * k, 10 * k, 2 * k); ctx.fillRect(x - 1 * k, y - 10 * k, 2 * k, 10 * k);
     }
   }
   for (let i = 0; i < 5; i++) { const fx = ((t * .012 * (i % 2 ? 1 : -.7) + i * 230) % (W + 300)) - 150, fy = wy * (.15 + i * .17); ctx.fillStyle = dark ? 'rgba(148,163,184,.07)' : 'rgba(255,255,255,.10)'; ctx.beginPath(); ctx.ellipse(fx, fy, 160, 26, 0, 0, 7); ctx.fill(); }
   ctx.fillStyle = D.vgrad(ctx, 0, H * .3, ['rgba(0,0,0,.55)', 'rgba(0,0,0,0)']); ctx.fillRect(0, 0, W, H * .3);
+  if (M.snow) { ctx.fillStyle = '#fff'; for (let i = 0; i < 60; i++) { const x = (i * 71 + t * .02 * (i % 3 + 1)) % W, y = (i * 113 + t * .05 * (i % 2 + 1)) % H; ctx.fillRect(x, y, 3, 3); } }
+  if (M.tint) { ctx.fillStyle = M.tint; ctx.fillRect(0, 0, W, wy); }
+  if (M.dark) { ctx.fillStyle = D.rgrad(ctx, W / 2, wy, 80, H * .8, ['rgba(0,0,0,0)', 'rgba(0,0,8,.85)']); ctx.fillRect(0, 0, W, wy); }
   for (const b of blood) { b.l -= .002 * dt; ctx.globalAlpha = Math.max(0, b.l) * .6; ctx.fillStyle = '#3f6212'; ctx.beginPath(); ctx.ellipse(b.x, b.y, b.r, b.r * .4, 0, 0, 7); ctx.fill(); }
   blood = blood.filter(b => b.l > 0); ctx.globalAlpha = 1;
   if (slowT > 0) { ctx.fillStyle = 'rgba(125,211,252,.18)'; ctx.fillRect(0, 0, W, wy); }
@@ -192,7 +196,13 @@ function zombie(z, t) {
   c.restore();
   if (z.hp < z.max) { const w = r * 2; c.fillStyle = '#0009'; D.rr(c, z.x - r, z.y - r * 1.35, w, 5, 2); c.fill(); c.fillStyle = '#ef4444'; D.rr(c, z.x - r, z.y - r * 1.35, w * Math.max(0, z.hp / z.max), 5, 2); c.fill(); }
 }
-Kit.setup({ countdown: true, game: 'zombie', title: '좀비 방어선', emoji: '🧟', unit: '점',
+Kit.setup({ maps: [
+    { id: 'grave', name: '공동묘지', icon: '🪦', color: '#65a30d', desc: '기본 맵' },
+    { id: 'desert', name: '모래 폐허', icon: '🏜️', color: '#d97706', desc: '달리는 좀비가 많아요 · ×1.3', ground: ['#a16207', '#fbbf24'], stone: '#92400e', runK: 1.6, mul: 1.3 },
+    { id: 'snow', name: '눈보라 마을', icon: '🌨️', color: '#93c5fd', desc: '좀비가 단단해요 · ×1.5', ground: ['#94a3b8', '#e2e8f0'], stone: '#475569', snow: true, hpK: 1.35, mul: 1.5 },
+    { id: 'city', name: '무너진 도시', icon: '🏚️', color: '#64748b', desc: '빠르고 단단해요 · ×1.8', ground: ['#334155', '#52525b'], stone: '#1f2937', tint: 'rgba(120,53,15,.12)', spK: 1.15, hpK: 1.25, mul: 1.8 },
+    { id: 'night', name: '피의 달밤', icon: '🌕', color: '#991b1b', desc: '어둡고 빨라요 · ×2.3', ground: ['#1c0a0a', '#450a0a'], stone: '#3f3f46', tint: 'rgba(220,38,38,.1)', dark: true, spK: 1.25, runK: 1.4, mul: 2.3 },
+  ], countdown: true, game: 'zombie', title: '좀비 방어선', emoji: '🧟', unit: '점',
   help: '몰려오는 좀비를 눌러서 쏘고 바리케이드를 지키세요!',
   tips: ['좀비를 누르면 그쪽으로 발사', '웨이브를 막을 때마다 강화를 하나 골라요 (총·수리·포탑·치명타·산탄)', '파란 좀비는 산성 침을 뱉어요 · 5웨이브마다 거대 좀비', '바리케이드 아래쪽을 누르면 ❄ 얼음 수류탄 (20초마다)'], missions: [
     { key: '좀비', need: 150, sum: true, text: '오늘 좀비 150마리' },

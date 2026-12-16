@@ -20,12 +20,13 @@ const FOES = [
   { name: '기계 총잡이', hat: '#64748b', shirt: '#94a3b8', skin: '#cbd5e1', robot: true },
   { name: '유령 총잡이', hat: '#e0e7ff', shirt: '#c7d2fe', skin: '#eef2ff', ghost: true },
 ];
-let lives, perk, down, g, state, wins, goAt, foeMs, waitT, times, sign, signT, meDown, foeDown, tumble, fakeT, lastMs, dust;
+let M, lives, perk, down, g, state, wins, goAt, foeMs, waitT, times, sign, signT, meDown, foeDown, tumble, fakeT, lastMs, dust;
 function start() {
+  M = Object.assign({ fk: 1, fast: 0, w0: 0 }, Kit.map());
   g = Kit.canvas('서부 결투, 신호가 뜨면 누르기');
   g.cv.onpointerdown = shoot;
-  wins = 0; times = []; lives = Kit.boost('plus') ? 3 : 2; perk = { quick: 0, eye: Kit.perk('eye'), vest: 0 }; hearts(); tumble = { x: -60, r: 0 }; dust = [];
-  Kit.stat('연승', 0);
+  wins = M.w0; times = []; lives = Kit.boost('plus') ? 3 : 2; perk = { quick: 0, eye: Kit.perk('eye'), vest: 0 }; hearts(); tumble = { x: -60, r: 0 }; dust = [];
+  Kit.stat('연승', wins);
   round();
   Kit.loop(step);
 }
@@ -33,9 +34,9 @@ addEventListener('keydown', e => { if (e.code === 'Space' && g) { e.preventDefau
 const foe = () => FOES[Math.min(FOES.length - 1, Math.floor(wins / 3))];
 function round() {
   state = 'ready'; meDown = 0; foeDown = 0; lastMs = 0;
-  foeMs = Math.max(230, 600 - wins * 26) + Math.random() * 60 + perk.quick * 35;
+  foeMs = Math.max(220, 600 - wins * 26 - M.fast) + Math.random() * 60 + perk.quick * 35;
   waitT = 1500 + Math.random() * 2500;
-  fakeT = wins >= 4 && Math.random() < .45 ? waitT * (.35 + Math.random() * .4) : -1;   // 4연승부터 가짜 신호
+  fakeT = wins >= 4 / M.fk && Math.random() < Math.min(.7, .45 * M.fk) ? waitT * (.35 + Math.random() * .4) : -1;   // 4연승부터 가짜 신호
   setSign('준비…', '#fff'); Kit.sfx('whoosh');
 }
 function setSign(s, c) { sign = { s, c }; signT = 0; }
@@ -96,14 +97,16 @@ function step(dt, t) {
   if (state === 'down') meDown = Math.min(.35, meDown + .05 * dt);
   // 하늘·사막
   const gy = H * .66;
-  ctx.fillStyle = D.vgrad(ctx, 0, gy, Kit.dark() ? ['#1e1b4b', '#7c2d92', '#f97316'] : ['#fb923c', '#fdba74', '#fef3c7']); ctx.fillRect(0, 0, W, gy);
-  ctx.fillStyle = D.rgrad(ctx, W / 2, gy, 0, 120, ['#fff7ad', '#fde047', 'rgba(253,224,71,0)']); ctx.beginPath(); ctx.arc(W / 2, gy, 120, 0, 7); ctx.fill();
-  ctx.fillStyle = '#c2410c'; ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(0, gy - 60); ctx.lineTo(W * .12, gy - 90); ctx.lineTo(W * .2, gy - 40); ctx.lineTo(W * .28, gy); ctx.fill();
+  ctx.fillStyle = D.vgrad(ctx, 0, gy, Kit.dark() ? ['#1e1b4b', '#7c2d92', '#f97316'] : M.sky || ['#fb923c', '#fdba74', '#fef3c7']); ctx.fillRect(0, 0, W, gy);
+  if (M.stars) { ctx.fillStyle = '#fff'; for (let i = 0; i < 50; i++) ctx.fillRect((i * 97) % W, (i * 41) % (gy * .8), 2, 2); }
+  ctx.fillStyle = D.rgrad(ctx, W / 2, gy, 0, 120, M.sun || ['#fff7ad', '#fde047', 'rgba(253,224,71,0)']); ctx.beginPath(); ctx.arc(W / 2, M.stars ? gy * .3 : gy, M.stars ? 40 : 120, 0, 7); ctx.fill();
+  ctx.fillStyle = M.rock || '#c2410c'; ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(0, gy - 60); ctx.lineTo(W * .12, gy - 90); ctx.lineTo(W * .2, gy - 40); ctx.lineTo(W * .28, gy); ctx.fill();
   ctx.beginPath(); ctx.moveTo(W, gy); ctx.lineTo(W, gy - 80); ctx.lineTo(W * .85, gy - 110); ctx.lineTo(W * .78, gy - 50); ctx.lineTo(W * .7, gy); ctx.fill();
-  ctx.fillStyle = D.vgrad(ctx, gy, H, ['#d97706', '#92400e']); ctx.fillRect(0, gy, W, H - gy);
+  ctx.fillStyle = D.vgrad(ctx, gy, H, M.ground || ['#d97706', '#92400e']); ctx.fillRect(0, gy, W, H - gy);
   ctx.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < 20; i++) ctx.fillRect((i * 137) % W, gy + 10 + (i * 53) % (H - gy), 30, 3);
   // 선인장
-  cactus(W * .5, gy + 8, .7);
+  if (!M.noCactus) cactus(W * .5, gy + 8, .7);
+  if (M.snow) { ctx.fillStyle = '#fff'; for (let i = 0; i < 50; i++) ctx.fillRect((i * 71 + performance.now() * .02) % W, (i * 113 + performance.now() * .06) % H, 3, 3); }
   // 굴러가는 풀
   tumble.x += 2.2 * dt; tumble.r += .1 * dt; if (tumble.x > W + 60) tumble.x = -60 - Math.random() * 400;
   ctx.save(); ctx.translate(tumble.x, gy + 26 - Math.abs(Math.sin(tumble.x / 30)) * 14); ctx.rotate(tumble.r); ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(0, 0, 14 - i * 2, i, i + 4); ctx.stroke(); } ctx.restore();
@@ -146,7 +149,13 @@ function cowboy(x, y, s, f, dir, down, firing) {
   c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(-18, -160, 36, 5);
   c.restore();
 }
-Kit.setup({ game: 'duel', title: '서부 결투', emoji: '🤠', unit: '연승',
+Kit.setup({ maps: [
+    { id: 'noon', name: '한낮 마을', icon: '🌵', color: '#f97316', desc: '기본 맵' },
+    { id: 'canyon', name: '붉은 협곡', icon: '🏜️', color: '#b91c1c', desc: '가짜 신호가 빨리 나와요', sky: ['#f87171', '#fecaca'], rock: '#7f1d1d', ground: ['#b45309', '#7c2d12'], fk: 1.5 },
+    { id: 'snow', name: '눈 덮인 고개', icon: '🏔️', color: '#60a5fa', desc: '상대가 빨라요 (+40ms)', sky: ['#bfdbfe', '#f1f5f9'], sun: ['#fff', '#e0f2fe', 'rgba(255,255,255,0)'], rock: '#64748b', ground: ['#f8fafc', '#cbd5e1'], noCactus: true, snow: true, fast: 40 },
+    { id: 'night', name: '보름달 결투', icon: '🌕', color: '#312e81', desc: '빠른 상대 + 잦은 가짜 신호', sky: ['#0f172a', '#312e81'], sun: ['#fefce8', '#fde68a', 'rgba(253,230,138,0)'], stars: true, rock: '#1e1b4b', ground: ['#3f3f46', '#18181b'], fast: 50, fk: 1.4 },
+    { id: 'boss', name: '전설의 무법자', icon: '💀', color: '#111827', desc: '6연승 상대부터 시작 (점수도 6부터)', sky: ['#450a0a', '#7f1d1d'], rock: '#1c1917', ground: ['#57534e', '#292524'], w0: 6, fk: 1.3 },
+  ], game: 'duel', title: '서부 결투', emoji: '🤠', unit: '연승',
   help: '"쏴!" 신호가 뜨는 순간 화면이나 스페이스를 눌러 상대보다 먼저 쏘세요!',
   missions: [
     { key: '연승', need: 6, text: '한 판에 6연승' },

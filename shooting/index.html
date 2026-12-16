@@ -14,8 +14,9 @@
 <script src="../kit.js"></script>
 <script>
 const D = Kit.draw, LEN = 45000, MAG = 6;
-let g, targets, holes, score, ammo, reloadT, left, nextAt, aim, alive, shots, hits, combo, best, recoil, slowT, shells;
+let M, g, targets, holes, score, ammo, reloadT, left, nextAt, aim, alive, shots, hits, combo, best, recoil, slowT, shells;
 function start() {
+  M = Object.assign({ spd: 1, mul: 1, rK: 1, friendK: 1 }, Kit.map());
   g = Kit.canvas('사격장');
   targets = []; holes = []; shells = []; score = 0; ammo = MAG; reloadT = 0; shots = 0; hits = 0; alive = true; combo = 0; best = 0; recoil = 0; slowT = 0;
   aim = { x: g.W / 2, y: g.H / 2 }; left = LEN + (Kit.boost('plus') ? 10000 : 0); nextAt = 0;
@@ -33,13 +34,13 @@ function reload() {
 function spawn() {
   const passed = 1 - left / LEN, W = g.W, H = g.H;
   const row = Math.random() * 3 | 0, dir = Math.random() < .5 ? 1 : -1;
-  const r = Math.max(22, Math.min(W, H) * (.075 - passed * .02));
+  const r = Math.max(16, Math.min(W, H) * (.075 - passed * .02) * M.rK);
   const roll = Math.random();
-  const kind = roll < .14 ? 'friend' : roll < .24 ? 'gold' : roll < .3 && passed > .2 ? 'clock' : roll < .4 && passed > .3 ? 'pop' : 'target';
+  const kind = roll < .14 * M.friendK ? 'friend' : roll < .1 + .14 * M.friendK ? 'gold' : roll < .3 && passed > .2 ? 'clock' : roll < .4 && passed > .3 ? 'pop' : 'target';
   const y = H * (.26 + row * .22);
   if (kind === 'pop') targets.push({ kind, r, x: W * (.15 + Math.random() * .7), y, vx: 0, up: 0, life: 1300 - passed * 500, base: y });
-  else targets.push({ kind, r: kind === 'gold' || kind === 'clock' ? r * .7 : r, x: dir > 0 ? -r : W + r, y, base: y, vx: dir * (1.4 + passed * 2.6 + Math.random()) * (kind === 'gold' ? 1.8 : 1) * (W / 500), up: 1, ph: Math.random() * 6 });
-  nextAt = 650 - passed * 330;
+  else targets.push({ kind, r: kind === 'gold' || kind === 'clock' ? r * .7 : r, x: dir > 0 ? -r : W + r, y, base: y, vx: dir * (1.4 + passed * 2.6 + Math.random()) * (kind === 'gold' ? 1.8 : 1) * (W / 500) * M.spd, up: 1, ph: Math.random() * 6 });
+  nextAt = (650 - passed * 330) / Math.sqrt(M.spd);
 }
 function fire() {
   if (!alive || Kit.paused) return;
@@ -60,7 +61,7 @@ function fire() {
     if (t.kind === 'pop') gain += 5;
     if (gain > 0) { hits++; combo++; best = Math.max(best, combo); Kit.count('명중', 1); Kit.count('콤보', combo, 'max'); if (gain >= 10 && t.kind !== 'gold') Kit.count('정중앙', 1); if (combo >= 3) gain = Math.round(gain * (1 + Math.min(1, (combo - 2) * .1))); }
     else { combo = 0; Kit.vibrate(100); g.fx.flash('#ef4444', .3); }
-    score = Math.max(0, score + gain); Kit.stat('점수', score);
+    if (gain > 0) gain = Math.round(gain * M.mul); score = Math.max(0, score + gain); Kit.stat('점수', score);
     const bull = gain >= 10 && t.kind === 'target';
     Kit.sfx(gain < 0 ? 'bad' : t.kind === 'gold' ? 'coin' : bull ? 'good' : 'hit', combo);
     g.fx.burst(t.x, t.y, { n: bull || t.kind === 'gold' ? 26 : 14, color: t.kind === 'gold' ? ['#facc15', '#fff'] : t.kind === 'friend' ? ['#fff', '#fda4af'] : ['#ef4444', '#fff', '#fca5a5'], speed: 5, shape: 'square' });
@@ -86,11 +87,12 @@ function step(dt, now) {
   recoil *= Math.pow(.8, dt);
   const dark = Kit.dark();
   // 배경: 나무 벽
-  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#1e1335', '#0b0620'] : ['#7c4a24', '#4a2b14']); ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2; for (let x = 0; x < W; x += 44) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#1e1335', '#0b0620'] : M.wall || ['#7c4a24', '#4a2b14']); ctx.fillRect(0, 0, W, H);
+  if (M.out) { ctx.fillStyle = M.out; ctx.beginPath(); ctx.moveTo(0, H * .75); for (let x = 0; x <= W; x += 40) ctx.lineTo(x, H * .7 - Math.abs(Math.sin(x / 90)) * 50); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill(); }
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2; if (!M.out) for (let x = 0; x < W; x += 44) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
   for (let i = 0; i < 4; i++) { const x = W * (.12 + i * .25); ctx.fillStyle = D.rgrad(ctx, x, 0, 0, H * .5, ['rgba(255,240,200,.25)', 'rgba(255,240,200,0)']); ctx.beginPath(); ctx.moveTo(x - 10, 0); ctx.lineTo(x + 10, 0); ctx.lineTo(x + 90, H * .8); ctx.lineTo(x - 90, H * .8); ctx.fill(); }
   // 레일
-  for (let i = 0; i < 3; i++) { const y = H * (.26 + i * .22) + Math.min(W, H) * .075 + 4; ctx.fillStyle = '#2b1a0e'; ctx.fillRect(0, y, W, 14); ctx.fillStyle = '#a16207'; ctx.fillRect(0, y, W, 4); }
+  for (let i = 0; i < 3; i++) { const y = H * (.26 + i * .22) + Math.min(W, H) * .075 + 4; ctx.fillStyle = M.rail || '#2b1a0e'; ctx.fillRect(0, y, W, 14); ctx.fillStyle = M.rail2 || '#a16207'; ctx.fillRect(0, y, W, 4); }
   // 구멍
   for (const h of holes) { h.l -= .004 * dt; ctx.globalAlpha = Math.max(0, h.l); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(h.x, h.y, 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 1; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.x + Math.cos(k * 1.7) * 9, h.y + Math.sin(k * 1.7) * 9); ctx.stroke(); } }
   holes = holes.filter(h => h.l > 0); ctx.globalAlpha = 1;
@@ -126,6 +128,8 @@ function step(dt, now) {
   ctx.fillStyle = '#78350f'; D.rr(ctx, -14, -10, 30, 60, 8); ctx.fill();
   if (recoil > .6) { ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(-3, -140, 14 * recoil, 0, 7); ctx.fill(); }
   ctx.restore();
+  if (M.night) { ctx.fillStyle = D.rgrad(ctx, aim.x, aim.y, 60, Math.min(W, H) * .42, ['rgba(0,0,0,0)', 'rgba(0,0,10,.93)']); ctx.fillRect(0, 0, W, H); }
+  if (M.fog) { for (let i = 0; i < 5; i++) { const fx = ((performance.now() / 40 + i * 260) % (W + 400)) - 200; ctx.fillStyle = D.rgrad(ctx, fx, H * (.3 + i * .12), 0, 180, ['rgba(255,255,255,.35)', 'rgba(255,255,255,0)']); ctx.fillRect(0, 0, W, H); } }
   // 탄창 표시
   for (let i = 0; i < MAG; i++) { const x = 18 + i * 18, y = H - 30; ctx.fillStyle = i < ammo ? '#facc15' : 'rgba(255,255,255,.2)'; D.rr(ctx, x, y - 14, 10, 26, 4); ctx.fill(); }
   if (reloadT > 0) { D.text(ctx, '장전 중…', 18, H - 56, 16, '#fff', { align: 'left' }); ctx.fillStyle = '#facc15'; ctx.fillRect(18, H - 46, (1 - reloadT / 850) * MAG * 18, 4); }
@@ -137,7 +141,14 @@ function step(dt, now) {
   ctx.beginPath(); ctx.arc(ax, ay, 18, 0, 7); ctx.moveTo(ax - 28, ay); ctx.lineTo(ax - 8, ay); ctx.moveTo(ax + 8, ay); ctx.lineTo(ax + 28, ay); ctx.moveTo(ax, ay - 28); ctx.lineTo(ax, ay - 8); ctx.moveTo(ax, ay + 8); ctx.lineTo(ax, ay + 28); ctx.stroke();
   ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(ax, ay, 2, 0, 7); ctx.fill(); D.noShadow(ctx);
 }
-Kit.setup({ countdown: true, game: 'shooting', title: '사격장', emoji: '🎯', unit: '점',
+Kit.setup({ maps: [
+    { id: 'hall', name: '실내 사격장', icon: '🏠', color: '#a16207', desc: '기본 맵' },
+    { id: 'field', name: '야외 들판', icon: '🌄', color: '#16a34a', desc: '과녁이 빨라요 · ×1.3', wall: ['#7dd3fc', '#bbf7d0'], out: '#4d7c0f', rail: '#3f2a14', spd: 1.2, mul: 1.3 },
+    { id: 'desert', name: '서부 사막', icon: '🌵', color: '#f59e0b', desc: '과녁이 작아요 · ×1.5', wall: ['#fdba74', '#fef3c7'], out: '#b45309', rail: '#78350f', rail2: '#fbbf24', rK: .8, mul: 1.5 },
+    { id: 'fog', name: '안개 숲', icon: '🌫️', color: '#64748b', desc: '안개가 시야를 가려요 · ×1.7', wall: ['#64748b', '#334155'], out: '#14532d', fog: true, rail: '#1e293b', rail2: '#94a3b8', mul: 1.7 },
+    { id: 'night', name: '한밤 사격', icon: '🔦', color: '#1e1b4b', desc: '손전등 주변만 보여요 · ×2', night: true, spd: 1.1, mul: 2 },
+    { id: 'pro', name: '특수부대 훈련장', icon: '🎖️', color: '#ef4444', desc: '작고 빠르고 토끼가 많아요 · ×2.5', wall: ['#3f3f46', '#18181b'], rail: '#09090b', rail2: '#ef4444', rK: .75, spd: 1.35, friendK: 1.6, mul: 2.5 },
+  ], countdown: true, game: 'shooting', title: '사격장', emoji: '🎯', unit: '점',
   help: '45초 동안 과녁을 최대한 많이 맞히세요!',
   tips: ['과녁 한가운데 10점, 가장자리 2점 · 금빛 과녁 30점', '🐰 토끼를 쏘면 −20점! · 하늘색 시계는 +5초', '3발 이상 연속 명중하면 점수 보너스', '6발을 다 쏘면 자동 재장전, R 키·우클릭으로 미리 재장전'], missions: [
     { key: '명중', need: 80, sum: true, text: '오늘 80발 명중' },

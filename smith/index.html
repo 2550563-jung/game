@@ -13,8 +13,9 @@
 <script src="../kit.js"></script>
 <script>
 const D = Kit.draw;
-let g, lv, lives, pos, dir, speed, zone, alive, cool, streak, hammer, say, sayT, heat, perfects, hits;
+let M, g, lv, lives, pos, dir, speed, zone, alive, cool, streak, hammer, say, sayT, heat, perfects, hits;
 function start() {
+  M = Object.assign({ spK: 1, wK: 1 }, Kit.map());
   g = Kit.canvas('대장장이, 바늘이 칸에 오면 누르기');
   g.cv.onpointerdown = strike;
   lv = 0; lives = Kit.boost('plus') ? 4 : 3; pos = 0; dir = 1; alive = true; cool = 0; streak = 0; hammer = 0; heat = 0; perfects = 0; hits = 0;
@@ -24,14 +25,14 @@ function start() {
 }
 addEventListener('keydown', e => { if (e.code === 'Space' && g) { e.preventDefault(); strike(); } });
 function newZone() {
-  const w = Math.max(.06, .3 - lv * .009), c = w / 2 + Math.random() * (1 - w);
+  const w = Math.max(.05, (.3 - lv * .009) * M.wK), c = w / 2 + Math.random() * (1 - w);
   zone = { a: c - w / 2, b: c + w / 2, pa: c - w * .16, pb: c + w * .16 };
   // 특별 칸: 보석(작고 +5), 균열(누르면 불씨 −1)
   const free = x => x > .04 && x < .96 && Math.abs(x - c) > w / 2 + .06;
   zone.gem = zone.crack = null;
   if (lv > 6 && Math.random() < .22) { let x, k = 0; do x = Math.random(); while (!free(x) && k++ < 30); if (free(x)) zone.gem = [x - .018, x + .018]; }
   if (lv > 10 && Math.random() < .3) { let x, k = 0; do x = Math.random(); while ((!free(x) || (zone.gem && Math.abs(x - zone.gem[0]) < .1)) && k++ < 30); if (free(x)) zone.crack = [x - .04, x + .04]; }
-  speed = Math.min(.034, .011 + lv * .0009) * (lv > 30 && Math.random() < .3 ? 1.3 : 1);
+  speed = Math.min(.04, (.011 + lv * .0009) * M.spK) * (lv > 30 && Math.random() < .3 ? 1.3 : 1);
 }
 function strike() {
   if (!alive || cool > 0 || Kit.paused) return;
@@ -70,10 +71,10 @@ function step(dt, t) {
   if (alive) { pos += dir * speed * dt; if (pos > 1) { pos = 1; dir = -1; } else if (pos < 0) { pos = 0; dir = 1; } }
   cool -= ms; hammer *= Math.pow(.82, dt); heat *= Math.pow(.985, dt); sayT += dt;
   // 대장간
-  ctx.fillStyle = D.vgrad(ctx, 0, H, ['#1c1008', '#3b1f0e', '#120a05']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = D.vgrad(ctx, 0, H, M.bg || ['#1c1008', '#3b1f0e', '#120a05']); ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < H * .6; y += 30) for (let x = (y / 30 % 2) * 30; x < W; x += 60) { D.rr(ctx, x + 2, y + 2, 56, 26, 3); ctx.fill(); }
   const fire = .7 + Math.sin(t / 90) * .1 + Math.sin(t / 37) * .05;
-  ctx.fillStyle = D.rgrad(ctx, W * .15, H * .62, 0, W * .5 * fire, ['rgba(249,115,22,.55)', 'rgba(249,115,22,0)']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = D.rgrad(ctx, W * .15, H * .62, 0, W * .5 * fire, [`rgba(${M.glow || '249,115,22'},.55)`, `rgba(${M.glow || '249,115,22'},0)`]); ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#292524'; D.rr(ctx, W * .02, H * .55, W * .26, H * .14, 10); ctx.fill();
   for (let i = 0; i < 6; i++) { ctx.fillStyle = `rgba(${250},${120 + i * 20},20,${.7 - i * .08})`; ctx.beginPath(); ctx.ellipse(W * .15 + Math.sin(t / 100 + i) * 8, H * .56 - i * 8 - Math.sin(t / 70 + i) * 4, 22 - i * 3, 14 - i, 0, 0, 7); ctx.fill(); }
   if (Math.random() < .3 * dt) g.fx.burst(W * .15, H * .54, { n: 1, color: '#fb923c', speed: 1.5, gravity: -.04, angle: -Math.PI / 2, spread: 1, decay: .012, size: 2, glow: true });
@@ -107,7 +108,13 @@ function step(dt, t) {
   D.text(ctx, say, W / 2, by - 30 - Math.max(0, 10 - sayT) * 1.5, 20, '#fff', { stroke: '#000a' });
   if (streak >= 2) D.text(ctx, `완벽 ${streak}연속${streak >= 5 ? ' · 보너스 +1' : ''}`, W / 2, by + bh + 26, 16, '#ffd166');
 }
-Kit.setup({ game: 'smith', title: '대장장이 타이밍', emoji: '🔨', unit: '강',
+Kit.setup({ maps: [
+    { id: 'village', name: '마을 대장간', icon: '🏘️', color: '#ea580c', desc: '기본 맵' },
+    { id: 'dwarf', name: '드워프 광산', icon: '⛏️', color: '#a16207', desc: '칸이 조금 좁아요', bg: ['#1c1917', '#44403c', '#0c0a09'], glow: '250,204,21', wK: .88 },
+    { id: 'ice', name: '서리 대장간', icon: '❄️', color: '#38bdf8', desc: '바늘이 빨라요', bg: ['#082f49', '#0c4a6e', '#020617'], glow: '56,189,248', spK: 1.18 },
+    { id: 'royal', name: '왕궁 대장간', icon: '👑', color: '#a855f7', desc: '좁고 빨라요', bg: ['#2e1065', '#4c1d95', '#1e1b4b'], glow: '192,132,252', spK: 1.12, wK: .85 },
+    { id: 'dragon', name: '용의 화로', icon: '🐉', color: '#dc2626', desc: '최고 난이도', bg: ['#450a0a', '#7f1d1d', '#1c0505'], glow: '239,68,68', spK: 1.28, wK: .78 },
+  ], game: 'smith', title: '대장장이 타이밍', emoji: '🔨', unit: '강',
   help: '움직이는 바늘이 초록 칸에 왔을 때 망치질! 운이 아니라 실력으로 강화해요.',
   missions: [
     { key: '완벽', need: 15, sum: true, text: '오늘 완벽 15번' },

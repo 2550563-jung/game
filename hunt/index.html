@@ -24,7 +24,7 @@ const D = Kit.draw, LEN = 90000;
 const MONS = [
   ['달팽이', '#a3e635', 0], ['쥐', '#a8a29e', 1], ['박쥐', '#7c3aed', 2], ['뱀', '#16a34a', 0], ['늑대', '#64748b', 1],
   ['전갈', '#b45309', 3], ['멧돼지', '#92400e', 1], ['트롤', '#65a30d', 3], ['도깨비', '#dc2626', 3], ['드래곤', '#0ea5e9', 4]];
-let g, st, hp, maxHp, L, gold, left, alive, cleared, pet, critLv, hitT, mon, coins, petT, dmgDone, bossT;
+let M, g, st, hp, maxHp, L, gold, left, alive, cleared, pet, critLv, hitT, mon, coins, petT, dmgDone, bossT;
 const atk = l => Math.round(2 * Math.pow(1.5, l));
 const upCost = l => Math.round(15 * Math.pow(1.4, l));
 const upOk = l => Math.max(30, 95 - l * 5);
@@ -32,6 +32,7 @@ const petCost = n => Math.round(40 * Math.pow(2.2, n));
 const critCost = n => Math.round(30 * Math.pow(1.9, n));
 const boss = s => s % 10 === 0;
 function start() {
+  M = Object.assign({ hpK: 1, gK: 1, h0: 200 }, Kit.map());
   document.getElementById('stage').innerHTML = '<div id="wrap"><div id="arena"></div><div id="panel"><button class="kit-btn" id="up"></button><button class="kit-btn sub" id="pet"></button><button class="kit-btn sub" id="crit"></button></div></div>';
   const arena = document.getElementById('arena');
   const cv = document.createElement('canvas'); arena.append(cv);
@@ -60,7 +61,7 @@ function fxLite(gg) {
   };
 }
 function spawn() {
-  maxHp = hp = Math.round(8 * Math.pow(1.38, st - 1) * (boss(st) ? 4 : 1));
+  maxHp = hp = Math.round(8 * Math.pow(1.38, st - 1) * (boss(st) ? 4 : 1) * M.hpK);
   const i = Math.min(MONS.length - 1, Math.floor((st - 1) / 5));
   mon = { name: boss(st) ? '보스 ' + MONS[i][0] : MONS[i][0], c: boss(st) ? '#be123c' : MONS[i][1], horns: boss(st) ? 4 : MONS[i][2], big: boss(st), born: 0, wob: 0 };
   bossT = boss(st) ? 15000 : 0;
@@ -114,7 +115,7 @@ function step(dt, t) {
   g.fx.pre();
   // 배경
   const lvl = Math.min(9, Math.floor((st - 1) / 5));
-  ctx.fillStyle = D.vgrad(ctx, 0, H, [`hsl(${200 - lvl * 22} 50% 30%)`, `hsl(${220 - lvl * 22} 45% 12%)`]); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = D.vgrad(ctx, 0, H, [`hsl(${M.h0 - lvl * 22} 50% 30%)`, `hsl(${M.h0 + 20 - lvl * 22} 45% 12%)`]); ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(W / 2, H * .78, W * .45, H * .08, 0, 0, 7); ctx.fill();
   // 시간 막대
   ctx.fillStyle = 'rgba(0,0,0,.4)'; D.rr(ctx, 12, 10, W - 24, 8, 4); ctx.fill(); ctx.fillStyle = left < 15000 ? '#ef4444' : '#38bdf8'; D.rr(ctx, 12, 10, (W - 24) * Math.max(0, left / LEN), 8, 4); ctx.fill();
@@ -141,14 +142,19 @@ function step(dt, t) {
   // 동전
   for (const c of coins) {
     c.t += dt; if (c.t < 30) { c.vy += .35 * dt; c.x += c.vx * dt; c.y += c.vy * dt; if (c.y > H * .75) { c.y = H * .75; c.vy *= -.4; } }
-    else { const tx = W - 30, ty = 0; c.x += (tx - c.x) * .15 * dt; c.y += (ty - c.y) * .15 * dt; if (Math.hypot(tx - c.x, ty - c.y) < 20) { c.done = true; gold += Math.round(c.v); Kit.sfx('coin', 3); ui(); } }
+    else { const tx = W - 30, ty = 0; c.x += (tx - c.x) * .15 * dt; c.y += (ty - c.y) * .15 * dt; if (Math.hypot(tx - c.x, ty - c.y) < 20) { c.done = true; gold += Math.round(c.v * M.gK); Kit.sfx('coin', 3); ui(); } }
     ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(c.x, c.y, 8, 0, 7); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(c.x, c.y, 5, 0, 7); ctx.fill();
   }
   coins = coins.filter(c => !c.done);
   D.text(ctx, `🗡 공격 ${atk(L).toLocaleString()}`, 12, H - 14, 14, '#fff', { align: 'left' });
   g.fx.post(dt);
 }
-Kit.setup({ game: 'hunt', title: '강화 몬스터 사냥', emoji: '🐉', unit: '스테이지',
+Kit.setup({ maps: [
+    { id: 'field', name: '푸른 초원', icon: '🌳', color: '#0ea5e9', desc: '기본 맵' },
+    { id: 'cave', name: '수정 동굴', icon: '💎', color: '#8b5cf6', desc: '몬스터 체력 ×1.3 · 골드 ×1.6', h0: 270, hpK: 1.3, gK: 1.6 },
+    { id: 'desert', name: '모래 무덤', icon: '🏺', color: '#f59e0b', desc: '체력 ×1.6 · 골드 ×2.2', h0: 40, hpK: 1.6, gK: 2.2 },
+    { id: 'abyss', name: '심연의 탑', icon: '🗼', color: '#be123c', desc: '체력 ×2 · 골드 ×3', h0: 340, hpK: 2, gK: 3 },
+  ], game: 'hunt', title: '강화 몬스터 사냥', emoji: '🐉', unit: '스테이지',
   help: '90초 동안 몬스터를 눌러 잡고, 번 골드로 강해지세요!',
   tips: ['몬스터를 빠르게 눌러 공격 · 떨어진 동전이 저절로 모여요', '🔨 검 강화(확률) · 🐲 펫(1초마다 자동 공격) · 🎯 치명타(4배)', '10스테이지마다 보스, 15초 안에 못 잡으면 체력이 다시 차요', '기록 = 깬 스테이지 수'], missions: [
     { key: '처치', need: 15, sum: true, text: '오늘 몬스터 15마리' },
