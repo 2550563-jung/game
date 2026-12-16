@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>짝꿍 카드 맞추기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px}
+#msg{font-size:clamp(16px,4.4vw,20px);min-height:1.3em;text-align:center}
+#bar{width:min(94vw,480px);height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:100%}
+#grid{display:grid;gap:clamp(5px,1.5vw,9px);width:min(94vw,var(--gw),480px);perspective:800px}
+.c{aspect-ratio:3/4;position:relative;border:0;padding:0;background:none;cursor:pointer;transform-style:preserve-3d;transition:transform .32s}
+.c.up,.c.done{transform:rotateY(180deg)}
+.c>span{position:absolute;inset:0;border-radius:clamp(8px,2.4vw,14px);display:grid;place-items:center;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 3px 8px #0003}
+.c .bk{background:repeating-linear-gradient(45deg,#6d28d9 0 8px,#7c3aed 8px 16px);border:3px solid #fff8;font-size:clamp(16px,4vw,24px);color:#fff9}
+.c .fr{background:var(--card);transform:rotateY(180deg);font-size:clamp(24px,calc(var(--fs) * 1vw),46px);border:3px solid var(--line)}
+.c.done .fr{border-color:#22c55e;background:color-mix(in srgb,#22c55e 16%,var(--card))}
+.c.done{animation:pok .4s}
+@keyframes pok{50%{transform:rotateY(180deg) scale(1.12)}}
+.c.bad .fr{border-color:#ef4444}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+// 스테이지마다 카드가 늘어남(3×4 → 4×4 → 4×5 → 5×6 …). 제한 시간 안에 모두 맞추면 남은 시간이 점수에 더해짐.
+const POOL = ['🍎', '🍌', '🍇', '🍓', '🍒', '🍑', '🥝', '🍍', '🥕', '🌽', '🍩', '🍪', '🐶', '🐱', '🐼', '🐸', '🦊', '🐯', '🐧', '🐙', '🦋', '🐢', '🚗', '🚀', '⚽', '🎈', '🎸', '🌈', '⭐', '🌙', '🔥', '💎', '🎁', '🍦', '🧸', '🦄'];
+const SIZES = [[3, 4], [4, 4], [4, 5], [4, 6], [5, 6], [6, 6]];
+let stage, score, first, lock, found, total, combo, endAt, full, peeks, stopL, flips, perfect;
+function start() {
+  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="msg"></div><div id="bar"><i></i></div><div id="grid"></div></div>';
+  stage = 0; score = 0; Kit.stat('점수', 0);
+  document.getElementById('grid').onpointerdown = e => { const c = e.target.closest('.c'); if (c) flip(c); };
+  build();
+  stopL = Kit.loop(() => {
+    if (!endAt || lock === 'peek') return;
+    const left = endAt - performance.now();
+    document.getElementById('bar').firstChild.style.width = Math.max(0, left / full * 100) + '%';
+    if (left <= 0 && Kit.playing) { endAt = 0; stopL(); Kit.sfx('lose'); Kit.over(score, `${stage + 1}단계에서 시간 끝 · ${found}/${total}쌍`, { stats: [['도달 단계', stage + 1 + '단계'], ['이번 단계', `${found}/${total}쌍`]] }); }
+  });
+}
+function build() {
+  const [r, c] = SIZES[Math.min(stage, SIZES.length - 1)], n = r * c / 2;
+  const kinds = Kit.shuffle(POOL.slice()).slice(0, n), cards = Kit.shuffle([...kinds, ...kinds]);
+  const grid = document.getElementById('grid');
+  grid.style.gridTemplateColumns = `repeat(${r},1fr)`; grid.style.setProperty('--gw', (r / c * 62) + 'vh'); grid.style.setProperty('--fs', 34 / r);
+  grid.innerHTML = cards.map(e => `<button class="c up" data-e="${e}"><span class="bk">?</span><span class="fr">${e}</span></button>`).join('');
+  first = null; found = 0; total = n; combo = 0; flips = 0; perfect = true;
+  full = (20 + n * 4) * 1000 * (stage >= 5 ? .85 : 1) + (Kit.boost('plus') && stage === 0 ? 15000 : 0);
+  document.getElementById('msg').textContent = `${stage + 1}단계 · 잘 봐 두세요! (${n}쌍)`;
+  Kit.stat('단계', stage + 1);
+  lock = 'peek'; endAt = 0;
+  Kit.wait(1200 + n * 90, () => {
+    grid.querySelectorAll('.c').forEach(x => x.classList.remove('up')); Kit.sfx('whoosh');
+    lock = false; endAt = performance.now() + full;
+    document.getElementById('msg').textContent = `${stage + 1}단계 · 같은 그림 두 장을 찾아요`;
+  });
+}
+function flip(c) {
+  if (lock || !Kit.playing || c.classList.contains('up') || c.classList.contains('done')) return;
+  c.classList.add('up'); Kit.sfx('tap'); flips++;
+  if (!first) { first = c; return; }
+  const a = first; first = null;
+  if (a.dataset.e === c.dataset.e) {
+    combo++; found++;
+    const got = 10 + combo * 5; score += got; Kit.stat('점수', score);
+    setTimeout(() => { a.classList.add('done'); c.classList.add('done'); }, 150);
+    Kit.sfx('combo', combo); const r = c.getBoundingClientRect(); Kit.pop(`+${got}${combo > 1 ? ' 콤보 ' + combo : ''}`, r.left + r.width / 2, r.top, '#22c55e', 22);
+    Kit.count('찾은 쌍', 1); Kit.count('콤보', combo, 'max');
+    if (found === total) clear();
+  } else {
+    combo = 0; perfect = false; lock = true; a.classList.add('bad'); c.classList.add('bad'); Kit.sfx('bad');
+    setTimeout(() => { a.classList.remove('up', 'bad'); c.classList.remove('up', 'bad'); lock = false; }, 650);
+  }
+}
+function clear() {
+  const left = Math.max(0, endAt - performance.now()); endAt = 0; lock = true;
+  const bonus = Math.round(left / 100) + (perfect ? 50 : 0); score += bonus; Kit.stat('점수', score);
+  Kit.sfx('win'); Kit.confetti(50); Kit.count('깬 단계', 1);
+  document.getElementById('msg').textContent = `🎉 ${stage + 1}단계 클리어! 남은 시간 +${Math.round(left / 100)}${perfect ? ' · 한 번도 안 틀림 +50' : ''}`;
+  Kit.wait(1600, () => { stage++; build(); });
+}
+Kit.setup({ game: 'pairs', title: '짝꿍 카드 맞추기', emoji: '🃏', unit: '점', pausable: false,
+  help: '처음에 잠깐 보여 주는 카드를 기억했다가, 같은 그림 두 장씩 뒤집어 맞혀요. 단계마다 카드가 많아지고, 시간이 끝나면 게임 끝.',
+  tips: ['연속으로 맞히면 콤보 점수가 커져요', '빨리 깨면 남은 시간이 점수로', '한 번도 안 틀리고 깨면 +50', '6단계부터는 시간이 더 빠듯해요'],
+  missions: [
+    { key: '찾은 쌍', need: 30, sum: true, text: '오늘 30쌍 찾기' },
+    { key: '깬 단계', need: 3, sum: true, text: '오늘 3단계 깨기' },
+    { key: '콤보', need: 5, text: '5연속 콤보' },
+  ],
+  onStart: start });
+</script>
+</body>
+</html>

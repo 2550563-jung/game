@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>번개 암산</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px}
+#bar{width:min(94vw,460px);height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+#bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#facc15);width:100%}
+#lv{font-size:16px;opacity:.75}
+#qq{font-size:clamp(44px,14vw,72px);font-variant-numeric:tabular-nums;min-height:1.2em;text-align:center}
+#qq.in{animation:qin .2s ease-out}
+@keyframes qin{from{transform:translateY(16px);opacity:0}}
+#ans{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(94vw,460px)}
+#ans button{min-height:clamp(64px,18vw,86px);font-size:clamp(28px,8vw,38px);border-radius:20px;border:0;cursor:pointer;font-family:Jua,sans-serif;background:var(--card);color:var(--fg);box-shadow:0 5px 0 var(--line),inset 0 0 0 2px var(--line);transition:transform .06s}
+#ans button:active{transform:translateY(3px)}
+#ans button.ok{background:#22c55e;color:#fff}
+#ans button.no{background:#ef4444;color:#fff}
+#fever{font-size:18px;color:#f97316;min-height:1.3em}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+// 60초 동안 계산 문제를 4지선다로. 맞힐수록 단계가 올라가고(덧셈→뺄셈→곱셈→섞기→괄호), 연속 정답 5번부터 피버(점수 2배).
+const LEN = 60000;
+let score, combo, best, solved, wrong, ans, endAt, lock, lv, stopL;
+const R = (a, b) => a + Math.random() * (b - a + 1) | 0;
+function make() {
+  const k = Math.min(5, 1 + (solved / 5 | 0)); lv = k;
+  let a, b, c, q, v;
+  if (k === 1) { a = R(2, 20); b = R(2, 20); q = `${a} + ${b}`; v = a + b; }
+  else if (k === 2) { a = R(10, 50); b = R(2, a - 1); if (Math.random() < .5) { q = `${a} − ${b}`; v = a - b; } else { b = R(10, 40); q = `${a} + ${b}`; v = a + b; } }
+  else if (k === 3) { a = R(2, 9); b = R(2, 12); q = `${a} × ${b}`; v = a * b; }
+  else if (k === 4) { a = R(2, 9); b = R(2, 9); c = R(1, 30); if (Math.random() < .5) { q = `${a} × ${b} + ${c}`; v = a * b + c; } else { q = `${a * b} ÷ ${a}`; v = b; } }
+  else { a = R(2, 15); b = R(2, 15); c = R(2, 6); if (Math.random() < .5) { q = `(${a} + ${b}) × ${c}`; v = (a + b) * c; } else { q = `${a} × ${c} − ${b}`; v = a * c - b; } }
+  const set = new Set([v]);
+  while (set.size < 4) { const d = Kit.pick([1, 2, 10, -1, -2, -10, R(3, 9), -R(3, 9)]); if (v + d >= 0) set.add(v + d); }
+  return { q, v, opts: Kit.shuffle([...set]) };
+}
+function start() {
+  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="bar"><i></i></div><div id="lv"></div><div id="qq"></div><div id="fever"></div><div id="ans"></div></div>';
+  score = 0; combo = 0; best = 0; solved = 0; wrong = 0; lock = false;
+  endAt = performance.now() + LEN + (Kit.boost('plus') ? 10000 : 0);
+  Kit.stat('점수', 0); Kit.stat('연속', 0);
+  document.getElementById('ans').onpointerdown = e => { const b = e.target.closest('button'); if (b) pick(b); };
+  ask();
+  stopL = Kit.loop(() => {
+    const left = endAt - performance.now();
+    document.getElementById('bar').firstChild.style.width = Math.max(0, left / LEN * 100) + '%';
+    if (left <= 0 && Kit.playing) { stopL(); Kit.over(score, `${solved}문제 정답 · 틀림 ${wrong}`, { stats: [['정답', solved + '개'], ['틀림', wrong + '개'], ['최고 연속', best + '번'], ['정확도', solved + wrong ? Math.round(solved / (solved + wrong) * 100) + '%' : '-']] }); }
+  });
+}
+function ask() {
+  lock = false; ans = make();
+  const q = document.getElementById('qq'); q.textContent = ans.q + ' = ?'; q.classList.remove('in'); void q.offsetWidth; q.classList.add('in');
+  document.getElementById('lv').textContent = ['', '1단계 덧셈', '2단계 덧셈·뺄셈', '3단계 곱셈', '4단계 섞어서', '5단계 괄호'][lv];
+  document.getElementById('ans').innerHTML = ans.opts.map(o => `<button data-v="${o}">${o}</button>`).join('');
+}
+function pick(b) {
+  if (lock || !Kit.playing) return; lock = true;
+  const v = +b.dataset.v, r = b.getBoundingClientRect();
+  if (v === ans.v) {
+    combo++; best = Math.max(best, combo); solved++;
+    const fever = combo >= 5, got = (5 + lv * 3) * (fever ? 2 : 1);
+    score += got; b.classList.add('ok'); Kit.sfx(fever ? 'combo' : 'good', combo); Kit.pop('+' + got, r.left + r.width / 2, r.top, fever ? '#f97316' : '#22c55e', 24);
+    if (combo % 10 === 0) { endAt += 3000; Kit.pop('⏰ +3초', innerWidth / 2, innerHeight * .3, '#facc15', 26); }
+    Kit.count('정답', 1); Kit.count('연속', combo, 'max');
+  } else {
+    combo = 0; wrong++; endAt -= 2000; b.classList.add('no'); Kit.sfx('error'); Kit.shake();
+    document.querySelector(`#ans [data-v="${ans.v}"]`).classList.add('ok'); Kit.pop('−2초', r.left + r.width / 2, r.top, '#f87171', 22);
+  }
+  document.getElementById('fever').textContent = combo >= 5 ? `🔥 피버! 점수 2배 (${combo}연속)` : combo >= 3 ? `${5 - combo}번만 더 맞히면 피버!` : '';
+  Kit.stat('점수', score); Kit.stat('연속', combo);
+  Kit.wait(v === ans.v ? 180 : 650, ask);
+}
+addEventListener('keydown', e => { const i = '1234'.indexOf(e.key); if (i >= 0) { const b = document.querySelectorAll('#ans button')[i]; if (b) pick(b); } });
+Kit.setup({ game: 'math', title: '번개 암산', emoji: '🧮', unit: '점', pausable: false,
+  help: '60초 동안 계산 문제의 답을 4개 중에서 골라요. 맞힐수록 문제가 어려워지고 점수도 커져요. 5연속부터 피버(2배)!',
+  tips: ['틀리면 2초가 줄어요', '10연속마다 3초 보너스', '단계: 덧셈 → 뺄셈 → 곱셈 → 섞기 → 괄호', '키보드 1~4로도 고를 수 있어요'],
+  missions: [
+    { key: '정답', need: 40, sum: true, text: '오늘 정답 40개' },
+    { key: '연속', need: 10, text: '10문제 연속 정답' },
+    { key: '연속', need: 20, text: '20문제 연속 정답' },
+  ],
+  onStart: start });
+</script>
+</body>
+</html>

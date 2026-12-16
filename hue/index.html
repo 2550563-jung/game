@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>색깔 맞추기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px;overflow:auto}
+#q{font-size:clamp(17px,4.8vw,22px);text-align:center}
+#q small{display:block;font-size:14px;opacity:.7}
+#sw{display:flex;gap:10px;width:min(94vw,460px)}
+#sw div{flex:1;aspect-ratio:1/.8;border-radius:22px;box-shadow:inset 0 0 0 3px #0001,0 8px 20px #0003;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font-size:15px;color:#fff;text-shadow:0 1px 3px #0009;position:relative;transition:background .05s}
+#tg.hide{background:repeating-linear-gradient(45deg,var(--line) 0 10px,transparent 10px 20px)!important}
+#tg.hide::after{content:'기억해서 맞춰요!';position:absolute;inset:0;display:grid;place-items:center;color:var(--fg);text-shadow:none;font-size:18px}
+#timer{width:min(94vw,460px);height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#timer i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:100%}
+.sl{width:min(94vw,460px);display:grid;grid-template-columns:52px 1fr 44px;align-items:center;gap:8px;font-size:16px}
+.sl input{-webkit-appearance:none;appearance:none;height:30px;border-radius:15px;outline:none;box-shadow:inset 0 0 0 2px #0002;margin:0;touch-action:none}
+.sl input::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid #333;box-shadow:0 2px 6px #0006;cursor:pointer}
+.sl input::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #333}
+.sl b{font-weight:400;text-align:right;font-variant-numeric:tabular-nums}
+#ok{width:min(94vw,460px)}
+#res{font-size:clamp(34px,10vw,52px);min-height:1.2em}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+// 6라운드: 1~3 보면서 맞추기, 4~6 3초 보고 기억해서 맞추기. 색 차이(Lab 공간 거리)로 0~100점
+const N = 6;
+let round, total, tgt, cur, timer, scores, lock, hideAt, endAt;
+const rnd = (a, b) => a + Math.random() * (b - a) | 0;
+function hsl2rgb(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return [f(0) * 255, f(8) * 255, f(4) * 255]; }
+function lab([r, g, b]) {
+  [r, g, b] = [r, g, b].map(v => { v /= 255; return v > .04045 ? Math.pow((v + .055) / 1.055, 2.4) : v / 12.92; });
+  let x = (r * .4124 + g * .3576 + b * .1805) / .95047, y = r * .2126 + g * .7152 + b * .0722, z = (r * .0193 + g * .1192 + b * .9505) / 1.08883;
+  const f = t => t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+}
+const css = c => `hsl(${c.h},${c.s}%,${c.l}%)`;
+function start() {
+  document.getElementById('stage').innerHTML = `<div id="wrap"><div id="q"></div><div id="sw"><div id="tg">목표</div><div id="me">내 색</div></div><div id="timer"><i></i></div>
+    <label class="sl">색상<input type="range" id="h" min="0" max="359"><b id="hv"></b></label>
+    <label class="sl">선명도<input type="range" id="s" min="0" max="100"><b id="sv"></b></label>
+    <label class="sl">밝기<input type="range" id="l" min="0" max="100"><b id="lv"></b></label>
+    <div id="res"></div><button class="kit-btn" id="ok">✔ 이 색으로 결정</button></div>`;
+  ['h', 's', 'l'].forEach(k => document.getElementById(k).oninput = e => { if (lock) return; cur[k] = +e.target.value; paint(); if (Math.random() < .3) Kit.sfx('click'); });
+  document.getElementById('ok').onclick = submit;
+  round = 0; total = 0; scores = []; Kit.stat('점수', 0);
+  next(); Kit.loop(tick);
+}
+function paint() {
+  document.getElementById('me').style.background = css(cur);
+  document.getElementById('h').style.background = `linear-gradient(90deg,${[0, 60, 120, 180, 240, 300, 360].map(h => `hsl(${h},${cur.s}%,${cur.l}%)`).join(',')})`;
+  document.getElementById('s').style.background = `linear-gradient(90deg,hsl(${cur.h},0%,${cur.l}%),hsl(${cur.h},100%,${cur.l}%))`;
+  document.getElementById('l').style.background = `linear-gradient(90deg,#000,hsl(${cur.h},${cur.s}%,50%),#fff)`;
+  ['h', 's', 'l'].forEach(k => { document.getElementById(k).value = cur[k]; document.getElementById(k + 'v').textContent = cur[k]; });
+}
+function next() {
+  lock = false;
+  tgt = { h: rnd(0, 360), s: rnd(35, 95), l: rnd(28, 72) };
+  cur = { h: rnd(0, 360), s: 50, l: 50 };
+  const mem = round >= 3, now = performance.now();
+  hideAt = mem ? now + 3000 : 0; endAt = now + (mem ? 18000 : 15000) + (Kit.boost('plus') ? 8000 : 0);
+  const tg = document.getElementById('tg'); tg.classList.remove('hide'); tg.style.background = css(tgt); tg.textContent = '목표';
+  document.getElementById('q').innerHTML = `${round + 1} / ${N} · ${mem ? '🧠 3초 동안 보고 기억해요' : '👀 목표 색과 똑같이 맞춰요'}<small>색상 · 선명도 · 밝기 막대를 움직여요</small>`;
+  document.getElementById('res').textContent = '';
+  Kit.stat('라운드', `${round + 1}/${N}`);
+  paint();
+}
+function tick() {
+  if (!Kit.playing || lock) return;
+  const now = performance.now();
+  if (hideAt && now > hideAt) { hideAt = 0; document.getElementById('tg').classList.add('hide'); Kit.sfx('whoosh'); }
+  const left = Math.max(0, endAt - now), full = (round >= 3 ? 18000 : 15000) + (Kit.boost('plus') ? 8000 : 0);
+  document.getElementById('timer').firstChild.style.width = (left / full * 100) + '%';
+  if (left <= 0) submit();
+}
+function submit() {
+  if (lock || !Kit.playing) return; lock = true;
+  const [a, b] = [lab(hsl2rgb(tgt.h, tgt.s, tgt.l)), lab(hsl2rgb(cur.h, cur.s, cur.l))];
+  const dE = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const sc = Math.max(0, Math.round(100 - dE * 1.6));
+  scores.push(sc); total += sc; Kit.stat('점수', total);
+  const tg = document.getElementById('tg'); tg.classList.remove('hide'); tg.style.background = css(tgt); tg.textContent = `목표 ${tgt.h}·${tgt.s}·${tgt.l}`;
+  const r = document.getElementById('res'); r.textContent = sc + '점'; r.style.color = sc >= 90 ? '#22c55e' : sc >= 70 ? '#eab308' : '#ef4444';
+  Kit.pop(sc >= 95 ? '🎨 완벽한 눈!' : sc >= 85 ? '👍 거의 똑같아요' : sc >= 70 ? '🙂 비슷해요' : '😅 꽤 달라요', innerWidth / 2, innerHeight * .3, '#fff', 26);
+  Kit.sfx(sc >= 85 ? 'good' : sc >= 60 ? 'tap' : 'bad'); if (sc >= 90) Kit.confetti(30);
+  Kit.count('90점 이상', sc >= 90 ? 1 : 0); Kit.count('최고 점수', sc, 'max'); Kit.count('맞춘 색', 1);
+  Kit.wait(1800, () => {
+    if (++round < N) next();
+    else Kit.over(total, `평균 ${(total / N).toFixed(1)}점 · ${total >= 520 ? '색 감각 천재!' : total >= 450 ? '눈썰미가 좋아요' : '연습하면 늘어요'}`, { stats: scores.map((s, i) => [(i + 1) + '번' + (i >= 3 ? '🧠' : ''), s + '점']) });
+  });
+}
+Kit.setup({ game: 'hue', title: '색깔 맞추기', emoji: '🎨', unit: '점', pausable: false,
+  help: '목표 색을 보고 막대 3개(색상·선명도·밝기)로 똑같은 색을 만들어요. 색 차이가 작을수록 점수가 높아요. 6라운드, 최대 600점.',
+  tips: ['1~3라운드는 보면서, 4~6라운드는 3초 보고 기억해서', '먼저 색상을 맞추고 그다음 밝기를 맞추면 쉬워요', '시간이 끝나면 지금 색으로 자동 결정', '사람 눈에 비슷한 정도(Lab 색 거리)로 채점해요'],
+  missions: [
+    { key: '90점 이상', need: 3, sum: true, text: '90점 넘는 색 3개 (오늘 합계)' },
+    { key: '최고 점수', need: 96, text: '한 색에서 96점 이상' },
+    { key: '맞춘 색', need: 18, sum: true, text: '오늘 색 18개 맞추기' },
+  ],
+  onStart: start });
+</script>
+</body>
+</html>

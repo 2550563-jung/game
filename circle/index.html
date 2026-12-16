@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>완벽한 원 그리기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#ui{position:absolute;left:0;right:0;top:10px;text-align:center;pointer-events:none;font-size:clamp(17px,4.6vw,22px);padding:0 12px}
+#ui small{display:block;font-size:14px;opacity:.7;margin-top:2px}
+#pct{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:clamp(46px,15vw,84px);pointer-events:none;text-shadow:0 4px 20px #0005;transition:color .2s}
+#rounds{position:absolute;left:0;right:0;bottom:12px;display:flex;gap:6px;justify-content:center;pointer-events:none}
+#rounds span{min-width:54px;padding:5px 6px;border-radius:10px;background:var(--line);font-size:15px;text-align:center}
+#rounds span.cur{background:var(--accent);color:#fff}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+// 5라운드: 자유 → 자유 → 가운데 점을 중심으로 → 정해진 크기 → 빠르게(3초 안에)
+const PLAN = [
+  { k: 'free', t: '아무 데나 원을 그려요' },
+  { k: 'free', t: '한 번 더! 크게 그릴수록 어려워요' },
+  { k: 'center', t: '🎯 가운데 점을 중심으로 그려요' },
+  { k: 'size', t: '⭕ 점선 원 크기에 맞춰 그려요' },
+  { k: 'fast', t: '⏱️ 3초 안에 그려요' },
+];
+let g, pts, drawing, round, scores, ui, pctEl, result, t0, cx, cy, tr, stop, cool;
+function start() {
+  g = Kit.canvas('원 그리는 곳');
+  const st = document.getElementById('stage');
+  st.insertAdjacentHTML('beforeend', '<div id="ui"></div><div id="pct"></div><div id="rounds"></div>');
+  ui = document.getElementById('ui'); pctEl = document.getElementById('pct');
+  round = 0; scores = []; next();
+  g.cv.onpointerdown = e => {
+    if (!Kit.playing || Kit.paused || cool || result) return;
+    g.cv.setPointerCapture(e.pointerId); drawing = true; pts = [g.pos(e)]; t0 = performance.now(); Kit.sfx('tap');
+  };
+  g.cv.onpointermove = e => {
+    if (!drawing) return;
+    const p = g.pos(e), l = pts[pts.length - 1];
+    if (Math.hypot(p.x - l.x, p.y - l.y) > 2) { pts.push(p); if (pts.length % 6 === 0) Kit.tone(300 + Math.min(600, pts.length * 2), 18, 'sine', .04); live(); }
+  };
+  g.cv.onpointerup = g.cv.onpointercancel = () => { if (drawing) { drawing = false; judge(); } };
+  stop = Kit.loop(draw);
+}
+function next() {
+  const P = PLAN[round]; pts = []; result = null; drawing = false; pctEl.textContent = '';
+  const m = Math.min(g.W, g.H);
+  cx = g.W / 2; cy = g.H / 2 + 10; tr = P.k === 'size' ? m * (.22 + Math.random() * .12) : 0;
+  ui.innerHTML = `${round + 1} / ${PLAN.length} · ${P.t}<small>손가락(마우스)을 떼지 말고 한 바퀴!</small>`;
+  document.getElementById('rounds').innerHTML = PLAN.map((_, i) => `<span class="${i === round ? 'cur' : ''}">${scores[i] !== undefined ? scores[i].toFixed(1) + '%' : i + 1 + '번'}</span>`).join('');
+  Kit.stat('라운드', `${round + 1}/${PLAN.length}`);
+}
+// 점수: 중심에서 거리의 흔들림 + 덜 그림/겹침 + 끝이 안 닫힘 + (라운드 조건)
+function measure(P) {
+  if (pts.length < 12) return { err: '조금 더 길게 그려요' };
+  let mx = 0, my = 0; for (const p of pts) { mx += p.x; my += p.y; } mx /= pts.length; my /= pts.length;
+  const c = P.k === 'center' ? { x: cx, y: cy } : { x: mx, y: my };
+  const rs = pts.map(p => Math.hypot(p.x - c.x, p.y - c.y)), R = rs.reduce((a, b) => a + b, 0) / rs.length;
+  if (R < 30) return { err: '너무 작아요! 더 크게' };
+  let dev = 0; for (const r of rs) dev += Math.abs(r - R); dev /= rs.length * R;
+  // 돈 각도
+  let turn = 0; for (let i = 1; i < pts.length; i++) { let a = Math.atan2(pts[i].y - c.y, pts[i].x - c.x) - Math.atan2(pts[i - 1].y - c.y, pts[i - 1].x - c.x); if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; turn += a; }
+  turn = Math.abs(turn) / (2 * Math.PI);
+  if (turn < .85) return { err: '한 바퀴를 다 그려요' };
+  const gap = Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) / R;
+  let pct = 100 - dev * 260 - Math.max(0, gap - .12) * 18 - Math.max(0, turn - 1.12) * 40;
+  if (P.k === 'center') pct -= Math.hypot(mx - cx, my - cy) / R * 60;
+  if (P.k === 'size') pct -= Math.abs(R - tr) / tr * 70;
+  if (P.k === 'fast' && performance.now() - t0 > 3000) return { err: '3초가 넘었어요! (0%)', R, c, zero: true };
+  return { pct: Math.max(0, Math.min(99.9, pct)), R, c };
+}
+function live() {
+  if (pts.length < 20) return;
+  const m = measure(PLAN[round]); pctEl.textContent = m.pct !== undefined ? m.pct.toFixed(1) + '%' : '';
+  pctEl.style.color = m.pct >= 90 ? '#22c55e' : m.pct >= 75 ? '#eab308' : '#ef4444'; pctEl.style.opacity = .55;
+}
+function judge() {
+  const P = PLAN[round], m = measure(P);
+  if (m.err && !m.zero) { Kit.sfx('error'); Kit.pop(m.err, g.W / 2, g.H * .3, '#f87171', 24); pts = []; pctEl.textContent = ''; return; }
+  const pct = m.zero ? 0 : m.pct; result = m; scores[round] = pct;
+  pctEl.style.opacity = 1; pctEl.style.color = pct >= 90 ? '#22c55e' : pct >= 75 ? '#eab308' : '#ef4444';
+  pctEl.textContent = m.zero ? '시간 초과' : pct.toFixed(1) + '%';
+  const word = pct >= 97 ? '🤯 완벽 그 자체!' : pct >= 93 ? '😎 거의 컴퍼스!' : pct >= 88 ? '👍 아주 좋아요' : pct >= 78 ? '🙂 괜찮아요' : '😅 찌그러졌어요';
+  Kit.pop(word, g.W / 2, g.H * .25, '#fff', 26);
+  if (pct >= 90) { Kit.sfx('win'); g.fx.burst(m.c.x, m.c.y - m.R, { n: 30, color: '#facc15' }); g.fx.ring(m.c.x, m.c.y, { r: m.R * .5, max: m.R * 1.3, color: '#22c55e' }); }
+  else Kit.sfx(pct >= 75 ? 'good' : 'bad');
+  if (pct >= 90) Kit.count('90% 이상', 1); Kit.count('최고 %', Math.floor(pct), 'max'); Kit.count('그린 원', 1);
+  const total = scores.reduce((a, b) => a + b, 0);
+  Kit.stat('점수', Math.round(total * 10) / 10);
+  cool = true;
+  Kit.wait(1600, () => {
+    cool = false; round++;
+    if (round < PLAN.length) next();
+    else {
+      stop && stop(); const best = Math.max(...scores);
+      Kit.over(Math.round(total), `평균 ${(total / PLAN.length).toFixed(1)}% · 최고 ${best.toFixed(1)}%`, { stats: PLAN.map((p, i) => [(i + 1) + '번', scores[i].toFixed(1) + '%']) });
+    }
+  });
+}
+function draw(dt) {
+  const c = g.ctx, dk = Kit.dark(), P = PLAN[round];
+  c.clearRect(0, 0, g.W, g.H);
+  // 모눈
+  c.strokeStyle = dk ? '#ffffff10' : '#2a211810'; c.lineWidth = 1;
+  for (let x = (g.W / 2) % 32; x < g.W; x += 32) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, g.H); c.stroke(); }
+  for (let y = (g.H / 2) % 32; y < g.H; y += 32) { c.beginPath(); c.moveTo(0, y); c.lineTo(g.W, y); c.stroke(); }
+  if (P && P.k === 'center') { c.fillStyle = '#ef4444'; c.beginPath(); c.arc(cx, cy, 7, 0, 7); c.fill(); c.strokeStyle = '#ef444466'; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, 14, 0, 7); c.stroke(); }
+  if (P && P.k === 'size') { c.setLineDash([10, 10]); c.strokeStyle = dk ? '#ffffff66' : '#2a211855'; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, tr, 0, 7); c.stroke(); c.setLineDash([]); }
+  if (P && P.k === 'fast' && drawing) { const left = Math.max(0, 3 - (performance.now() - t0) / 1000); c.fillStyle = left < 1 ? '#ef4444' : dk ? '#fff' : '#2a2118'; c.font = '28px Jua'; c.textAlign = 'center'; c.fillText(left.toFixed(1) + '초', g.W / 2, g.H - 60); }
+  if (result && result.c) { c.strokeStyle = '#22c55e88'; c.lineWidth = 3; c.setLineDash([6, 8]); c.beginPath(); c.arc(result.c.x, result.c.y, result.R, 0, 7); c.stroke(); c.setLineDash([]); }
+  if (pts.length > 1) {
+    c.lineCap = c.lineJoin = 'round';
+    for (let i = 1; i < pts.length; i++) {
+      let col = dk ? '#ff4fd8' : '#2457f5';
+      if (result && result.c) { const d = Math.abs(Math.hypot(pts[i].x - result.c.x, pts[i].y - result.c.y) - result.R) / result.R; col = d < .03 ? '#22c55e' : d < .07 ? '#eab308' : '#ef4444'; }
+      c.strokeStyle = col; c.lineWidth = 7; c.shadowColor = col; c.shadowBlur = 10;
+      c.beginPath(); c.moveTo(pts[i - 1].x, pts[i - 1].y); c.lineTo(pts[i].x, pts[i].y); c.stroke();
+    }
+    c.shadowBlur = 0;
+  }
+}
+Kit.setup({ game: 'circle', title: '완벽한 원 그리기', emoji: '⭕', unit: '점', pausable: false,
+  help: '손가락이나 마우스로 한 번에 원을 그려요. 얼마나 동그란지 %로 매기고, 5라운드 합계가 점수예요 (최대 500).',
+  tips: ['천천히, 일정한 속도로 그리면 더 동그래져요', '시작점과 끝점이 만나야 점수가 높아요', '3라운드는 빨간 점이 중심, 4라운드는 점선 크기에 맞추기', '5라운드는 3초 제한'],
+  missions: [
+    { key: '90% 이상', need: 3, sum: true, text: '90% 넘는 원 3개 (오늘 합계)' },
+    { key: '최고 %', need: 95, text: '95% 넘는 원 한 번' },
+    { key: '그린 원', need: 15, sum: true, text: '오늘 원 15개 그리기' },
+  ],
+  onStart: start });
+</script>
+</body>
+</html>

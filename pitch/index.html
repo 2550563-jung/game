@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>절대음감 테스트</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px}
+#q{font-size:clamp(20px,5.5vw,28px);text-align:center;min-height:2.6em}
+#q small{display:block;font-size:15px;opacity:.7}
+#play{width:clamp(110px,32vw,150px);aspect-ratio:1;border-radius:50%;border:0;font-size:clamp(44px,13vw,64px);cursor:pointer;background:radial-gradient(circle at 40% 35%,#a78bfa,#6d28d9);color:#fff;box-shadow:0 8px 0 #4c1d95,0 14px 30px #6d28d955;transition:transform .08s}
+#play:active{transform:translateY(5px);box-shadow:0 3px 0 #4c1d95}
+#play.ring{animation:pr .5s ease-out}
+@keyframes pr{0%{box-shadow:0 8px 0 #4c1d95,0 0 0 0 #a78bfa}100%{box-shadow:0 8px 0 #4c1d95,0 0 0 30px #a78bfa00}}
+#again{font-size:14px;opacity:.75}
+#piano{position:relative;width:min(96vw,560px);height:clamp(150px,34vw,210px);user-select:none}
+.wk,.bk{position:absolute;bottom:0;border:0;cursor:pointer;font-family:Jua,sans-serif;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;transition:background .1s,transform .05s}
+.wk{top:0;background:linear-gradient(#fff,#f1f1f4);color:#333;border-radius:0 0 12px 12px;box-shadow:inset 0 -6px 0 #d4d4dc,0 2px 0 #0002;font-size:clamp(14px,4vw,19px);border:1px solid #0002}
+.bk{top:0;height:60%;background:linear-gradient(#333,#111);color:#ddd;border-radius:0 0 8px 8px;z-index:2;box-shadow:inset 0 -5px 0 #000,0 3px 6px #0006;font-size:12px}
+.wk:active,.bk:active{transform:translateY(2px)}
+.wk.ok,.bk.ok{background:#22c55e!important;color:#fff}
+.wk.no,.bk.no{background:#ef4444!important;color:#fff}
+.wk.off,.bk.off{opacity:.25;pointer-events:none}
+#prog{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:94vw}
+#prog i{width:22px;height:8px;border-radius:4px;background:var(--line)}
+#prog i.o{background:#22c55e}#prog i.n{background:#eab308}#prog i.x{background:#ef4444}#prog i.c{background:var(--accent)}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+// 12라운드: 1~4 흰 건반만, 5~8 반음 포함, 9~12 반음 + 옥타브가 바뀜(음 이름만 맞히면 됨)
+const NAMES = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
+const WHITE = [0, 2, 4, 5, 7, 9, 11];
+const N = 12;
+let round, score, streak, best, target, replays, lock, res, oct;
+const freq = (n, o) => 261.63 * Math.pow(2, (n + 12 * (o || 0)) / 12);
+function note(n, o, ms) { const f = freq(n, o); ms = ms || 900; Kit.tone(f, ms, 'triangle', .32); Kit.tone(f * 2, ms * .7, 'sine', .08); Kit.tone(f * 3, ms * .4, 'sine', .03); }
+function start() {
+  const st = document.getElementById('stage');
+  st.innerHTML = `<div id="wrap"><div id="q"></div><button id="play" aria-label="다시 듣기">🔊</button><div id="again"></div><div id="piano"></div><div id="prog"></div></div>`;
+  const pi = document.getElementById('piano');
+  const wW = 100 / 7;
+  WHITE.forEach((n, i) => pi.insertAdjacentHTML('beforeend', `<button class="wk" data-n="${n}" style="left:${i * wW}%;width:${wW}%">${NAMES[n]}</button>`));
+  [[1, 1], [3, 2], [6, 4], [8, 5], [10, 6]].forEach(([n, i]) => pi.insertAdjacentHTML('beforeend', `<button class="bk" data-n="${n}" style="left:${i * wW - wW * .32}%;width:${wW * .64}%">${NAMES[n]}</button>`));
+  pi.onpointerdown = e => { const k = e.target.closest('[data-n]'); if (k) answer(+k.dataset.n, k); };
+  document.getElementById('play').onclick = () => { if (lock || !Kit.playing) return; if (replays <= 0) { Kit.pop('다시 듣기를 다 썼어요', innerWidth / 2, innerHeight * .3, '#f87171'); return; } replays--; ring(); };
+  round = 0; score = 0; streak = 0; best = 0; res = [];
+  Kit.stat('점수', 0); Kit.stat('연속', 0);
+  Kit.wait(500, next);
+}
+function ring() { const p = document.getElementById('play'); p.classList.remove('ring'); void p.offsetWidth; p.classList.add('ring'); note(target, oct); paintAgain(); }
+function paintAgain() { document.getElementById('again').textContent = `🔁 다시 듣기 ${replays}번 남음 (쓰면 점수 조금 덜 받아요)`; }
+function next() {
+  lock = false;
+  const white = round < 4;
+  target = white ? Kit.pick(WHITE) : Math.random() * 12 | 0;
+  oct = round >= 8 ? Kit.pick([-1, 0, 1]) : 0;
+  replays = Kit.boost('plus') ? 4 : 2;
+  document.querySelectorAll('#piano [data-n]').forEach(k => { k.className = k.className.split(' ')[0]; if (white && k.classList.contains('bk')) k.classList.add('off'); });
+  document.getElementById('q').innerHTML = `${round + 1} / ${N} · 이 음은 뭘까요?<small>${white ? '흰 건반 음만 나와요' : round >= 8 ? '높이(옥타브)가 바뀌어요 · 음 이름만 맞히면 돼요' : '검은 건반(반음)도 나와요'}</small>`;
+  document.getElementById('prog').innerHTML = Array.from({ length: N }, (_, i) => `<i class="${res[i] || (i === round ? 'c' : '')}"></i>`).join('');
+  Kit.stat('라운드', `${round + 1}/${N}`);
+  Kit.wait(400, ring);
+}
+function answer(n, el) {
+  if (lock || !Kit.playing || Kit.paused) return;
+  lock = true; note(n, oct, 400);
+  const d = Math.min((n - target + 12) % 12, (target - n + 12) % 12);
+  const right = document.querySelector(`#piano [data-n="${target}"]`);
+  let got = 0;
+  if (d === 0) {
+    const used = (Kit.boost('plus') ? 4 : 2) - replays;
+    got = Math.max(4, 10 - used * 2) + Math.min(10, streak * 2); streak++; best = Math.max(best, streak);
+    el.classList.add('ok'); res[round] = 'o'; Kit.sfx('good'); Kit.confetti(18); Kit.count('정답', 1); Kit.count('연속 정답', streak, 'max');
+    Kit.pop(`정답! +${got}`, innerWidth / 2, innerHeight * .35, '#22c55e', 28);
+  } else if (d === 1) {
+    got = 3; streak = 0; el.classList.add('no'); right.classList.add('ok'); res[round] = 'n'; Kit.sfx('bad');
+    Kit.pop(`아까워요! 정답은 ${NAMES[target]} (+3)`, innerWidth / 2, innerHeight * .35, '#eab308', 24);
+  } else {
+    streak = 0; el.classList.add('no'); right.classList.add('ok'); res[round] = 'x'; Kit.sfx('error');
+    Kit.pop(`정답은 ${NAMES[target]}`, innerWidth / 2, innerHeight * .35, '#f87171', 24);
+  }
+  score += got; Kit.stat('점수', score); Kit.stat('연속', streak);
+  Kit.wait(1300, () => {
+    if (++round < N) next();
+    else {
+      const ok = res.filter(x => x === 'o').length;
+      const title = ok >= 11 ? '🎼 절대음감 보유자!' : ok >= 8 ? '🎹 음감이 아주 좋아요' : ok >= 5 ? '🎵 꽤 괜찮은 귀' : '🎧 연습하면 늘어요';
+      Kit.over(score, `${title} · ${N}문제 중 ${ok}개 정답`, { stats: [['정답', ok + '개'], ['반음 차이', res.filter(x => x === 'n').length + '개'], ['최고 연속', best + '번']] });
+    }
+  });
+}
+addEventListener('keydown', e => { const m = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11 }[e.key]; if (m !== undefined && document.getElementById('piano')) { const k = document.querySelector(`#piano [data-n="${m}"]`); if (k && !k.classList.contains('off')) answer(m, k); } else if (e.key === 'r' && document.getElementById('play')) document.getElementById('play').click(); });
+Kit.setup({ game: 'pitch', title: '절대음감 테스트', emoji: '🎹', unit: '점', pausable: false,
+  help: '들려주는 음 하나를 듣고 건반에서 같은 음을 골라요. 기준음 없이 맞히는 진짜 절대음감 테스트예요. 소리를 켜고 하세요!',
+  tips: ['12문제: 흰 건반 → 반음 포함 → 높이가 바뀌는 음', '정답 10점 + 연속 보너스, 반음 차이는 3점', '🔊 버튼으로 다시 듣기 (2번, 쓰면 점수 감소)', '키보드: A W S E D F T G Y H U J (도~시), R 다시 듣기'],
+  missions: [
+    { key: '정답', need: 15, sum: true, text: '오늘 정답 15개' },
+    { key: '연속 정답', need: 4, text: '4문제 연속 정답' },
+    { key: '연속 정답', need: 7, text: '7문제 연속 정답' },
+  ],
+  onStart: start });
+</script>
+</body>
+</html>

@@ -98,6 +98,13 @@ const GAMES = [
   {name:'반응속도 측정기', path:'game/reaction', tile:'#ffe08a', neon:'#facc15', img:'icons/reaction.svg', emoji:'⚡'},
   {name:'탑 쌓기', path:'game/stack', tile:'#b8d8ff', neon:'#38bdf8', img:'icons/stack.svg', emoji:'🏗️'},
   {name:'순서 기억하기', path:'game/memory', tile:'#f5c2e7', neon:'#f472b6', img:'icons/memory.svg', emoji:'🧠'},
+  {name:'완벽한 원 그리기', path:'game/circle', tile:'#a5f3fc', neon:'#22d3ee', img:'icons/circle.svg', emoji:'⭕'},
+  {name:'절대음감 테스트', path:'game/pitch', tile:'#ddd6fe', neon:'#a78bfa', img:'icons/pitch.svg', emoji:'🎹'},
+  {name:'색깔 맞추기', path:'game/hue', tile:'#fecdd3', neon:'#fb7185', img:'icons/hue.svg', emoji:'🎨'},
+  {name:'끝말잇기 대결', path:'game/chain', tile:'#bbf7d0', neon:'#34d399', img:'icons/chain.svg', emoji:'🔤'},
+  {name:'1부터 50까지', path:'game/one50', tile:'#bfdbfe', neon:'#60a5fa', img:'icons/one50.svg', emoji:'🔢'},
+  {name:'번개 암산', path:'game/math', tile:'#fed7aa', neon:'#fb923c', img:'icons/math.svg', emoji:'🧮'},
+  {name:'짝꿍 카드 맞추기', path:'game/pairs', tile:'#e9d5ff', neon:'#c084fc', img:'icons/pairs.svg', emoji:'🃏'},
   {name:'풍선 터뜨리기', path:'game/balloon', tile:'#ffc9b9', neon:'#fb7185', img:'icons/balloon.svg', emoji:'🎈'},
   {name:'사격장', path:'game/shooting', tile:'#ffd0d0', neon:'#ef4444', img:'icons/shooting.svg', emoji:'🎯'},
   {name:'서부 결투', path:'game/duel', tile:'#f3d2a2', neon:'#f59e0b', img:'icons/duel.svg', emoji:'🤠'},
@@ -126,7 +133,7 @@ const GAMES = [
   {name:'요리 주문 맞추기', path:'game/cook', tile:'#fed7aa', neon:'#fb923c', img:'icons/cook.svg', emoji:'🍔'},
   {name:'블록 채우기', path:'game/blocks', tile:'#c7d2fe', neon:'#6366f1', img:'icons/blocks.svg', emoji:'🟦'},
 ];
-const CAT = { action: ['runner', 'breakout', 'snake', 'space', 'juggle', 'racing', 'balloon', 'mole', 'stack'], gun: ['shooting', 'duel', 'zombie', 'forge', 'smith', 'hunt'], puzzle: ['merge', 'mines', 'pipes', 'maze', 'spot', 'gomoku', 'blocks', 'memory', 'reaction'], word: ['chosung', 'typing', 'flags', 'fishing', 'cook'], build: ['build', 'city'] };
+const CAT = { action: ['runner', 'breakout', 'snake', 'space', 'juggle', 'racing', 'balloon', 'mole', 'stack'], gun: ['shooting', 'duel', 'zombie', 'forge', 'smith', 'hunt'], puzzle: ['merge', 'mines', 'pipes', 'maze', 'spot', 'gomoku', 'blocks', 'memory', 'reaction', 'circle', 'hue', 'one50', 'pairs', 'pitch'], word: ['chosung', 'typing', 'flags', 'fishing', 'cook', 'chain', 'math'], build: ['build', 'city'] };
 const CATN = [['all', '전체'], ['big', '⭐ 대표작'], ['action', '🏃 액션'], ['gun', '⚔️ 총·검'], ['puzzle', '🧩 퍼즐'], ['word', '🔤 퀴즈·캐주얼'], ['build', '🏗️ 건축']];
 const key = g => g.path.startsWith('game/') ? g.path.slice(5) : null;
 const catOf = g => { const k = key(g); if (!k) return 'big'; for (const c in CAT) if (CAT[c].includes(k)) return c; return 'all'; };

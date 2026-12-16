@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1부터 50까지</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:10px}
+#info{display:flex;gap:16px;align-items:center;font-size:clamp(18px,5vw,24px)}
+#info b{font-size:clamp(30px,9vw,44px);color:var(--accent);min-width:2ch;display:inline-block;text-align:center}
+#clock{font-variant-numeric:tabular-nums}
+#grid{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(5px,1.6vw,9px);width:min(94vw,64vh,460px);aspect-ratio:1}
+#grid button{border:0;border-radius:clamp(10px,3vw,16px);font-family:Jua,sans-serif;font-size:clamp(22px,7vw,34px);color:#fff;cursor:pointer;box-shadow:inset 0 -5px 0 #0003,0 3px 8px #0002;transition:transform .06s;touch-action:manipulation}
+#grid button:active{transform:scale(.92)}
+#grid button.a{background:linear-gradient(135deg,#60a5fa,#2563eb)}
+#grid button.b{background:linear-gradient(135deg,#f472b6,#be185d)}
+#grid button.gone{visibility:hidden}
+#grid button.in{animation:nin .25s ease-out}
+#grid button.x{animation:nx .25s}
+@keyframes nin{from{transform:rotateY(90deg)}}
+@keyframes nx{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../kit.js"></script>
+<script>
+// 5×5 판에 1~25, 누를 때마다 26~50이 그 자리에 나타남. 틀리게 누르면 +1초.
+let next, t0, pen, mist, stopL, splits;
+function start() {
+  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="info">다음 <b id="nx">1</b> <span id="clock">0.00초</span></div><div id="grid"></div></div>';
+  const nums = Kit.shuffle(Array.from({ length: 25 }, (_, i) => i + 1));
+  const grid = document.getElementById('grid');
+  grid.innerHTML = nums.map(n => `<button class="a" data-n="${n}">${n}</button>`).join('');
+  const later = Kit.shuffle(Array.from({ length: 25 }, (_, i) => i + 26));
+  const slots = {}; nums.forEach((n, i) => slots[n] = later[i]); // 1~25 각 칸 뒤에 26~50
+  next = 1; pen = 0; mist = 0; t0 = 0; splits = [];
+  grid.onpointerdown = e => {
+    const b = e.target.closest('button'); if (!b || !Kit.playing || b.classList.contains('gone')) return;
+    const n = +b.dataset.n;
+    if (n !== next) { pen += 1000; mist++; Kit.sfx('error'); b.classList.remove('x'); void b.offsetWidth; b.classList.add('x'); Kit.pop('+1초', e.clientX, e.clientY, '#f87171'); Kit.vibrate(60); return; }
+    if (!t0) t0 = performance.now();
+    Kit.tone(300 + next * 14, 60, 'triangle', .18); Kit.pop(n, e.clientX, e.clientY - 20, '#fff', 20);
+    if (next % 10 === 0) splits.push(elapsed());
+    if (n <= 25) { const m = slots[n]; b.dataset.n = m; b.textContent = m; b.className = 'b in'; }
+    else b.classList.add('gone');
+    next++; document.getElementById('nx').textContent = next <= 50 ? next : '🏁';
+    Kit.stat('진행', `${next - 1}/50`);
+    if (next > 50) finish();
+  };
+  Kit.stat('진행', '0/50');
+  stopL = Kit.loop(() => { if (t0 && next <= 50) document.getElementById('clock').textContent = (elapsed() / 1000).toFixed(2) + '초'; });
+}
+const elapsed = () => performance.now() - t0 + pen;
+function finish() {
+  const ms = Math.round(elapsed()); stopL && stopL();
+  document.getElementById('clock').textContent = (ms / 1000).toFixed(2) + '초';
+  Kit.sfx('win'); Kit.confetti(60);
+  if (!mist) Kit.count('실수 없이', 1); Kit.count('완주', 1);
+  const cs = Math.round(ms / 10);
+  Kit.count('빠른 기록', cs <= 3500 ? 1 : 0);
+  Kit.wait(700, () => Kit.over(cs, `${(ms / 1000).toFixed(2)}초 · 실수 ${mist}번 (+${mist}초)`, { stats: splits.map((s, i) => [`${(i + 1) * 10}까지`, (s / 1000).toFixed(1) + '초']) }));
+}
+Kit.setup({ game: 'one50', title: '1부터 50까지', emoji: '🔢', unit: '', lowBetter: true, pausable: false,
+  help: '1부터 50까지 순서대로 빠르게 눌러요. 1~25를 누르면 그 자리에 26~50이 나와요. 틀리게 누르면 1초가 더해져요. 기록은 1/100초 단위(3000 = 30초)예요.',
+  tips: ['첫 번째 숫자를 누르는 순간부터 시간이 가요', '다음 숫자를 미리 눈으로 찾아 두면 빨라져요', '파란 칸 = 1~25, 분홍 칸 = 26~50', '틀리면 +1초!'],
+  missions: [
+    { key: '완주', need: 3, sum: true, text: '오늘 3번 완주' },
+    { key: '실수 없이', need: 1, text: '실수 없이 완주' },
+    { key: '빠른 기록', need: 1, sum: true, text: '35초 안에 완주' },
+  ],
+  onStart: start });
+</script>
+</body>
+</html>
