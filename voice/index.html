@@ -67,8 +67,8 @@ async function start() {
 const hearts = () => Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives)) || '💔');
 // 3D: 카메라 뒤에서 앞을 봐요. 세로(Y)는 음높이(1 = 반음), 벽은 멀리(z 큰 곳)에서 다가와요
 const ZP = 7, ZFAR = 52;
-let pz = 0, camY = 2.6, camX = 5.2, ptrail = [];
-const YAW = -.5, CY = Math.cos(YAW), SY = Math.sin(YAW);   // 플레이어 높이(반음, 기준음 = 0)
+let pz = 0, camY = 2.6, camX = 8, ptrail = [];
+const YAW = -.78, CY = Math.cos(YAW), SY = Math.sin(YAW);   // 플레이어 높이(반음, 기준음 = 0)
 // 3인칭: 카메라가 캐릭터 뒤쪽 위(z = 0)에서 따라가요
 // 옆에서 비스듬히: 카메라를 왼쪽으로 빼고 캐릭터 쪽으로 몸을 돌려요
 const proj = (x, y, z) => { const f = g.H * .36 * ZP / (M.span / 2 + 2.5), dx = x - camX, xr = dx * CY - z * SY, zr = Math.max(.05, dx * SY + z * CY); return [g.W * .5 + xr * f / zr, g.H * .5 - (y - camY) * f / zr, f / zr, zr]; };
