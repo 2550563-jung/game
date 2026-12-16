@@ -7,7 +7,7 @@
 <link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
 <style>
-#vbar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;padding:10px;z-index:3}
+#vbarx{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;padding:10px;z-index:3}
 #vbar .kit-btn{min-height:48px;padding:0 18px;font-size:17px}
 #vsay{position:absolute;left:0;right:0;top:8px;text-align:center;font-size:clamp(17px,4.6vw,22px);z-index:3;color:#fff;text-shadow:0 2px 6px #0008;padding:0 10px}
 </style>
@@ -20,155 +20,169 @@
 <script>
 const NAMES = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
-const ROUNDS = 10, WIN = 5000, HOLD = 1200;
 const nameOf = m => { const r = Math.round(m), o = Math.floor(r / 12) - 1; return NAMES[((r % 12) + 12) % 12] + o; };
-const f2m = f => 69 + 12 * Math.log2(f / 440), m2f = m => 440 * Math.pow(2, (m - 69) / 12);
-let M, g, ac, an, stream, buf, alive, phase, base, calib, round, target, used, t0, held, errSum, errN, trail, score, results, replays, cur, hist, sayEl;
+const f2m = f => 69 + 12 * Math.log2(f / 440);
+let M, g, ac, an, stream, buf, alive, phase, base, calib, t0, cur, hist, sayEl;
+let py, walls, passed, score, lives, inv, dist, nextAt, lastC, trail, parts, perfect, voiced;
 
 function detect() {
   an.getFloatTimeDomainData(buf);
   let rms = 0; for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
   rms = Math.sqrt(rms / buf.length); if (rms < .012) return null;
   const sr = ac.sampleRate, minL = Math.floor(sr / 1000), maxL = Math.min(buf.length >> 1, Math.floor(sr / 70)), n = buf.length - maxL;
-  let best = -1, bestL = 0; const c = new Float32Array(maxL + 2);
-  for (let L = minL; L <= maxL + 1; L++) { let s = 0; for (let i = 0; i < n; i++) s += buf[i] * buf[i + L]; c[L] = s; }
+  const c = new Float32Array(maxL + 2);
+  for (let L = minL; L <= maxL + 1; L++) { let s2 = 0; for (let i = 0; i < n; i++) s2 += buf[i] * buf[i + L]; c[L] = s2; }
   let e0 = 0; for (let i = 0; i < n; i++) e0 += buf[i] * buf[i];
-  // 처음으로 충분히 높은 봉우리를 고르면 한 옥타브 아래로 잘못 잡는 일이 줄어요
   let peak = 0; for (let L = minL; L <= maxL; L++) if (c[L] > peak) peak = c[L];
-  for (let L = minL + 1; L <= maxL; L++) if (c[L] > c[L - 1] && c[L] >= c[L + 1] && c[L] > peak * .9) { best = c[L]; bestL = L; break; }
-  if (!bestL || best / e0 < .5) return null;
-  const a = c[bestL - 1], b = c[bestL], d = c[bestL + 1], sh = (a - d) / (2 * (a - 2 * b + d)) || 0;
+  let bestL = 0; for (let L = minL + 1; L <= maxL; L++) if (c[L] > c[L - 1] && c[L] >= c[L + 1] && c[L] > peak * .9) { bestL = L; break; }
+  if (!bestL || c[bestL] / e0 < .5) return null;
+  const x = c[bestL - 1], y = c[bestL], z = c[bestL + 1], sh = (x - z) / (2 * (x - 2 * y + z)) || 0;
   return sr / (bestL + sh);
 }
 function say(t) { sayEl.textContent = t; }
-function stopMic() { try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; }
+function stopMic() { try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; try { ac && ac.close(); } catch (e) {} ac = null; }
 async function start() {
-  M = Object.assign({ range: 5, tol: 50, scale: true, mul: 1 }, Kit.map());
-  g = Kit.canvas('목소리 음정 맞추기 화면');
-  document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="vsay"></div><div id="vbar"><button class="kit-btn sub" id="again">🔊 다시 듣기</button><button class="kit-btn sub" id="skip">⏭ 넘기기</button></div>');
+  M = Object.assign({ span: 12, gap: 5, spd: 2.2, mul: 1, every: .62 }, Kit.map());
+  g = Kit.canvas('목소리로 날아서 벽의 구멍 통과하기');
+  document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="vsay"></div>');
   sayEl = document.getElementById('vsay');
-  replays = 2 + (Kit.boost('plus') ? 2 : 0);
-  document.getElementById('again').onclick = replay; document.getElementById('skip').onclick = () => phase === 'sing' && finish();
-  score = 0; round = 0; results = []; trail = []; hist = []; cur = null; alive = true; phase = 'mic';
-  Kit.stat('점수', 0); Kit.stat('문제', `0/${ROUNDS}`); btns();
+  alive = true; phase = 'mic'; cur = null; hist = []; walls = []; trail = []; parts = []; passed = 0; score = 0; perfect = 0; voiced = 0;
+  lives = 3 + (Kit.boost('plus') ? 1 : 0); inv = 0; dist = 0;
+  Kit.stat('점수', 0); hearts();
   say('🎤 마이크 사용을 허용해 주세요');
   Kit.loop(step);
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
   } catch (e) {
     alive = false; say('마이크를 쓸 수 없어요');
-    return Kit.wait(600, () => Kit.over(null, '🎤 마이크가 없거나 허용되지 않았어요. 브라우저 주소창의 🔒 표시에서 마이크를 허용한 뒤 다시 해 보세요.'));
+    return Kit.wait(600, () => Kit.over(null, '🎤 마이크가 없거나 허용되지 않았어요. 주소창의 🔒 표시에서 마이크를 허용한 뒤 다시 해 보세요.'));
   }
+  if (!alive) return stopMic();
   ac = new (window.AudioContext || window.webkitAudioContext)();
   an = ac.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(an.fftSize);
   ac.createMediaStreamSource(stream).connect(an);
   phase = 'calib'; calib = []; t0 = performance.now();
   say('편한 목소리로 "아~" 하고 길게 소리 내 주세요');
 }
-function btns() {
-  const a = document.getElementById('again'); if (!a) return;
-  a.textContent = `🔊 다시 듣기 ${replays}`; a.disabled = phase !== 'sing' || replays <= 0;
-  document.getElementById('skip').disabled = phase !== 'sing';
+const hearts = () => Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives)) || '💔');
+// 화면 높이 ↔ 음높이: 아래가 낮은 음, 위가 높은 음 (내 기준음이 가운데)
+const lo = () => base - M.span / 2, hi = () => base + M.span / 2;
+const yOf = m => { const top = 50, bot = g.H - 40; return bot - (m - lo()) / M.span * (bot - top); };
+function wall() {
+  const half = M.gap / 2, cMin = lo() + half + .5, cMax = hi() - half - .5;
+  let c = lastC === undefined ? base : lastC + (Math.random() * 2 - 1) * Math.min(M.span * .45, 2 + passed * .15);
+  c = Math.max(cMin, Math.min(cMax, c));
+  if (M.snap) c = Math.round(c);
+  lastC = c;
+  const gap = Math.max(M.gap * .7, M.gap - passed * .03);
+  walls.push({ x: g.W + 40, c, gap, w: 46, done: false, hit: false });
 }
-function play(m) { phase = 'listen'; btns(); const f = m2f(m); Kit.tone(f, 1000, 'triangle', .3); Kit.tone(f * 2, 700, 'sine', .06); Kit.wait(1150, () => { if (!alive) return; phase = 'sing'; t0 = performance.now(); held = 0; errSum = 0; errN = 0; trail = []; btns(); say(`따라 부르세요: ${nameOf(m)}`); }); }
-function replay() { if (phase !== 'sing' || replays <= 0) return; replays--; const left = WIN - (performance.now() - t0); play(target); Kit.wait(1160, () => { t0 = performance.now() - Math.max(0, WIN - left - 1150); }); }
-function next() {
-  round++; Kit.stat('문제', `${round}/${ROUNDS}`);
-  if (round > ROUNDS) return end();
-  let m, tries = 0;
-  do { const off = Math.round((Math.random() * 2 - 1) * M.range); m = base + off; tries++; } while (tries < 40 && ((M.scale && !SCALE.includes(((m % 12) + 12) % 12)) || m === target));
-  target = m; say(`${round}번째 음을 잘 들어 보세요 👂`); Kit.wait(500, () => alive && play(target));
+function hurt() {
+  lives--; hearts(); inv = 90; Kit.sfx('hit'); Kit.vibrate(80); g.fx.shake(8); g.fx.flash('#ef4444', .25);
+  g.fx.burst(g.W * .25, py, { n: 18, color: ['#f472b6', '#fff'], speed: 5 });
+  if (lives <= 0) {
+    alive = false; phase = 'done'; Kit.sfx('lose'); stopMic();
+    Kit.wait(900, () => Kit.over(score, `벽 ${passed}개를 통과했어요`, { stats: [['통과한 벽', passed + '개'], ['한가운데 통과', perfect + '번'], ['내 기준음', nameOf(base)]] }));
+  }
 }
-function finish() {
-  phase = 'result'; btns();
-  const ok = held >= HOLD, avg = errN ? errSum / errN : M.tol;
-  let pts = ok ? 60 + Math.round(40 * Math.max(0, 1 - avg / M.tol)) : Math.round(50 * Math.min(1, held / HOLD));
-  pts = Math.round(pts * M.mul); score += pts; results.push(ok);
-  Kit.stat('점수', score);
-  if (ok) { Kit.sfx('good'); Kit.count('성공', 1); g.fx.text(g.W / 2, g.H * .42, `성공! +${pts}`, { color: '#4ade80', size: 34 }); g.fx.burst(g.W / 2, g.H * .42, { n: 24, color: ['#4ade80', '#fde047', '#fff'], speed: 5 }); }
-  else { Kit.sfx('bad'); g.fx.text(g.W / 2, g.H * .42, `아쉬워요 +${pts}`, { color: '#fca5a5', size: 30 }); }
-  let st = 0; for (let i = results.length - 1; i >= 0 && results[i]; i--) st++; Kit.count('연속 성공', st, 'max');
-  say(ok ? `정확해요! 평균 ${Math.round(avg)}센트 차이` : `목표는 ${nameOf(target)}였어요`);
-  Kit.wait(1400, () => alive && next());
-}
-function end() {
-  alive = false; phase = 'done'; stopMic(); try { ac && ac.close(); } catch (e) {}
-  const okN = results.filter(Boolean).length;
-  Kit.over(score, `${ROUNDS}음 중 ${okN}음 성공`, { stats: [['성공', okN + '개'], ['내 목소리 기준음', nameOf(base)], ['맵', (M.icon || '') + ' ' + (M.name || '')]] });
-}
-function step() {
-  if (!g || !g.cv.isConnected) { alive = false; stopMic(); try { ac && ac.close(); } catch (e) {} return false; }
-  const now = performance.now(), { ctx, W, H } = g, dark = Kit.dark();
-  // 음 읽기
-  if (an && (phase === 'calib' || phase === 'sing' || phase === 'result')) {
+function step(dt) {
+  if (!g || !g.cv.isConnected) { alive = false; stopMic(); return false; }
+  dt = Math.min(3, dt || 1);
+  const now = performance.now(), { ctx, W, H } = g;
+  if (an && (phase === 'calib' || phase === 'play')) {
     const f = detect();
-    if (f && f > 70 && f < 1000) { hist.push(f2m(f)); if (hist.length > 3) hist.shift(); const s = hist.slice().sort((a, b) => a - b); cur = s[s.length >> 1]; } else { hist = []; cur = null; }
-  } else cur = null;
-  if (phase === 'calib') {
-    if (cur !== null) calib.push(cur);
-    const p = Math.min(1, calib.length / 60);
-    if (calib.length >= 60) { calib.sort((a, b) => a - b); base = Math.round(calib[calib.length >> 1]); base = Math.max(45, Math.min(76, base)); phase = 'ready'; say(`내 목소리 기준음: ${nameOf(base)} 🎵`); Kit.sfx('levelup'); Kit.wait(1300, () => alive && next()); }
-    else if (now - t0 > 12000 && calib.length < 10) { t0 = now; say('소리가 잘 안 들려요. 마이크에 조금 더 가까이 "아~"'); }
-    drawBg(ctx, W, H, dark);
-    ctx.fillStyle = '#ffffff22'; Kit.draw.rr(ctx, W * .15, H * .5, W * .7, 18, 9); ctx.fill();
-    ctx.fillStyle = '#a78bfa'; Kit.draw.rr(ctx, W * .15, H * .5, W * .7 * p, 18, 9); ctx.fill();
-    Kit.draw.text(ctx, cur !== null ? '🎤 ' + nameOf(cur) : '🎤 …', W / 2, H * .42, 34, '#fff');
+    if (f && f > 70 && f < 1000) { hist.push(f2m(f)); if (hist.length > 3) hist.shift(); const s2 = hist.slice().sort((a, b) => a - b); cur = s2[s2.length >> 1]; } else { hist = []; cur = null; }
+  }
+  drawBg(ctx, W, H);
+  if (phase === 'mic' || phase === 'calib') {
+    if (phase === 'calib') {
+      if (cur !== null) calib.push(cur);
+      if (calib.length >= 45) {
+        calib.sort((a, b) => a - b); base = Math.max(45, Math.min(76, Math.round(calib[calib.length >> 1])));
+        phase = 'ready'; py = yOf(base); Kit.sfx('levelup');
+        say(`기준음 ${nameOf(base)} · 높게 내면 위로, 낮게 내면 아래로! 🎵`);
+        Kit.wait(1800, () => { if (!alive) return; phase = 'play'; nextAt = 0; say(''); });
+      } else if (now - t0 > 12000 && calib.length < 10) { t0 = now; say('소리가 잘 안 들려요. 마이크에 조금 더 가까이 "아~"'); }
+      const p = Math.min(1, calib.length / 45);
+      ctx.fillStyle = '#ffffff22'; Kit.draw.rr(ctx, W * .15, H * .52, W * .7, 18, 9); ctx.fill();
+      ctx.fillStyle = '#f472b6'; Kit.draw.rr(ctx, W * .15, H * .52, W * .7 * p, 18, 9); ctx.fill();
+      Kit.draw.text(ctx, cur !== null ? '🎤 ' + nameOf(cur) : '🎤 …', W / 2, H * .44, 34, '#fff');
+    }
     return;
   }
-  if (phase === 'sing') {
-    const el = now - t0, inB = cur !== null && Math.abs((cur - target) * 100) <= M.tol;
-    if (cur !== null) { trail.push([el, cur]); const e = Math.abs((cur - target) * 100); if (e < 200) { errSum += Math.min(e, M.tol * 1.5); errN++; } }
-    if (inB) held += 16.7;
-    if (held >= HOLD || el >= WIN) finish();
+  // 음 눈금
+  for (let m = Math.ceil(lo()); m <= Math.floor(hi()); m++) {
+    const y = yOf(m), sc = SCALE.includes(((m % 12) + 12) % 12);
+    ctx.strokeStyle = sc ? '#ffffff16' : '#ffffff08'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W, y); ctx.stroke();
+    if (sc) { ctx.fillStyle = m === base ? '#fde047' : '#ffffff77'; ctx.font = '12px Jua, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(nameOf(m), 36, y); }
   }
-  drawBg(ctx, W, H, dark);
-  if (target === undefined) return;
-  // 음높이 판: 목표음 위아래 6반음
-  const top = 60, bot = H - 90, span = 12, yOf = m => (top + bot) / 2 - (m - target) / span * (bot - top);
-  for (let k = -6; k <= 6; k++) {
-    const m = target + k, y = yOf(m), sc = SCALE.includes(((m % 12) + 12) % 12);
-    ctx.strokeStyle = k === 0 ? '#ffffff00' : sc ? '#ffffff22' : '#ffffff0c'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(54, y); ctx.lineTo(W - 10, y); ctx.stroke();
-    if (sc || k === 0) { ctx.fillStyle = k === 0 ? '#fde047' : '#ffffff88'; ctx.font = (k === 0 ? 'bold 16px' : '13px') + ' Jua, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(nameOf(m), 48, y); }
+  const px = W * .25;
+  if (phase === 'play') {
+    // 목소리 → 높이 (소리가 없으면 천천히 내려가요)
+    if (cur !== null) { voiced++; const ty = Math.max(30, Math.min(H - 20, yOf(cur))); py += (ty - py) * Math.min(1, .22 * dt); }
+    else py = Math.min(H - 22, py + 2.2 * dt);
+    const spd = M.spd * (1 + Math.min(.6, passed * .012)) * (W / 420);
+    dist += spd * dt;
+    if (dist >= nextAt) { wall(); nextAt = dist + W * M.every; }
+    for (const w of walls) {
+      w.x -= spd * dt;
+      const top = yOf(w.c + w.gap / 2), bot = yOf(w.c - w.gap / 2);
+      if (!w.hit && inv <= 0 && px + 13 > w.x && px - 13 < w.x + w.w && (py - 13 < top || py + 13 > bot)) { w.hit = true; hurt(); }
+      if (!w.done && w.x + w.w < px) {
+        w.done = true;
+        if (!w.hit) {
+          passed++; const center = Math.abs(py - (top + bot) / 2) < (bot - top) * .18;
+          const pts = Math.round((10 + (center ? 5 : 0)) * M.mul); score += pts; Kit.stat('점수', score);
+          Kit.count('통과', 1); Kit.count('최고 통과', passed, 'max'); if (center) { perfect++; Kit.count('한가운데', 1); }
+          Kit.sfx(center ? 'combo' : 'coin', Math.min(10, passed % 10)); g.fx.text(px, py - 30, center ? `한가운데! +${pts}` : `+${pts}`, { color: center ? '#fde047' : '#fff', size: center ? 22 : 18 });
+          if (passed % 10 === 0) { g.fx.text(W / 2, H * .3, `${passed}개 통과!`, { color: '#f472b6', size: 32 }); Kit.sfx('levelup'); }
+        }
+      }
+    }
+    walls = walls.filter(w => w.x > -80);
+    if (inv > 0) inv -= dt;
+    trail.push(py); if (trail.length > 40) trail.shift();
   }
-  const bh = M.tol / 100 / span * (bot - top);
-  const hp = Math.min(1, held / HOLD);
-  ctx.fillStyle = `rgba(253,224,71,${.18 + hp * .3})`; ctx.fillRect(54, yOf(target) - bh, W - 64, bh * 2);
-  ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(54, yOf(target)); ctx.lineTo(W - 10, yOf(target)); ctx.stroke(); ctx.setLineDash([]);
-  // 내 목소리 자취
-  const xOf = el => 54 + (W - 74) * Math.min(1, el / WIN);
-  ctx.lineWidth = 4; ctx.lineCap = 'round';
-  for (let i = 1; i < trail.length; i++) { const [e1, m1] = trail[i - 1], [e2, m2] = trail[i]; if (e2 - e1 > 120) continue; const ok = Math.abs((m2 - target) * 100) <= M.tol; ctx.strokeStyle = ok ? '#4ade80' : '#f472b6'; ctx.beginPath(); ctx.moveTo(xOf(e1), Math.max(top - 10, Math.min(bot + 10, yOf(m1)))); ctx.lineTo(xOf(e2), Math.max(top - 10, Math.min(bot + 10, yOf(m2)))); ctx.stroke(); }
-  if (phase === 'sing') {
-    const el = now - t0, x = xOf(el);
-    ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, top - 10); ctx.lineTo(x, bot + 10); ctx.stroke();
-    if (cur !== null) {
-      const y = Math.max(top - 10, Math.min(bot + 10, yOf(cur))), c = Math.round((cur - target) * 100), ok = Math.abs(c) <= M.tol;
-      Kit.draw.shadow(ctx, 18, ok ? '#4ade80' : '#f472b6'); ctx.fillStyle = ok ? '#4ade80' : '#f472b6'; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill(); Kit.draw.noShadow(ctx);
-      const hint = ok ? '좋아요! 그대로 유지 ✨' : c < 0 ? (c < -150 ? '훨씬 더 높게 ⬆⬆' : '조금 더 높게 ⬆') : (c > 150 ? '훨씬 더 낮게 ⬇⬇' : '조금 더 낮게 ⬇');
-      Kit.draw.text(ctx, hint, W / 2, bot + 30, 20, ok ? '#4ade80' : '#fff', { stroke: '#0008' });
-    } else Kit.draw.text(ctx, '🎤 소리를 내 주세요', W / 2, bot + 30, 18, '#ffffffaa');
-    // 유지 게이지
-    ctx.fillStyle = '#ffffff22'; Kit.draw.rr(ctx, W / 2 - 80, 40, 160, 10, 5); ctx.fill();
-    ctx.fillStyle = '#4ade80'; Kit.draw.rr(ctx, W / 2 - 80, 40, 160 * hp, 10, 5); ctx.fill();
-    ctx.fillStyle = '#fde04788'; Kit.draw.rr(ctx, W / 2 - 80, 52, 160 * Math.max(0, 1 - el / WIN), 4, 2); ctx.fill();
+  // 벽
+  for (const w of walls) {
+    const top = yOf(w.c + w.gap / 2), bot = yOf(w.c - w.gap / 2);
+    ctx.fillStyle = Kit.draw.vgrad(ctx, 0, H, M.wall || ['#7c3aed', '#4c1d95']);
+    Kit.draw.rr(ctx, w.x, -20, w.w, top + 20, 10); ctx.fill(); Kit.draw.rr(ctx, w.x, bot, w.w, H - bot + 20, 10); ctx.fill();
+    ctx.fillStyle = '#ffffff33'; ctx.fillRect(w.x + 6, 0, 6, top - 8); ctx.fillRect(w.x + 6, bot + 8, 6, H - bot);
+    ctx.fillStyle = M.edge || '#f0abfc'; Kit.draw.rr(ctx, w.x - 4, top - 12, w.w + 8, 12, 6); ctx.fill(); Kit.draw.rr(ctx, w.x - 4, bot, w.w + 8, 12, 6); ctx.fill();
+    if (w.x > px) { ctx.fillStyle = '#ffffff99'; ctx.font = '13px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(nameOf(w.c), w.x + w.w / 2, (top + bot) / 2); }
+  }
+  // 꼬리와 캐릭터
+  for (let i = 0; i < trail.length; i++) { const a = i / trail.length; ctx.fillStyle = `rgba(244,114,182,${a * .5})`; ctx.beginPath(); ctx.arc(px - (trail.length - i) * 3, trail[i], 3 + a * 6, 0, 7); ctx.fill(); }
+  if (py !== undefined && !(inv > 0 && Math.floor(inv / 6) % 2)) {
+    Kit.draw.shadow(ctx, 22, cur !== null ? '#f472b6' : '#94a3b8');
+    ctx.fillStyle = Kit.draw.rgrad(ctx, px - 5, py - 5, 2, 18, ['#fff', cur !== null ? '#f472b6' : '#94a3b8']);
+    ctx.beginPath(); ctx.arc(px, py, 15, 0, 7); ctx.fill(); Kit.draw.noShadow(ctx);
+    ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🎵', px, py + 1);
+  }
+  if (phase === 'play') {
+    Kit.draw.text(ctx, cur !== null ? '🎤 ' + nameOf(cur) : '🎤 소리를 내세요', W - 70, 24, 16, cur !== null ? '#fff' : '#ffffff99', { stroke: '#0006' });
+    if (passed === 0 && walls.length && walls[0].x > px) Kit.draw.text(ctx, `구멍 높이 ${nameOf(walls[0].c)} 로 소리 내세요`, W / 2, H - 16, 15, '#fde047', { stroke: '#0008' });
   }
 }
-function drawBg(ctx, W, H, dark) {
+function drawBg(ctx, W, H) {
   ctx.fillStyle = Kit.draw.vgrad(ctx, 0, H, M.bg || ['#2e1065', '#0f0a2e']); ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = Kit.draw.rgrad(ctx, W / 2, H * .45, 0, Math.max(W, H) * .6, ['rgba(167,139,250,.18)', 'rgba(167,139,250,0)']); ctx.fillRect(0, 0, W, H);
+  const t = performance.now() / 1000;
+  ctx.fillStyle = '#ffffff'; for (let i = 0; i < 40; i++) { const x = ((i * 97 - t * 20 * (1 + i % 3)) % W + W) % W, y = (i * 53) % H; ctx.globalAlpha = .15 + (i % 4) * .1; ctx.fillRect(x, y, 2, 2); } ctx.globalAlpha = 1;
 }
 Kit.setup({ game: 'voice', title: '목소리 음정 맞추기', emoji: '🎤', unit: '점', pausable: false, bgm: false, versus: false,
   maps: [
-    { id: 'easy', name: '도레미 연습', icon: '🌱', color: '#22c55e', desc: '내 목소리 근처 ±5반음 · 넉넉한 판정 (±50센트)' },
-    { id: 'normal', name: '노래방', icon: '🎤', color: '#a78bfa', desc: '±7반음 · 판정 ±40센트 · 점수 ×1.2', range: 7, tol: 40, mul: 1.2, bg: ['#4c1d95', '#1e1b4b'] },
-    { id: 'wide', name: '높게 낮게', icon: '🎢', color: '#f97316', desc: '±10반음 · 반음(#)도 나와요 · ×1.5', range: 10, tol: 40, scale: false, mul: 1.5, bg: ['#7c2d12', '#1c0a00'] },
-    { id: 'pro', name: '가수 오디션', icon: '🌟', color: '#facc15', desc: '±9반음 · 반음 포함 · 판정 ±25센트 · ×2', range: 9, tol: 25, scale: false, mul: 2, bg: ['#422006', '#0c0a09'] },
+    { id: 'easy', name: '넓은 구멍', icon: '🌱', color: '#22c55e', desc: '구멍이 5반음 · 천천히', bg: ['#14532d', '#052e16'], wall: ['#16a34a', '#14532d'], edge: '#86efac' },
+    { id: 'normal', name: '노래방 터널', icon: '🎤', color: '#a78bfa', desc: '구멍 4반음 · 조금 빠름 · ×1.3', gap: 4, spd: 2.6, mul: 1.3 },
+    { id: 'wide', name: '높게 낮게', icon: '🎢', color: '#f97316', desc: '음역 16반음 · 크게 오르내려요 · ×1.6', span: 16, gap: 4.5, spd: 2.5, mul: 1.6, bg: ['#7c2d12', '#1c0a00'], wall: ['#ea580c', '#7c2d12'], edge: '#fdba74' },
+    { id: 'pro', name: '가수 오디션', icon: '🌟', color: '#facc15', desc: '구멍 3반음 · 빠르고 촘촘 · ×2.2', gap: 3, spd: 3, every: .55, mul: 2.2, bg: ['#422006', '#0c0a09'], wall: ['#ca8a04', '#713f12'], edge: '#fde047' },
   ],
-  help: '🎤 마이크로 내 목소리의 높낮이를 재요. 먼저 "아~" 소리로 내 목소리 높이를 맞추고, 들려주는 음을 똑같은 높이로 소리 내세요. 노란 띠 안에서 1.2초 버티면 성공!',
-  tips: ['처음 한 번 마이크 허용을 눌러야 해요 (소리는 저장되지 않아요)', '이어폰을 쓰면 더 정확해요', '"아~", "우~" 처럼 길게 이어지는 소리가 잘 잡혀요', '성공 60점 + 정확도 최대 40점 · 10문제', '🔊 다시 듣기는 한 판에 2번 (상점 +2)'],
+  help: '🎤 목소리 높이로 🎵를 움직여요. 높은 소리를 내면 위로, 낮은 소리를 내면 아래로! 소리를 멈추면 천천히 내려가요. 다가오는 벽의 구멍을 통과하세요.',
+  tips: ['처음에 "아~" 소리로 내 목소리 기준음을 맞춰요 (기준음이 화면 가운데)', '구멍 안에 적힌 음 이름으로 소리 내면 딱 맞아요', '통과 10점 · 한가운데로 통과하면 +5점', '벽에 부딪히면 목숨 −1 (❤️ 3개, 상점 +1)', '이어폰을 쓰면 더 정확해요 · 소리는 저장되지 않아요'],
   missions: [
-    { key: '성공', need: 15, sum: true, text: '오늘 15음 성공' },
-    { key: '연속 성공', need: 5, text: '5음 연속 성공' },
+    { key: '통과', need: 40, sum: true, text: '오늘 벽 40개 통과' },
+    { key: '최고 통과', need: 15, text: '한 판에 벽 15개 통과' },
+    { key: '한가운데', need: 10, sum: true, text: '한가운데 통과 10번' },
   ],
   onStart: start });
 </script>
