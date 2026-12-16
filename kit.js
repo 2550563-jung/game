@@ -107,10 +107,11 @@
   function setMute(m) {
     muted = m; ls.set('kit-mute', m ? '1' : '0');
     if (master) master.gain.value = m ? 0 : 0.55;
-    const b = document.getElementById('kit-mute'); if (b) { b.textContent = m ? '🔇' : '🔊'; b.setAttribute('aria-label', m ? '소리 켜기' : '소리 끄기'); }
+    const b = document.getElementById('kit-mute'); if (b) { b.innerHTML = m ? ICON.off : ICON.on; b.classList.toggle('kit-off', m); b.setAttribute('aria-label', m ? '소리 켜기' : '소리 끄기'); }
   }
 
   /* ---------------- 화면 틀 ---------------- */
+  const ICON = {"back": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>', "on": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>', "off": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>', "pause": '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>'};
   let playing = false, paused = false;
   function setup(o) {
     opt = o;
@@ -118,11 +119,11 @@
     { const l = document.createElement('link'); l.rel = 'icon'; l.type = 'image/svg+xml'; l.href = '../icons/' + o.game + '.svg'; document.head.appendChild(l); }
     const top = document.createElement('header');
     top.className = 'kit-top';
-    top.innerHTML = `<a class="kit-ib" href="../" aria-label="게임 목록으로">‹</a>
+    top.innerHTML = `<a class="kit-ib" href="../" aria-label="게임 목록으로">${ICON.back}</a>
       <img class="kit-ico" src="../icons/${esc(o.game)}.svg" alt=""><h1>${esc(o.title)}</h1>
       <div class="kit-stat" id="kit-stat"></div>
-      <button class="kit-ib" id="kit-mute" aria-label="소리">🔊</button>
-      ${o.pausable === false ? '' : '<button class="kit-ib" id="kit-pause" aria-label="일시정지" hidden>❚❚</button>'}`;
+      <button class="kit-ib" id="kit-mute" aria-label="소리"></button>
+      ${o.pausable === false ? '' : '<button class="kit-ib" id="kit-pause" aria-label="일시정지" hidden>' + ICON.pause + '</button>'}`;
     document.body.prepend(top);
     const over = document.createElement('div');
     over.className = 'kit-over'; over.id = 'kit-over'; over.hidden = true;
@@ -158,15 +159,18 @@
     const stage = document.getElementById('stage');
     const b = best(), plays = Number(ls.get(playsKey()) || 0);
     const tips = (opt.tips || []).map(t => `<li>${esc(t)}</li>`).join('');
+    const P = opt.noScore ? null : metaParts();
+    const tabs = [['how', '📖 방법', `<p class="kit-help">${esc(opt.help)}</p>${tips ? `<ul class="kit-tips">${tips}</ul>` : ''}`]];
+    if (P) tabs.unshift(['mis', `🎯 도전 ${P.misDone}/${P.misAll}`, P.mis]), tabs.push(['tier', '📊 기록', P.tier], ['ach', `🏆 업적 ${P.got}/${ACH.length}`, P.ach]);
+    const first = P && plays === 0 ? 'how' : tabs[0][0];
     stage.innerHTML = `<div class="kit-start">
-      <div class="kit-hero"><img src="../icons/${esc(opt.game)}.svg" alt=""></div>
-      <h2>${esc(opt.title)}</h2>
-      <p class="kit-help">${esc(opt.help)}</p>
-      ${tips ? `<ul class="kit-tips">${tips}</ul>` : ''}
-      ${opt.noScore ? '' : `<div class="kit-chips"><span>🏆 내 최고 <b>${fmt(b)}</b></span><span>🎮 ${plays.toLocaleString('ko-KR')}판</span></div>`}
-      <button class="kit-btn kit-go" id="kit-go">▶ 시작하기</button>
-      <small class="kit-hint">Enter 키로도 시작 · P 키로 일시정지</small>
+      <div class="kit-head"><div class="kit-hero"><img src="../icons/${esc(opt.game)}.svg" alt=""></div>
+        <div class="kit-headt"><h2>${esc(opt.title)}</h2>${P ? P.lv : `<p class="kit-sub">점수 없이 자유롭게 즐겨요</p>`}</div></div>
+      <div class="kit-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-t="${k}" class="${k === first ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="kit-panes">${tabs.map(([k, , h]) => `<div class="kit-pane" data-t="${k}" ${k === first ? '' : 'hidden'}>${h}</div>`).join('')}</div>
+      <div class="kit-gobar"><button class="kit-btn kit-go" id="kit-go">▶ 시작하기</button><small class="kit-hint">Enter 시작 · P 일시정지</small></div>
     </div>`;
+    stage.querySelector('.kit-tabs').onclick = e => { const t = e.target.closest('button'); if (!t) return; sfx('click'); stage.querySelectorAll('.kit-tabs button').forEach(x => x.classList.toggle('on', x === t)); stage.querySelectorAll('.kit-pane').forEach(x => x.hidden = x.dataset.t !== t.dataset.t); };
     document.getElementById('kit-go').onclick = () => begin();
   }
   function begin() {
@@ -186,7 +190,7 @@
       step();
     } else { playing = true; paused = false; showPauseBtn(true); opt.onStart(); }
   }
-  function showPauseBtn(v) { const pb = document.getElementById('kit-pause'); if (pb) pb.hidden = !v; }
+  function showPauseBtn(v) { const pb = document.getElementById('kit-pause'); if (pb) pb.hidden = !v; const t = document.querySelector('.kit-top'); if (t) t.classList.toggle('kit-on', !!v); }
   function pause(p) {
     if (!playing || p === paused) return;
     paused = p;
@@ -205,6 +209,91 @@
     opt.onPause && opt.onPause(p);
   }
 
+  /* ---------------- 성장: 등급·레벨·오늘의 도전·업적 ---------------- */
+  // 게임별 등급 점수 [브론즈, 실버, 골드, 마스터] (lowBetter 게임은 작을수록 위)
+  const TIERS = {
+    balloon: [40, 120, 300, 600], blocks: [300, 1000, 2500, 6000], breakout: [500, 2000, 6000, 15000], chosung: [5, 12, 20, 30],
+    city: [30, 100, 250, 450], cook: [1500, 4000, 8000, 14000], duel: [2, 5, 10, 20], fishing: [100, 300, 700, 1500],
+    flags: [8, 15, 25, 40], gomoku: [1, 3, 5, 8], hunt: [3, 8, 15, 25], juggle: [20, 60, 150, 300], maze: [3, 6, 10, 15],
+    memory: [5, 9, 13, 18], merge: [1000, 3000, 8000, 20000], mines: [180, 100, 60, 35], mole: [30, 60, 100, 150],
+    pipes: [2, 4, 7, 10], racing: [500, 1500, 3500, 7000], reaction: [400, 320, 260, 215], runner: [300, 800, 1800, 4000],
+    shooting: [200, 500, 1000, 1800], smith: [5, 10, 18, 28], snake: [30, 80, 180, 350], space: [1000, 4000, 12000, 30000],
+    spot: [5, 12, 20, 30], stack: [10, 25, 45, 70], typing: [300, 1000, 2500, 5000], zombie: [500, 2000, 6000, 15000],
+  };
+  const TN = ['브론즈', '실버', '골드', '마스터'], TI = ['🥉', '🥈', '🥇', '💎'];
+  const TITLE = ['새싹', '초보', '견습', '숙련', '고수', '달인', '명인', '전설'];
+  const needXp = l => 60 + l * 30;
+  const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const metaKey = () => 'meta:' + opt.game;
+  function metaGet() {
+    let m = null; try { m = JSON.parse(ls.get(metaKey())); } catch (e) {}
+    m = Object.assign({ xp: 0, lv: 1, tier: -1, ach: {}, bests: 0, games: 0, full: 0, day: {} }, m || {});
+    if (m.day.date !== today()) {
+      const T = TIERS[opt.game], a = Math.max(0, Math.min(2, m.tier)), b = Math.min(3, a + 1);
+      m.day = { date: today(), plays: 0, done: [], ms: T ? [a, b] : [] };
+    }
+    return m;
+  }
+  const metaSave = m => ls.set(metaKey(), JSON.stringify(m));
+  const reach = (score, i) => { const T = TIERS[opt.game]; return T && score !== null && (opt.lowBetter ? score <= T[i] : score >= T[i]); };
+  const tierOf = s => { let t = -1; for (let i = 0; i < 4; i++) if (reach(s, i)) t = i; return t; };
+  function missions(m) {
+    const T = TIERS[opt.game], L = [{ id: 'p3', text: '오늘 3판 끝까지 하기', ok: (d) => d.plays >= 3 }];
+    if (T) m.day.ms.forEach(i => L.push({ id: 't' + i, text: `${TI[i]} ${TN[i]} 등급 (${opt.lowBetter ? '' : ''}${fmt(T[i])}${opt.lowBetter ? ' 이하' : ' 이상'})`, ok: (d, s) => reach(s, i) }));
+    return L;
+  }
+  const ACH = [
+    { id: 'first', icon: '🎮', name: '첫 판', ok: m => m.games >= 1 },
+    { id: 'g10', icon: '🔟', name: '10판 도전', ok: m => m.games >= 10 },
+    { id: 'g50', icon: '🎖️', name: '50판 장인', ok: m => m.games >= 50 },
+    { id: 't0', icon: '🥉', name: '브론즈', ok: m => m.tier >= 0 },
+    { id: 't1', icon: '🥈', name: '실버', ok: m => m.tier >= 1 },
+    { id: 't2', icon: '🥇', name: '골드', ok: m => m.tier >= 2 },
+    { id: 't3', icon: '💎', name: '마스터', ok: m => m.tier >= 3 },
+    { id: 'b5', icon: '📈', name: '기록 5번 깨기', ok: m => m.bests >= 5 },
+    { id: 'd1', icon: '📅', name: '오늘의 도전 완료', ok: m => m.full >= 1 },
+    { id: 'd7', icon: '🗓️', name: '도전 7일 완료', ok: m => m.full >= 7 },
+    { id: 'lv10', icon: '👑', name: '레벨 10', ok: m => m.lv >= 10 },
+  ];
+  // 판이 끝났을 때 경험치·도전·업적을 계산
+  function progress(score, isBest) {
+    const m = metaGet(), before = { lv: m.lv, xp: m.xp, tier: m.tier };
+    const t = tierOf(score), d = m.day;
+    m.games++; d.plays++; if (isBest) m.bests++; m.hist = (m.hist || []).concat([[Date.now(), score]]).slice(-20);
+    let gain = 10 + Math.max(0, t + 1) * 8 + (isBest ? 15 : 0);
+    const newM = [];
+    for (const q of missions(m)) if (!d.done.includes(q.id) && q.ok(d, score)) { d.done.push(q.id); newM.push(q.text); gain += 40; }
+    if (newM.length && d.done.length === missions(m).length) m.full++;
+    if (t > m.tier) m.tier = t;
+    m.xp += gain; while (m.xp >= needXp(m.lv)) { m.xp -= needXp(m.lv); m.lv++; }
+    const newA = ACH.filter(a => !m.ach[a.id] && a.ok(m)); newA.forEach(a => m.ach[a.id] = 1);
+    metaSave(m);
+    ls.set('meta:xp', Number(ls.get('meta:xp') || 0) + gain);
+    return { m, before, t, gain, newM, newA };
+  }
+  const lvTitle = l => TITLE[Math.min(TITLE.length - 1, Math.floor((l - 1) / 3))];
+  function metaParts() {
+    const m = metaGet(), T = TIERS[opt.game], d = m.day, got = ACH.filter(a => m.ach[a.id]).length;
+    const lv = `<div class="kit-lv"><b>Lv.${m.lv}</b> <span>${lvTitle(m.lv)}</span>${m.tier >= 0 ? ` <em>${TI[m.tier]} ${TN[m.tier]}</em>` : '<em></em>'}<div class="kit-xp"><i style="width:${m.xp / needXp(m.lv) * 100}%"></i></div><small>${m.xp}/${needXp(m.lv)}</small></div>`;
+    const mis = `<ul class="kit-mis">${missions(m).map(q => `<li class="${d.done.includes(q.id) ? 'ok' : ''}"><span>${d.done.includes(q.id) ? '✅' : '🎯'}</span>${esc(q.text)}<i>+40 XP</i></li>`).join('')}</ul><p class="kit-note">매일 자정(한국 시간)에 새 도전이 나와요</p>`;
+    const tier = T ? `<div class="kit-tierline">${T.map((v, i) => `<span class="${m.tier >= i ? 'on' : ''}">${TI[i]}<b>${TN[i]}</b><small>${fmt(v)}${opt.lowBetter ? '↓' : '↑'}</small></span>`).join('')}</div>` : '';
+    const ach = `<div class="kit-achs">${ACH.map(a => `<div class="${m.ach[a.id] ? 'on' : ''}"><span>${m.ach[a.id] ? a.icon : '🔒'}</span>${esc(a.name)}</div>`).join('')}</div>`;
+    const H = (m.hist || []).map(h => h[1]), avg = H.length ? Math.round(H.reduce((a, c) => a + c, 0) / H.length) : null;
+    const mx = Math.max(1, ...H), mn = opt.lowBetter ? Math.min(...H) : 0;
+    const bars = H.slice(-12).map(v => { const k = opt.lowBetter ? (H.length ? mn / Math.max(v, 1) : 0) : v / mx; return `<i style="height:${Math.max(6, k * 100)}%" title="${fmt(v)}"></i>`; }).join('');
+    const rec = `<div class="kit-rec"><div><i>내 최고</i><b>${fmt(best())}</b></div><div><i>최근 평균</i><b>${fmt(avg)}</b></div><div><i>끝낸 판</i><b>${m.games}판</b></div></div>${H.length ? `<div class="kit-bars" aria-label="최근 점수">${bars}</div><p class="kit-note">최근 ${Math.min(12, H.length)}판 점수 (오른쪽이 최신)</p>` : '<p class="kit-note">아직 끝낸 판이 없어요</p>'}`;
+    return { m, lv, mis, tier: tier + rec, ach, got, misDone: d.done.length, misAll: missions(m).length };
+  }
+  function metaOverHtml(p) {
+    const { m, before, t, gain, newM, newA } = p, up = m.lv > before.lv;
+    return `<div class="kit-meta kit-meta-over">
+      ${t >= 0 ? `<div class="kit-tierwon ${t > before.tier ? 'new' : ''}">${TI[t]} ${TN[t]} 등급${t > before.tier ? ' 첫 달성!' : ''}</div>` : TIERS[opt.game] ? `<div class="kit-tierwon dim">${TI[0]} 브론즈까지 ${fmt(TIERS[opt.game][0])}</div>` : ''}
+      <div class="kit-lv"><b>Lv.${m.lv}</b> <span>${lvTitle(m.lv)}</span> <em>+${gain} XP</em><div class="kit-xp"><i id="kit-xpbar" style="width:${up ? 0 : before.xp / needXp(m.lv) * 100}%" data-to="${m.xp / needXp(m.lv) * 100}"></i></div></div>
+      ${up ? `<div class="kit-lvup">🎉 레벨 업! Lv.${m.lv} ${lvTitle(m.lv)}</div>` : ''}
+      ${newM.map(x => `<div class="kit-toast">🎯 도전 완료: ${esc(x)} <b>+40</b></div>`).join('')}
+      ${newA.map(a => `<div class="kit-toast ach">${a.icon} 업적 달성: ${esc(a.name)}</div>`).join('')}
+    </div>`;
+  }
   /* ---------------- 결과 창 ---------------- */
   async function over(score, note, extra) {
     if (!playing && score === undefined) return;
@@ -213,6 +302,7 @@
     const old = best();
     const isBest = score !== null && (old === null ? (opt.lowBetter || score > 0) : better(score, old));
     if (isBest) { ls.set(bestKey(), score); stat('최고', fmt(score)); }
+    const prog = score !== null && !opt.noScore ? progress(score, isBest) : null;
     const who = window.Hub && Hub.user();
     const st = (extra && extra.stats) || [];
     box.innerHTML = `<div class="kit-card kit-pop">
@@ -222,6 +312,7 @@
       ${!isBest && old !== null && score !== null ? `<p class="kit-sub">내 최고 ${fmt(old)}</p>` : ''}
       ${note ? `<p>${esc(note)}</p>` : ''}
       ${st.length ? `<div class="kit-grid">${st.map(([k, v]) => `<div><i>${esc(k)}</i><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
+      ${prog ? metaOverHtml(prog) : ''}
       <p id="kit-online" class="kit-sub">${who ? '랭킹에 올리는 중…' : '<a href="../account.html">로그인</a>하면 랭킹에 올라가고 골드도 받아요.'}</p>
       <ol id="kit-rank"><li class="kit-skel"></li><li class="kit-skel"></li><li class="kit-skel"></li></ol>
       <div class="kit-row"><button class="kit-btn" id="kit-again">↻ 다시 하기</button><a class="kit-btn sub" href="../ranking.html#${esc(opt.game)}">전체 랭킹</a></div>
@@ -229,6 +320,7 @@
     box.hidden = false;
     document.getElementById('kit-again').onclick = () => { box.hidden = true; begin(); };
     if (score !== null) countUp(document.getElementById('kit-big'), score);
+    if (prog) { setTimeout(() => { const xb = document.getElementById('kit-xpbar'); if (xb) xb.style.width = xb.dataset.to + '%'; }, 500); if (prog.m.lv > prog.before.lv || prog.newA.length || prog.newM.length) setTimeout(() => { sfx('levelup'); if (prog.m.lv > prog.before.lv) confetti(80); }, 900); }
     if (isBest) { setTimeout(() => { confetti(); sfx('win'); }, 250); } else sfx(score === null ? 'tap' : 'lose');
     if (who && score !== null && !opt.noScore) {
       try {
