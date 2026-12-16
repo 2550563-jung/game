@@ -18,9 +18,10 @@ const KINDS = [
   { name: 'beach', c1: '#f43f5e', c2: '#facc15', g: .22 },
   { name: 'basket', c1: '#f97316', c2: '#7c2d12', g: .38 },
 ];
-let g, balls, score, alive, nextBall, wind, combo, best, stars, crowd;
+let M, g, balls, score, alive, nextBall, wind, combo, best, stars, crowd;
 function ball(x, k) { const r = Math.max(28, Math.min(g.W, g.H) * .075); return { x, y: g.H * .25, vx: (Math.random() - .5) * 2, vy: -2, r, rot: 0, k: KINDS[k || 0], sq: 0, glow: 0 }; }
 function start() {
+  M = Object.assign({ gK: 1, windK: 1, mul: 1, wind0: 0 }, Kit.map());
   g = Kit.canvas('공 튀기기, 공을 눌러 띄우기');
   balls = [ball(g.W / 2)]; score = 0; alive = true; nextBall = 20; wind = 0; combo = 0; best = 0; stars = [];
   crowd = Array.from({ length: 24 }, (_, i) => ({ x: i / 23, h: Math.random(), c: `hsl(${Math.random() * 360} 60% 60%)`, j: 0 }));
@@ -39,10 +40,10 @@ function tap(e) {
   b.vx = Kit.clamp((b.x - p.x) / b.r * 5, -7, 7);
   b.sq = 1; b.glow = perfect ? 1 : .4;
   combo++; best = Math.max(best, combo); Kit.count('튀기기', 1); Kit.count('콤보', combo, 'max');
-  const pts = perfect ? 2 : 1; score += pts; Kit.stat('점수', score);
+  const pts = Math.round((perfect ? 2 : 1) * M.mul); score += pts; Kit.stat('점수', score);
   Kit.sfx(perfect ? 'good' : 'pop', Math.min(10, combo)); Kit.vibrate(10);
   g.fx.burst(b.x, b.y + b.r, { n: perfect ? 16 : 7, color: perfect ? ['#ffd166', '#fff'] : ['#fff', '#cbd5e1'], speed: perfect ? 5 : 3, angle: Math.PI / 2, spread: 2.4 });
-  g.fx.text(b.x, b.y - b.r - 10, perfect ? `퍼펙트! +2` : '+1', { color: perfect ? '#ffd166' : '#fff', size: perfect ? 24 : 18 });
+  g.fx.text(b.x, b.y - b.r - 10, perfect ? `퍼펙트! +${pts}` : '+' + pts, { color: perfect ? '#ffd166' : '#fff', size: perfect ? 24 : 18 });
   if (combo % 10 === 0) { g.fx.text(g.W / 2, g.H * .3, `${combo} 연속!`, { color: '#ff4fd8', size: 32 }); Kit.sfx('levelup'); for (const c of crowd) c.j = 1; }
   if (score >= nextBall && balls.length < 3) { balls.push(ball(g.W * (.25 + Math.random() * .5), balls.length)); nextBall += 30; g.fx.text(g.W / 2, g.H * .2, '공이 하나 더!', { color: '#4cc9f0', size: 28, decay: .012 }); Kit.sfx('power'); }
   if (Math.random() < .12) stars.push({ x: 40 + Math.random() * (g.W - 80), y: g.H * (.15 + Math.random() * .3), t: 0 });
@@ -50,9 +51,9 @@ function tap(e) {
 function step(dt, t) {
   const { ctx, W, H } = g, dark = Kit.dark(), floor = H - 30;
   if (alive) {
-    wind = Math.sin(t / 3000) * Math.min(.05, score / 2500);
+    wind = Math.sin(t / 3000) * (Math.min(.05, score / 2500) + M.wind0) * M.windK;
     for (const b of balls) {
-      b.vy += b.k.g * dt; b.vx += wind * dt; b.vx *= Math.pow(.995, dt); b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx * .03 * dt; b.sq *= Math.pow(.8, dt); b.glow *= Math.pow(.93, dt);
+      b.vy += b.k.g * M.gK * dt; b.vx += wind * dt; b.vx *= Math.pow(.995, dt); b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx * .03 * dt; b.sq *= Math.pow(.8, dt); b.glow *= Math.pow(.93, dt);
       if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .8; Kit.sfx('tick'); }
       if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .8; Kit.sfx('tick'); }
       if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * .5; }
@@ -67,13 +68,16 @@ function step(dt, t) {
     stars = stars.filter(s => !s.got && (s.t += dt) < 400);
   }
   // 경기장
-  ctx.fillStyle = D.vgrad(ctx, 0, H, dark ? ['#0f0a2e', '#1e1b4b'] : ['#38bdf8', '#bae6fd']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = D.vgrad(ctx, 0, H, dark || M.night ? ['#0f0a2e', '#1e1b4b'] : M.sky || ['#38bdf8', '#bae6fd']); ctx.fillRect(0, 0, W, H);
+  if (M.sea) { ctx.fillStyle = D.vgrad(ctx, floor - 150, floor - 70, ['#0ea5e9', '#0369a1']); ctx.fillRect(0, floor - 150, W, 80); ctx.fillStyle = '#fff8'; for (let x = (t / 20) % 60 - 60; x < W; x += 60) ctx.fillRect(x, floor - 150 + 10 + Math.sin(x + t / 400) * 4, 26, 3); }
+  if (M.moon) { ctx.fillStyle = '#fff'; for (let i = 0; i < 50; i++) ctx.fillRect((i * 97) % W, (i * 53) % (H * .6), 2, 2); ctx.fillStyle = D.rgrad(ctx, W * .75, H * .2, 4, 60, ['#93c5fd', '#1d4ed8']); ctx.beginPath(); ctx.arc(W * .75, H * .2, 46, 0, 7); ctx.fill(); }
+  if (M.rain) { ctx.strokeStyle = '#fff5'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let i = 0; i < 70; i++) { const x = (i * 71 + t * .3) % (W + 100) - 50, y = (i * 131 + t * .9) % H; ctx.moveTo(x, y); ctx.lineTo(x - wind * 400 - 4, y + 16); } ctx.stroke(); }
   for (let i = 0; i < 4; i++) { const x = W * (.1 + i * .27); ctx.fillStyle = D.rgrad(ctx, x, 0, 0, H * .7, ['rgba(255,255,255,.18)', 'rgba(255,255,255,0)']); ctx.beginPath(); ctx.moveTo(x - 20, 0); ctx.lineTo(x + 20, 0); ctx.lineTo(x + 140, H); ctx.lineTo(x - 140, H); ctx.fill(); }
   // 관중
   const cy = floor - 70;
-  ctx.fillStyle = dark ? '#1e1b4b' : '#1d4ed8'; ctx.fillRect(0, cy, W, 70);
-  for (const c of crowd) { c.j *= .94; const x = c.x * W, y = cy + 18 + c.h * 20 - Math.abs(Math.sin(t / 120 + c.x * 9)) * c.j * 16; ctx.fillStyle = c.c; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); D.rr(ctx, x - 10, y + 8, 20, 30, 6); ctx.fill(); }
-  ctx.fillStyle = D.vgrad(ctx, floor, H, ['#4ade80', '#15803d']); ctx.fillRect(0, floor, W, H - floor);
+  ctx.fillStyle = dark ? '#1e1b4b' : M.stand || '#1d4ed8'; if (!M.noCrowd) ctx.fillRect(0, cy, W, 70);
+  if (!M.noCrowd) for (const c of crowd) { c.j *= .94; const x = c.x * W, y = cy + 18 + c.h * 20 - Math.abs(Math.sin(t / 120 + c.x * 9)) * c.j * 16; ctx.fillStyle = c.c; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); D.rr(ctx, x - 10, y + 8, 20, 30, 6); ctx.fill(); }
+  ctx.fillStyle = D.vgrad(ctx, floor, H, M.ground || ['#4ade80', '#15803d']); ctx.fillRect(0, floor, W, H - floor);
   ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(0, floor, W, 3);
   // 큰 점수
   D.text(ctx, score, W / 2, H * .42, Math.min(160, W * .4), dark ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.35)');
@@ -104,7 +108,14 @@ function step(dt, t) {
   if (wind && Math.abs(wind) > .01) D.text(ctx, wind > 0 ? '바람 →' : '← 바람', W / 2, 24, 16, '#fff', { stroke: '#0006' });
   if (combo > 2 && alive) D.text(ctx, `${combo} 연속`, W / 2, H * .55, 22, '#fff', { stroke: '#0006' });
 }
-Kit.setup({ countdown: true, game: 'juggle', title: '공 튀기기', emoji: '⚽', unit: '점',
+Kit.setup({ maps: [
+    { id: 'park', name: '동네 운동장', icon: '🏟️', color: '#22c55e', desc: '기본 맵' },
+    { id: 'beach', name: '여름 해변', icon: '🏖️', color: '#0ea5e9', desc: '모래사장 · 바닷바람이 불어요 · ×1.2', sky: ['#7dd3fc', '#fef3c7'], sea: true, ground: ['#fde68a', '#d97706'], noCrowd: true, wind0: .015, mul: 1.2 },
+    { id: 'gym', name: '실내 체육관', icon: '🏀', color: '#f59e0b', desc: '바람은 없지만 공이 무거워요 · ×1.3', sky: ['#78350f', '#451a03'], stand: '#92400e', ground: ['#fbbf24', '#b45309'], windK: 0, gK: 1.15, mul: 1.3 },
+    { id: 'moon', name: '달 기지', icon: '🌙', color: '#64748b', desc: '공이 천천히 떨어져요 · 별이 많아요', sky: ['#020617', '#1e293b'], moon: true, noCrowd: true, ground: ['#cbd5e1', '#64748b'], gK: .6, windK: 0, mul: 1 },
+    { id: 'storm', name: '폭풍우 경기', icon: '⛈️', color: '#475569', desc: '강풍과 비 · ×1.7', sky: ['#334155', '#64748b'], rain: true, stand: '#1e293b', wind0: .03, windK: 1.8, mul: 1.7 },
+    { id: 'final', name: '결승전 야간', icon: '🏆', color: '#7c3aed', desc: '무겁고 바람까지 · ×2', night: true, stand: '#312e81', gK: 1.25, wind0: .02, windK: 1.3, mul: 2 },
+  ], countdown: true, game: 'juggle', title: '공 튀기기', emoji: '⚽', unit: '점',
   help: '공을 눌러 위로 띄우세요. 땅에 떨어지면 끝!',
   tips: ['공의 아랫부분 가운데를 정확히 누르면 퍼펙트 +2점', '공의 옆을 누르면 반대쪽으로 날아가요', '★ 별에 공을 맞히면 +5점', '30점마다 공이 하나씩 늘어나요 (비치볼은 천천히, 농구공은 빨리 떨어져요)'], missions: [
     { key: '튀기기', need: 150, sum: true, text: '오늘 150번 튀기기' },

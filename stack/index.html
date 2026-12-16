@@ -15,13 +15,14 @@
 <script>
 const BH = 26, DEP = 14;           // 블록 높이, 옆면 깊이(입체감)
 const { vgrad, text } = Kit.draw;
-let g, tower, cur, dir, speed, cam, alive, cuts, perfect, bestPerfect, stars, scoreTxt;
-const hue = (i, l) => `hsl(${(i * 9 + 190) % 360} 70% ${l || 58}%)`;
+let M, g, tower, cur, dir, speed, cam, alive, cuts, perfect, bestPerfect, stars, scoreTxt;
+const hue = (i, l) => `hsl(${(i * (M && M.hs || 9) + (M && M.h0 || 190)) % 360} ${M && M.sat || 70}% ${l || 58}%)`;
 function start() {
+  M = Object.assign({ spK: 1, wK: 1 }, Kit.map());
   g = Kit.canvas('탑 쌓기 화면. 누르면 블록이 떨어져요');
-  const w0 = Math.min(g.W * .58, 250) * (Kit.boost('plus') ? 1.25 : 1);
+  const w0 = Math.min(g.W * .58, 250) * M.wK * (Kit.boost('plus') ? 1.25 : 1);
   tower = [{ x: (g.W - w0) / 2, w: w0, t: 1 }];
-  cuts = []; speed = 2.3; cam = 0; alive = true; perfect = 0; bestPerfect = 0;
+  cuts = []; speed = 2.3 * M.spK; cam = 0; alive = true; perfect = 0; bestPerfect = 0;
   stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.6 + .4 }));
   newBlock(); Kit.stat('층', 0); Kit.stat('연속', 0);
   g.cv.onpointerdown = drop;
@@ -64,7 +65,7 @@ function drop() {
   tower.push({ x: nx, w: nw, t: 0 });
   Kit.stat('층', tower.length - 1); Kit.stat('연속', perfect); Kit.count('층', tower.length - 1, 'max'); Kit.count('쌓은 층', 1);
   if ((tower.length - 1) % 25 === 0) { Kit.sfx('levelup'); g.fx.text(g.W / 2, g.H * .3, `${tower.length - 1}층 돌파!`, { color: '#fff', size: 34, decay: .012 }); }
-  speed = Math.min(2.3 + tower.length * .085, 7.5);
+  speed = Math.min(2.3 + tower.length * .085, 7.5) * M.spK;
   newBlock();
 }
 function block(c, x, y, w, i, a) {
@@ -86,12 +87,12 @@ function step(dt) {
   cam += (want - cam) * .08 * (dt || 0);
   // 하늘: 올라갈수록 노을 → 밤 → 우주
   const h = Math.min(1, tower.length / 80), dark = Kit.dark();
-  const sky = h < .5 ? (dark ? ['#1e1b4b', '#312e81'] : ['#7dd3fc', '#fde68a']) : ['#0f0a2e', '#3b0764'];
+  const sky = h < .5 ? (dark ? ['#1e1b4b', '#312e81'] : M.sky || ['#7dd3fc', '#fde68a']) : M.top || ['#0f0a2e', '#3b0764'];
   ctx.fillStyle = vgrad(ctx, 0, H, sky); ctx.fillRect(0, 0, W, H);
   if (h > .3 || dark) for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, (h - .3) * 3 + (dark ? .6 : 0)) * (.5 + .5 * Math.sin(performance.now() / 500 + s.x * 30))})`; ctx.fillRect(s.x * W, (s.y * H + cam * .1) % H, s.s, s.s); }
   // 땅
   const gy = H - 90 + cam;
-  if (gy < H + 10) { ctx.fillStyle = dark ? '#14532d' : '#4ade80'; ctx.fillRect(0, gy, W, H); ctx.fillStyle = dark ? '#166534' : '#22c55e'; ctx.fillRect(0, gy, W, 6); }
+  if (gy < H + 10) { ctx.fillStyle = dark ? '#14532d' : M.g1 || '#4ade80'; ctx.fillRect(0, gy, W, H); ctx.fillStyle = dark ? '#166534' : M.g2 || '#22c55e'; ctx.fillRect(0, gy, W, 6); }
   // 탑
   const from = Math.max(0, Math.floor(cam / BH) - 2);
   for (let i = from; i < tower.length; i++) {
@@ -108,7 +109,13 @@ function step(dt) {
   text(ctx, String(tower.length - 1), W / 2, 56, 52, '#fff', { stroke: '#0004', lw: 6 });
   if (perfect >= 2) text(ctx, `완벽 연속 ${perfect}`, W / 2, 92, 16, '#fde047', { stroke: '#0005' });
 }
-Kit.setup({ game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
+Kit.setup({ maps: [
+    { id: 'town', name: '푸른 마을', icon: '🏘️', color: '#38bdf8', desc: '기본 맵' },
+    { id: 'desert', name: '사막 피라미드', icon: '🏜️', color: '#f59e0b', desc: '모래색 블록 · 블록이 조금 빨라요', sky: ['#fde68a', '#fb923c'], g1: '#fcd34d', g2: '#d97706', h0: 30, hs: 2, sat: 75, spK: 1.1 },
+    { id: 'ice', name: '얼음 성', icon: '🏰', color: '#93c5fd', desc: '얼음 블록 · 시작 폭이 좁아요', sky: ['#e0f2fe', '#a5b4fc'], g1: '#f8fafc', g2: '#cbd5e1', h0: 195, hs: 3, sat: 80, wK: .85 },
+    { id: 'candy', name: '사탕 나라', icon: '🍭', color: '#f472b6', desc: '알록달록 · 빠르게', sky: ['#fbcfe8', '#c4b5fd'], g1: '#f9a8d4', g2: '#ec4899', h0: 300, hs: 25, sat: 85, spK: 1.2 },
+    { id: 'neon', name: '네온 도시', icon: '🌃', color: '#a855f7', desc: '밤 도시 · 빠르고 좁게', sky: ['#1e1b4b', '#581c87'], top: ['#020617', '#1e1b4b'], g1: '#334155', g2: '#a855f7', h0: 280, hs: 14, sat: 95, spK: 1.3, wK: .85 },
+  ], game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
   help: '움직이는 블록을 눌러(스페이스) 떨어뜨려요. 아래 블록에서 벗어난 부분은 잘려 나가요. 얼마나 높이 쌓을 수 있을까요?',
   tips: ['딱 맞추면 "완벽!" — 잘리지 않아요', '완벽을 3번 이어가면 블록이 다시 조금씩 커져요', '올라갈수록 빨라지고 하늘이 바뀌어요'],
   missions: [

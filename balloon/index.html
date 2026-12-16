@@ -15,8 +15,9 @@
 <script>
 const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7'];
 const { vgrad, rgrad, text } = Kit.draw;
-let g, balloons, score, lives, combo, lastColor, time, nextAt, alive, clouds, slow, best, popped;
+let M, g, balloons, score, lives, combo, lastColor, time, nextAt, alive, clouds, slow, best, popped;
 function start() {
+  M = Object.assign({ spd: 1, mul: 1, bombK: 1, wind: 0 }, Kit.map());
   g = Kit.canvas('풍선 터뜨리기 화면');
   balloons = []; score = 0; lives = 3; combo = 0; best = 0; popped = 0; lastColor = null; alive = true; time = 0; nextAt = 0; slow = 0;
   clouds = Array.from({ length: 6 }, () => ({ x: Math.random() * g.W, y: Math.random() * g.H * .8, s: .5 + Math.random(), v: .1 + Math.random() * .25 }));
@@ -28,10 +29,10 @@ const hearts = () => Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives)) + '�
 function spawn() {
   const lv = time, W = g.W, VH = g.H, r = Math.max(26, Math.min(W, VH) * .072) * (.85 + Math.random() * .3);
   const k = Math.random();
-  const type = lv > 8 && k < .13 ? 'bomb' : k < .17 ? 'gold' : k < .2 ? 'ice' : (k < .22 && lives < 3) ? 'heart' : 'n';
+  const type = lv > 8 / M.bombK && k < .13 * M.bombK ? 'bomb' : k < .17 ? 'gold' : k < .2 ? 'ice' : (k < .22 && lives < 3) ? 'heart' : 'n';
   balloons.push({ x: r + Math.random() * (W - r * 2), y: VH + r * 1.2, r, type, t: 0,
     color: type === 'bomb' ? '#27272a' : type === 'gold' ? '#facc15' : type === 'ice' ? '#7dd3fc' : type === 'heart' ? '#fb7185' : Kit.pick(COLORS),
-    v: (1.1 + Math.random() * .8 + lv * .03) * (VH / 700), wob: Math.random() * 6 });
+    v: (1.1 + Math.random() * .8 + lv * .03) * (VH / 700) * M.spd, wob: Math.random() * 6 });
   nextAt = time + Math.max(.26, .9 - lv * .012) * (.6 + Math.random() * .7);
 }
 function tap(e) {
@@ -51,13 +52,13 @@ function tap(e) {
       const cnt = {}; balloons.forEach(o => o.type === 'n' && (cnt[o.color] = (cnt[o.color] || 0) + 1));
       const col = Object.keys(cnt).sort((a, c) => cnt[c] - cnt[a])[0];
       let n = 0; balloons = balloons.filter(o => { if (o.type === 'n' && o.color === col) { burst(o); n++; return false; } return true; });
-      const gain = 5 + n * 2; score += gain; Kit.count('금풍선', 1); Kit.sfx('power'); g.fx.flash('#facc15', .3);
+      const gain = Math.round((5 + n * 2) * M.mul); score += gain; Kit.count('금풍선', 1); Kit.sfx('power'); g.fx.flash('#facc15', .3);
       g.fx.text(b.x, b.y, `⭐ +${gain}`, { color: '#facc15', size: 30 }); Kit.stat('점수', score); return;
     }
     if (b.type === 'ice') { slow = 5; Kit.sfx('splash'); g.fx.text(b.x, b.y, '❄️ 느려져요!', { color: '#7dd3fc', size: 24 }); return; }
     if (b.type === 'heart') { lives = Math.min(3, lives + 1); hearts(); Kit.sfx('levelup'); g.fx.text(b.x, b.y, '❤️ +1', { color: '#fb7185', size: 26 }); return; }
     combo = b.color === lastColor ? combo + 1 : 1; lastColor = b.color; best = Math.max(best, combo); Kit.count('터뜨림', 1); Kit.count('콤보', combo, 'max');
-    const gain = combo; score += gain; Kit.stat('점수', score);
+    const gain = Math.round(combo * M.mul); score += gain; Kit.stat('점수', score);
     Kit.sfx(combo >= 3 ? 'combo' : 'pop', { n: combo });
     g.fx.text(b.x, b.y - 10, '+' + gain + (combo > 1 ? ` ×${combo}` : ''), { color: combo > 2 ? '#facc15' : '#fff', size: 20 + Math.min(combo, 8) * 2 });
     if (combo % 5 === 0) { g.fx.ring(b.x, b.y, { color: b.color, max: 120 }); Kit.sfx('levelup'); }
@@ -96,15 +97,24 @@ function step(dt) {
     for (const b of balloons) if (b.y < -b.r * 1.2 && b.type === 'n') { combo = 0; lastColor = null; Kit.sfx('bad'); hurt(); }
     balloons = balloons.filter(b => b.y >= -b.r * 1.2);
   }
-  ctx.fillStyle = vgrad(ctx, 0, H, dark ? ['#0b0620', '#312e81'] : slow > 0 ? ['#a5f3fc', '#ecfeff'] : ['#7dd3fc', '#e0f2fe', '#fef3c7']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = vgrad(ctx, 0, H, dark || M.night ? ['#0b0620', '#312e81'] : slow > 0 ? ['#a5f3fc', '#ecfeff'] : M.sky || ['#7dd3fc', '#e0f2fe', '#fef3c7']); ctx.fillRect(0, 0, W, H);
+  if (M.sun) { ctx.fillStyle = rgrad(ctx, W * .8, H * .75, 10, 120, [M.sun, 'rgba(255,255,255,0)']); ctx.fillRect(0, 0, W, H); }
+  if (M.night) { ctx.fillStyle = '#fff'; for (let i = 0; i < 60; i++) ctx.fillRect((i * 97) % W, (i * 57) % (H * .8), 2, 2); if (M.fire) for (const f of M.fire) { const a = ((time * 60 + f[2]) % 120) / 120; ctx.strokeStyle = `hsla(${f[2] * 3} 90% 65% / ${1 - a})`; ctx.lineWidth = 2; for (let j = 0; j < 12; j++) { const an = j / 12 * 6.28; ctx.beginPath(); ctx.moveTo(f[0] * W + Math.cos(an) * a * 20, f[1] * H + Math.sin(an) * a * 20); ctx.lineTo(f[0] * W + Math.cos(an) * a * 60, f[1] * H + Math.sin(an) * a * 60); ctx.stroke(); } } }
   ctx.fillStyle = dark ? '#ffffff14' : '#ffffffcc';
+  for (const b of balloons) b.x = Math.max(b.r, Math.min(W - b.r, b.x + M.wind * Math.sin(time * .7 + b.wob) * (dt || 0)));
   for (const c of clouds) { c.x += c.v * (dt || 0); if (c.x > W + 80) c.x = -80; const s = 26 * c.s; ctx.beginPath(); ctx.arc(c.x, c.y, s, 0, 7); ctx.arc(c.x + s, c.y - s * .4, s * 1.2, 0, 7); ctx.arc(c.x + s * 2, c.y, s * .9, 0, 7); ctx.fill(); }
-  ctx.fillStyle = dark ? '#1e1b4b' : '#86efac'; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 10) ctx.lineTo(x, H - 26 - Math.sin(x / 60) * 8); ctx.lineTo(W, H); ctx.fill();
+  ctx.fillStyle = dark || M.night ? '#1e1b4b' : M.hill || '#86efac'; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 10) ctx.lineTo(x, H - 26 - Math.sin(x / 60) * 8); ctx.lineTo(W, H); ctx.fill();
   balloons.forEach(b => drawBalloon(ctx, b));
   if (combo > 1 && lastColor) { text(ctx, `${combo} 콤보`, W / 2, 30, 22, lastColor, { stroke: '#fff', lw: 5 }); }
   if (slow > 0) text(ctx, `❄️ ${slow.toFixed(1)}초`, W - 50, 30, 18, '#0369a1', { stroke: '#fff' });
 }
-Kit.setup({ game: 'balloon', title: '풍선 터뜨리기', emoji: '🎈', unit: '점', countdown: true,
+Kit.setup({ maps: [
+    { id: 'fair', name: '봄 축제', icon: '🎡', color: '#38bdf8', desc: '기본 맵' },
+    { id: 'sunset', name: '노을 언덕', icon: '🌇', color: '#f97316', desc: '풍선이 조금 빨라요 · ×1.3', sky: ['#fb923c', '#fdba74', '#fde68a'], sun: 'rgba(254,240,138,.9)', hill: '#c2410c', spd: 1.12, mul: 1.3 },
+    { id: 'windy', name: '바람 부는 들판', icon: '🌬️', color: '#14b8a6', desc: '풍선이 좌우로 흔들려요 · ×1.5', sky: ['#99f6e4', '#ecfeff'], hill: '#15803d', wind: 1.4, mul: 1.5 },
+    { id: 'night', name: '불꽃놀이 밤', icon: '🎆', color: '#6366f1', desc: '폭탄이 더 일찍, 더 많이 · ×1.8', night: true, fire: [[.2, .25, 10], [.7, .18, 50], [.5, .35, 90]], bombK: 1.6, spd: 1.1, mul: 1.8 },
+    { id: 'storm', name: '천둥 하늘', icon: '⛈️', color: '#475569', desc: '빠르고 흔들리고 폭탄까지 · ×2.4', sky: ['#475569', '#94a3b8'], hill: '#334155', spd: 1.3, wind: 1.1, bombK: 1.4, mul: 2.4 },
+  ], game: 'balloon', title: '풍선 터뜨리기', emoji: '🎈', unit: '점', countdown: true,
   help: '올라가는 풍선을 눌러 터뜨려요. 같은 색을 이어서 터뜨리면 콤보 점수! 풍선을 3개 놓치거나 💣를 누르면 끝나요.',
   tips: ['⭐ 금색 풍선: 가장 많은 색 풍선을 한꺼번에 펑!', '❄️ 얼음 풍선: 5초 동안 느려져요', '❤️ 하트 풍선: 목숨 +1', '허공을 누르면 콤보가 끊겨요'],
   missions: [
