@@ -58,7 +58,7 @@ function evo() { document.getElementById('evo').innerHTML = F.map((f, i) => `<sp
 function step(dt) {
   if (!Kit.playing) return;
   cool -= dt; comboT -= dt; if (comboT <= 0) combo = 0;
-  const G = .35 * scale, L = box.x, Rr = box.x + box.w, Bt = box.y + box.h;
+  const G = .35 * scale * (Kit.map().gK || 1), L = box.x, Rr = box.x + box.w, Bt = box.y + box.h;
   for (let s = 0; s < 3; s++) {
     const h = dt / 3;
     for (const b of B) {
@@ -95,7 +95,7 @@ function merge(a, c) {
   const k = a.k + 1, x = (a.x + c.x) / 2, y = (a.y + c.y) / 2;
   B.push({ k, x, y, vx: (a.vx + c.vx) / 2, vy: Math.min(a.vy, c.vy) - 1.5, a: 0, va: 0, born: 99, pop: 1, id: Math.random() });
   combo++; comboT = 50; merges++;
-  const got = (k * (k + 1) / 2) * (combo > 1 ? combo : 1);
+  const got = Math.round((k * (k + 1) / 2) * (combo > 1 ? combo : 1) * (Kit.map().mul || 1));
   score += got; Kit.stat('점수', score);
   Kit.sfx('pop', k); Kit.count('합치기', 1); Kit.count('최고 과일', k + 1, 'max');
   g.fx.burst(x, y, { n: 8 + k * 2, color: F[k][2], speed: 2 + k * .3 }); g.fx.ring(x, y, { r: R(k) * .6, max: R(k) * 1.6, color: F[k][2] });
@@ -140,7 +140,11 @@ function fruit(c, k, x, y, a, s) {
   c.fillStyle = '#000'; c.font = `${r * 1.45}px serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(F[k][0], 0, r * .08);
   c.restore();
 }
-Kit.setup({ game: 'fruit', title: '과일 합치기', emoji: '🍉', unit: '점', countdown: false,
+Kit.setup({ maps: [
+    { id: 'box', name: '나무 상자', icon: '📦', color: '#8b5e34', desc: '기본 맵' },
+    { id: 'moon', name: '달나라 상자', icon: '🌙', color: '#64748b', desc: '천천히 떨어져요 · 점수 ×0.9', gK: .55, mul: .9 },
+    { id: 'heavy', name: '무거운 행성', icon: '🪐', color: '#f97316', desc: '빨리 떨어지고 튀어요 · ×1.3', gK: 1.6, mul: 1.3 },
+  ], game: 'fruit', title: '과일 합치기', emoji: '🍉', unit: '점', countdown: false,
   help: '과일을 상자에 떨어뜨려요. 같은 과일 두 개가 닿으면 더 큰 과일로 합쳐져요! 블루베리부터 수박까지 키워 보세요. 과일이 점선 위로 2초 넘게 넘치면 끝.',
   tips: ['화면을 누른 채 움직이고, 손을 떼면 떨어져요 (키보드 ← → 와 스페이스)', '큰 과일은 한쪽 구석에 모아 두면 좋아요', '연달아 합치면 콤보 점수!', '수박 두 개가 만나면 펑! +200'],
   missions: [

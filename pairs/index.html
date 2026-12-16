@@ -47,7 +47,7 @@ function start() {
 }
 function build() {
   const [r, c] = SIZES[Math.min(stage, SIZES.length - 1)], n = r * c / 2;
-  const kinds = Kit.shuffle(POOL.slice()).slice(0, n), cards = Kit.shuffle([...kinds, ...kinds]);
+  const kinds = Kit.shuffle((Kit.map().pool || POOL).slice()).slice(0, n), cards = Kit.shuffle([...kinds, ...kinds]);
   const grid = document.getElementById('grid');
   grid.style.gridTemplateColumns = `repeat(${r},1fr)`; grid.style.setProperty('--gw', (r / c * 62) + 'vh'); grid.style.setProperty('--fs', 34 / r);
   grid.innerHTML = cards.map(e => `<button class="c up" data-e="${e}"><span class="bk">?</span><span class="fr">${e}</span></button>`).join('');
@@ -86,7 +86,13 @@ function clear() {
   document.getElementById('msg').textContent = `🎉 ${stage + 1}단계 클리어! 남은 시간 +${Math.round(left / 100)}${perfect ? ' · 한 번도 안 틀림 +50' : ''}`;
   Kit.wait(1600, () => { stage++; build(); });
 }
-Kit.setup({ game: 'pairs', title: '짝꿍 카드 맞추기', emoji: '🃏', unit: '점', pausable: false,
+Kit.setup({ maps: [
+    { id: 'mix', name: '여러 가지', icon: '🃏', color: '#7c3aed', desc: '기본 맵' },
+    { id: 'animal', name: '동물 친구', icon: '🐶', color: '#f59e0b', desc: '동물만 (헷갈려요)', pool: ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐔', '🐧', '🐦', '🐤', '🦆', '🦉', '🐺'] },
+    { id: 'food', name: '맛있는 음식', icon: '🍕', color: '#ef4444', desc: '음식만', pool: ['🍕', '🍔', '🍟', '🌭', '🍿', '🥐', '🥨', '🧀', '🍳', '🥞', '🧇', '🥓', '🍗', '🍖', '🌮', '🍣', '🍜', '🍩', '🍪', '🎂', '🍰', '🧁'] },
+    { id: 'sea', name: '바다 생물', icon: '🐠', color: '#0ea5e9', desc: '바다 생물만', pool: ['🐠', '🐟', '🐡', '🦈', '🐙', '🦑', '🦐', '🦞', '🦀', '🐚', '🐳', '🐋', '🐬', '🦭', '🐢', '🪼', '🪸', '🐊', '🦦', '🐧', '⚓', '🌊'] },
+    { id: 'face', name: '표정 얼굴', icon: '😀', color: '#facc15', desc: '비슷한 표정들 (어려움)', pool: ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '🙂', '😉', '😊', '😇', '😍', '🤩', '😘', '😋', '😛', '😜', '🤪', '😎', '🤓', '🥳', '😏'] },
+  ], game: 'pairs', title: '짝꿍 카드 맞추기', emoji: '🃏', unit: '점', pausable: false,
   help: '처음에 잠깐 보여 주는 카드를 기억했다가, 같은 그림 두 장씩 뒤집어 맞혀요. 단계마다 카드가 많아지고, 시간이 끝나면 게임 끝.',
   tips: ['연속으로 맞히면 콤보 점수가 커져요', '빨리 깨면 남은 시간이 점수로', '한 번도 안 틀리고 깨면 +50', '6단계부터는 시간이 더 빠듯해요'],
   missions: [
