@@ -37,6 +37,7 @@
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
+<script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
 const N = 10, DAYS = 180;
@@ -71,7 +72,7 @@ function totals() {
 function start() {
   grid = Array(N * N).fill(null); pops = Array(N * N).fill(0);
   for (let x = 0; x < N; x++) grid[5 * N + x] = 'road';      // 처음에는 가운데 도로 하나
-  money = Kit.boost('plus') ? 1000 : 500; day = 0; tool = 'road'; speed = 1; popMax = 0; acc = 0; boom = 0; miles = 0;
+  money = (Kit.boost('plus') ? 1000 : 500) + Kit.link('pipe') * 100; day = 0; tool = 'road'; speed = 1; popMax = 0; acc = 0; boom = 0; miles = 0;
   $('stage').innerHTML = `<div id="wrap"><div id="info"><span id="dd"></span><span id="mm"></span><span id="pp"></span><span id="jj"></span><button class="kit-btn sub" id="spd"></button></div>
     <div id="bar"><i></i></div><div id="grid"></div><div id="say" role="status">도로 옆에 집을 지으면 사람들이 이사 와요. 일자리도 필요해요!</div><div id="tools"></div></div>`;
   $('grid').innerHTML = grid.map((_, i) => `<button class="c" data-i="${i}"></button>`).join('');

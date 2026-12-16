@@ -9,6 +9,7 @@
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
+<script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
 const D = Kit.draw;
@@ -23,7 +24,7 @@ let lives, perk, down, g, state, wins, goAt, foeMs, waitT, times, sign, signT, m
 function start() {
   g = Kit.canvas('서부 결투, 신호가 뜨면 누르기');
   g.cv.onpointerdown = shoot;
-  wins = 0; times = []; lives = Kit.boost('plus') ? 3 : 2; perk = { quick: 0, eye: false, vest: 0 }; hearts(); tumble = { x: -60, r: 0 }; dust = [];
+  wins = 0; times = []; lives = Kit.boost('plus') ? 3 : 2; perk = { quick: 0, eye: Kit.perk('eye'), vest: 0 }; hearts(); tumble = { x: -60, r: 0 }; dust = [];
   Kit.stat('연승', 0);
   round();
   Kit.loop(step);

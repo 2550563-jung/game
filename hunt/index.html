@@ -17,6 +17,7 @@
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
+<script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
 const D = Kit.draw, LEN = 90000;
@@ -41,7 +42,7 @@ function start() {
   g.fx = fxLite(g);
   cv.onpointerdown = hit;
   document.getElementById('up').onclick = up; document.getElementById('pet').onclick = buyPet; document.getElementById('crit').onclick = buyCrit;
-  st = 1; L = 0; gold = 0; cleared = 0; alive = true; pet = 0; critLv = 0; hitT = 0; coins = []; petT = 0; dmgDone = 0; left = LEN;
+  st = 1; L = Math.min(8, Math.floor(Kit.sword() / 3)); gold = Kit.link('steel') * 20; cleared = 0; alive = true; pet = 0; critLv = 0; hitT = 0; coins = []; petT = 0; dmgDone = 0; left = LEN;
   spawn(); ui();
   Kit.loop(step);
 }

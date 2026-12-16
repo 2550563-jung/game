@@ -142,6 +142,7 @@
     if (!o.noScore) stat('최고', fmt(best()));
     showStart();
     if (window.Hub && Hub.inviteToast) Hub.inviteToast('../');
+    if (L && L.PERKS.some(p => p.id === 'sword' && p.to === o.game) && window.Hub && Hub.user()) Hub.wallet().then(w => { swordLv = Number(w.sword) || 0; const el = document.getElementById('kit-perk-sword'); if (el) el.outerHTML = perkHtml(L.PERKS.find(p => p.id === 'sword')); }).catch(() => {});
     const inv = new URLSearchParams(location.search).get('vs');
     if (inv && /^\d{4}$/.test(inv) && !o.noScore) { history.replaceState(null, '', location.pathname); setTimeout(() => vsOpen(inv), 300); }
   }
@@ -168,10 +169,11 @@
     if (P) tabs.unshift(['mis', `🎯 도전 ${P.misDone}/${P.misAll}`, P.mis]), tabs.push(['tier', '📊 기록', P.tier], ['ach', `🏆 업적 ${P.got}/${ACH.length}`, P.ach]);
     if (SHOP[opt.game]) tabs.splice(1, 0, ['shop', '🛒 상점', shopHtml()]);
     if (!opt.noScore) tabs.splice(1, 0, ['vs', '⚔️ 대결', vsHtml()]);
+    { const lk = opt.noScore ? '' : linkLobbyHtml(); if (lk) tabs.splice(1, 0, ['link', '🔗 연결', lk]); }
     const first = P && plays === 0 ? 'how' : tabs[0][0];
     stage.innerHTML = `<div class="kit-start">
       <div class="kit-head"><div class="kit-hero"><img src="../icons/${esc(opt.game)}.svg" alt=""></div>
-        <div class="kit-headt"><h2>${esc(opt.title)}</h2>${P ? P.lv : `<p class="kit-sub">점수 없이 자유롭게 즐겨요</p>`}</div></div>
+        <div class="kit-headt"><h2>${esc(opt.title)}</h2>${P ? P.lv : `<p class="kit-sub">점수 없이 자유롭게 즐겨요</p>`}${opt.noScore ? '' : linkTopHtml()}</div></div>
       <div class="kit-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-t="${k}" class="${k === first ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="kit-panes">${tabs.map(([k, , h]) => `<div class="kit-pane" data-t="${k}" ${k === first ? '' : 'hidden'}>${h}</div>`).join('')}</div>
       <div class="kit-gobar"><button class="kit-btn kit-go" id="kit-go">▶ 시작하기</button><small class="kit-hint">Enter 시작 · P 일시정지</small></div>
@@ -184,7 +186,9 @@
   async function begin() {
     audio(); sfx('tap'); runCnt = {};
     const go = document.getElementById('kit-go'); if (go) { go.disabled = true; go.textContent = '준비 중…'; }
-    if (vsLive()) active.clear(); else { vsClose(); await shopConsume(); }
+    linkUsed = {};
+    if (vsLive()) active.clear(); else { vsClose(); await shopConsume(); if (L) linkUsed = L.bondTake(opt.game); }
+    if (Object.keys(linkUsed).length) setTimeout(() => { const t = L.BONDS.filter(d => linkUsed[d.id]).map(d => d.icon + ' ' + d.eff(linkUsed[d.id])).join(' · '); pop('🔗 ' + t, innerWidth / 2, innerHeight * .32, '#5eead4', 19); }, opt.countdown ? 2600 : 500);
     if (active.size) setTimeout(() => { const names = SHOP[opt.game].filter(x => active.has(x[0])).map(x => x[1] + ' ' + x[2]).join(' · '); pop('🛒 ' + names, innerWidth / 2, innerHeight * .25, '#facc15', 20); sfx('power'); }, opt.countdown ? 2400 : 300);
     const stage = document.getElementById('stage');
     stage.innerHTML = '';
@@ -277,17 +281,13 @@
   }
   /* ---------------- 성장: 등급·레벨·오늘의 도전·업적 ---------------- */
   // 게임별 등급 점수 [브론즈, 실버, 골드, 마스터] (lowBetter 게임은 작을수록 위)
-  const TIERS = {
-    balloon: [40, 120, 300, 600], blocks: [300, 1000, 2500, 6000], breakout: [500, 2000, 6000, 15000], chosung: [5, 12, 20, 30],
-    city: [30, 100, 250, 450], cook: [1500, 4000, 8000, 14000], duel: [3, 7, 12, 20], fishing: [100, 300, 700, 1500],
-    flags: [8, 15, 25, 40], gomoku: [1, 3, 5, 8], hunt: [3, 8, 15, 25], juggle: [20, 60, 150, 300], maze: [3, 6, 10, 15],
-    memory: [5, 9, 13, 18], merge: [1000, 3000, 8000, 20000], mines: [180, 100, 60, 35], mole: [30, 60, 100, 150],
-    pipes: [2, 4, 7, 10], racing: [500, 1500, 3500, 7000], reaction: [420, 340, 280, 230], runner: [300, 800, 1800, 4000],
-    shooting: [200, 500, 1000, 1800], smith: [8, 15, 25, 35], snake: [30, 80, 180, 350], space: [1000, 4000, 12000, 30000],
-    circle: [350, 400, 440, 470], pitch: [40, 80, 130, 180], hue: [380, 450, 500, 540], chain: [100, 300, 700, 1500],
-    one50: [6000, 4500, 3500, 2800], math: [150, 350, 600, 900], pairs: [200, 600, 1200, 2000],
-    spot: [5, 12, 20, 30], stack: [10, 25, 45, 70], typing: [300, 1000, 2500, 5000], zombie: [500, 2000, 6000, 15000],
-  };
+  const TIERS = (window.LINK && LINK.TIERS) || {};
+  const L = window.LINK || null;
+  let linkUsed = {}, p_tierUp = null;
+  const link = id => linkUsed[id] || 0;
+  let swordLv = 0;
+  const perk = id => !!L && !vsLive() && (id === 'sword' ? swordLv > 0 : L.perkOn(id));
+  const sword = () => vsLive() ? 0 : swordLv;
   const TN = ['브론즈', '실버', '골드', '마스터'], TI = ['🥉', '🥈', '🥇', '💎'];
   const TITLE = ['새싹', '초보', '견습', '숙련', '고수', '달인', '명인', '전설'];
   const needXp = l => 60 + l * 30;
@@ -344,13 +344,18 @@
     const newM = [];
     for (const q of missions(m)) if (!d.done.includes(q.id) && q.ok(d, score)) { d.done.push(q.id); newM.push(q.text); gain += 40; }
     if (newM.length && d.done.length === missions(m).length) m.full++;
-    if (t > m.tier) m.tier = t;
+    if (t > m.tier) { p_tierUp = [m.tier, t]; m.tier = t; }
+    const ch = L ? L.chainHit(opt.game) : { n: 0, mult: 1 };
+    if (ch.n) gain = Math.round(gain * ch.mult);
+    const jr = L && score !== null ? L.journeyCheck(opt.game, score) : null;
+    if (jr) gain += jr.cleared.length * 50;
     if (dbl) gain *= 2;
     m.xp += gain; while (m.xp >= needXp(m.lv)) { m.xp -= needXp(m.lv); m.lv++; }
     const newA = ACH.filter(a => !m.ach[a.id] && a.ok(m)); newA.forEach(a => m.ach[a.id] = 1);
     metaSave(m);
     ls.set('meta:xp', Number(ls.get('meta:xp') || 0) + gain);
-    return { m, before, t, gain, newM, newA };
+    const bg = L ? L.bondGain(opt.game, runCnt) : [];
+    return { m, before, t, gain, newM, newA, ch, jr, bg };
   }
   const lvTitle = l => TITLE[Math.min(TITLE.length - 1, Math.floor((l - 1) / 3))];
   function metaParts() {
@@ -366,14 +371,64 @@
     return { m, lv, mis, tier: tier + rec, ach, got, misDone: d.done.length, misAll: missions(m).length };
   }
   function metaOverHtml(p) {
-    const { m, before, t, gain, newM, newA } = p, up = m.lv > before.lv;
+    const { m, before, t, gain, newM, newA, ch, jr, bg } = p, up = m.lv > before.lv;
     return `<div class="kit-meta kit-meta-over">
       ${t >= 0 ? `<div class="kit-tierwon ${t > before.tier ? 'new' : ''}">${TI[t]} ${TN[t]} 등급${t > before.tier ? ' 첫 달성!' : ''}</div>` : TIERS[opt.game] ? `<div class="kit-tierwon dim">${TI[0]} 브론즈까지 ${fmt(TIERS[opt.game][0])}</div>` : ''}
       <div class="kit-lv"><b>Lv.${m.lv}</b> <span>${lvTitle(m.lv)}</span> <em>+${gain} XP</em><div class="kit-xp"><i id="kit-xpbar" style="width:${up ? 0 : before.xp / needXp(m.lv) * 100}%" data-to="${m.xp / needXp(m.lv) * 100}"></i></div></div>
       ${(() => { const T = TIERS[opt.game]; if (!T || m.tier >= 3) return ''; const n = m.tier + 1; return `<p class="kit-goal">다음 목표: ${TI[n]} ${TN[n]} <b>${fmt(T[n])}</b>${opt.lowBetter ? ' 이하' : ''}</p>`; })()}
+      ${linkOverHtml(ch, jr, bg)}
       ${up ? `<div class="kit-lvup">🎉 레벨 업! Lv.${m.lv} ${lvTitle(m.lv)}</div>` : ''}
       ${newM.length || newA.length ? `<div class="kit-toasts">${newM.map(x => `<span class="kit-toast">🎯 ${esc(x.replace(/ \(.*\)/, ''))} <b>+40</b></span>`).join('')}${newA.map(a => `<span class="kit-toast ach">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
     </div>`;
+  }
+
+  /* ---------------- 게임끼리 잇기: 여정 · 연결 보너스 · 다음 게임 ---------------- */
+  function linkOverHtml(ch, jr, bg) {
+    if (!L) return '';
+    let h = '';
+    const tw = p_tierUp; p_tierUp = null;
+    if (tw) for (const q of L.PERKS.filter(x => x.from === opt.game && x.tier >= 0 && tw[0] < x.tier && tw[1] >= x.tier)) { const to = L.info(q.to); h += `<a class="kit-bond on new" href="../${q.to}/"><span class="e">🔓</span><span><small>연결 해금! ${to.emoji} ${esc(to.name)}</small>${esc(q.name)}: ${esc(q.eff)}</span><b>→</b></a>`; }
+    for (const { d, n, have } of bg || []) { const to = L.info(d.to); h += `<a class="kit-bond" href="../${d.to}/"><span class="e">${d.icon}</span><span><small>재료 +${n} (가방 ${have}개)</small>${esc(d.name)} → ${to.emoji} ${esc(to.name)}에서 쓰기</span><b>→</b></a>`; }
+    if (jr && jr.cleared.length) h += `<div class="kit-jr new">🗺️ 여정 ${jr.at}단계 돌파! <b>+${jr.cleared.length * 50} XP</b></div>`;
+    if (ch && ch.n) h += `<div class="kit-chain">🔗 연결 ${ch.n} · 경험치 <b>+${Math.round((ch.mult - 1) * 100)}%</b>${ch.up ? ' (올랐어요!)' : ''}</div>`;
+    const s = L.suggest(opt.game);
+    if (s) {
+      const nb = Math.min(5, ((ch && ch.n) || 0) + 1) * 10;
+      h += `<a class="kit-next" href="../${s.key}/"><span class="e">${s.emoji}</span><span><small>${s.why} · 이어서 하면 경험치 +${nb}%</small>${esc(s.name)}</span><b>→</b></a>`;
+    }
+    return h;
+  }
+  function perkHtml(p) {
+    const fr = L.info(p.from);
+    if (p.id === 'sword') return swordLv > 0 ? `<div class="kit-bond on" id="kit-perk-sword"><span class="e">${p.icon}</span><span><small>🔓 ${fr.emoji} ${esc(fr.name)}에서 강화한 검 +${swordLv}</small>검 +${Math.floor(swordLv / 3)} 강화된 채로 시작</span></div>` : `<a class="kit-bond" id="kit-perk-sword" href="../${p.from}/"><span class="e">${p.icon}</span><span><small>🔗 ${fr.emoji} ${esc(fr.name)}와 연결</small>${esc(p.eff)}</span><b>→</b></a>`;
+    const on = L.perkOn(p.id);
+    return on ? `<div class="kit-bond on"><span class="e">${p.icon}</span><span><small>🔓 ${fr.emoji} ${esc(fr.name)}에서 해금</small>${esc(p.name)}: ${esc(p.eff)}</span></div>`
+      : `<a class="kit-bond" href="../${p.from}/"><span class="e">🔒</span><span><small>${fr.emoji} ${esc(fr.name)}에서 ${L.TI[p.tier]} ${L.TN[p.tier]} 달성하면 해금</small>${esc(p.name)}: ${esc(p.eff)}</span><b>→</b></a>`;
+  }
+  // 시작 화면 위쪽 한 줄: 지금 적용되는 연결만
+  function linkTopHtml() {
+    if (!L) return '';
+    const j = L.journey(), s = L.stage(j.i), b = L.bag(), c = L.chainNow(), bits = [];
+    if (s && s.key === opt.game) bits.push(`🗺️ 여정 ${j.i + 1}단계: ${esc(s.text)}`);
+    for (const d of L.BONDS.filter(x => x.to === opt.game)) { const n = Math.min(d.use, b[d.id] || 0); if (n) bits.push(`${d.icon} ${esc(d.eff(n))}`); }
+    for (const p of L.PERKS.filter(x => x.to === opt.game && x.tier >= 0 && L.perkOn(x.id))) bits.push(`${p.icon} ${esc(p.name)}`);
+    if (c.g && c.g !== opt.game && Date.now() - c.t < L.CHAIN_MS) bits.push(`🔗 연결 +${Math.min(5, c.n + 1) * 10}%`);
+    return bits.length ? `<div class="kit-linktop">${bits.map(x => `<span>${x}</span>`).join('')}</div>` : '';
+  }
+  function linkLobbyHtml() {
+    if (!L) return '';
+    const j = L.journey(), s = L.stage(j.i), c = L.chainNow();
+    let h = '';
+    if (s && s.key === opt.game) h += `<div class="kit-jr">🗺️ 여정 ${j.i + 1}단계 · 이 게임에서 <b>${esc(s.text)}</b> 달성하면 다음 게임으로!</div>`;
+    else if (s) h += `<a class="kit-jr dim" href="../${s.key}/">🗺️ 여정 ${j.i + 1}단계는 ${s.emoji} ${esc(s.name)} · 가기 →</a>`;
+    if (c.n && c.g !== opt.game) h += `<div class="kit-chain">🔗 연결 ${c.n} 이어가는 중 · 여기서 끝내면 경험치 +${Math.min(5, c.n + 1) * 10}%</div>`;
+    else if (c.g && c.g !== opt.game && Date.now() - c.t < L.CHAIN_MS) h += `<div class="kit-chain">🔗 다른 게임에서 왔어요 · 끝내면 연결 보너스 +10%</div>`;
+    const b = L.bag();
+    for (const d of L.BONDS.filter(x => x.to === opt.game)) { const n = Math.min(d.use, b[d.id] || 0), fr = L.info(d.from); h += n ? `<div class="kit-bond on"><span class="e">${d.icon}</span><span><small>🔗 ${fr.emoji} ${esc(fr.name)}에서 가져온 재료 ${n}개</small>이번 판 ${esc(d.eff(n))}</span></div>` : `<a class="kit-bond" href="../${d.from}/"><span class="e">${d.icon}</span><span><small>🔗 연결 재료 없음</small>${fr.emoji} ${esc(fr.name)}에서 ${esc(d.name)}을(를) 모으면 ${esc(d.eff(1))}씩</span><b>→</b></a>`; }
+    for (const d of L.BONDS.filter(x => x.from === opt.game)) { const to = L.info(d.to); h += `<div class="kit-bond out"><span class="e">${d.icon}</span><span><small>이 게임에서 '${esc(d.key)}' ${d.per}번마다</small>${esc(d.name)} → ${to.emoji} ${esc(to.name)} (가방 ${b[d.id] || 0}/9)</span></div>`; }
+    for (const p of L.PERKS.filter(x => x.to === opt.game)) h += perkHtml(p);
+    for (const p of L.PERKS.filter(x => x.from === opt.game && x.tier >= 0)) { const to = L.info(p.to), on = L.perkOn(p.id); h += `<div class="kit-bond out ${on ? 'on' : ''}"><span class="e">${p.icon}</span><span><small>${on ? '🔓 해금함' : `🔒 이 게임에서 ${L.TI[p.tier]} ${L.TN[p.tier]} 달성하면`}</small>${to.emoji} ${esc(to.name)}: ${esc(p.eff)}</span></div>`; }
+    return h ? `<div class="kit-linkbar">${h}</div>` : '';
   }
   /* ---------------- 결과 창 ---------------- */
   async function over(score, note, extra) {
@@ -717,7 +772,7 @@
   }
 
   window.Kit = {
-    count, boost,
+    count, boost, link, perk, sword,
     setup, stat, over, beep, sfx, tone, noise, vibrate, fmt: v => fmt(v), best, canvas, loop, wait, dark, keys, esc,
     pop, confetti, shake, flash, draw, rand, pick, clamp, lerp, shuffle,
     get paused() { return paused; }, get playing() { return playing; }, pause, restart: () => begin(),

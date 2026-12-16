@@ -51,6 +51,7 @@ html[data-theme=dark] #ticket{background:#1c1917}
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
+<script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
 const LEN = 90;
@@ -67,7 +68,7 @@ function start() {
     <div id="say"></div>
     <div id="pantry">${KEYS.map((k, i) => `<button data-k="${k}" aria-label="${ING[k][1]}">${ING[k][0]}<small>${ING[k][1]}</small></button>`).join('')}<button id="trash" aria-label="버리기">🗑️<small>버리기</small></button></div></div>`;
   $('pantry').onpointerdown = e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); b.id === 'trash' ? trash() : add(b.dataset.k); };
-  score = 0; served = 0; alive = true; left = LEN + (Kit.boost('plus') ? 10 : 0); combo = 0; best = 0; lowTick = 99; mistakes = 0; wait = false;
+  score = 0; served = 0; alive = true; left = LEN + (Kit.boost('plus') ? 10 : 0) + Kit.link('fish') * 2; combo = 0; best = 0; lowTick = 99; mistakes = 0; wait = false;
   Kit.stat('돈', '0원');
   next();
   Kit.loop(step);

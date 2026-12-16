@@ -9,6 +9,7 @@
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
+<script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
 const D = Kit.draw, LANES = 4, COLS = ['#ef4444', '#3b82f6', '#22c55e', '#a855f7', '#f59e0b', '#ec4899', '#14b8a6'];
@@ -17,7 +18,7 @@ const road = () => { const w = Math.min(g.W * .86, 400); return { x: (g.W - w) /
 const laneX = i => road().x + road().lw * (i + .5);
 function start() {
   g = Kit.canvas('레이싱, 왼쪽 오른쪽 눌러 차선 바꾸기');
-  lane = 1; carX = laneX(1); tilt = 0; cars = []; coins = []; dist = 0; speed = 6; nextAt = 30; alive = true; stripe = 0; near = 0; coinN = 0; nitroT = 0; nitro = Kit.boost('plus') ? 100 : 0; smoke = [];
+  lane = 1; carX = laneX(1); tilt = 0; cars = []; coins = []; dist = 0; speed = 6; nextAt = 30; alive = true; stripe = 0; near = 0; coinN = 0; nitroT = 0; nitro = Kit.boost('plus') ? 100 : Kit.perk('legs') ? 40 : 0; smoke = [];
   trees = Array.from({ length: 14 }, (_, i) => ({ side: i % 2, y: i * 90, k: Math.random() }));
   let sx = null;
   g.cv.onpointerdown = e => { sx = g.pos(e).x; };

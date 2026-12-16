@@ -26,6 +26,7 @@
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
+<script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
 // 스테이지마다 카드가 늘어남(3×4 → 4×4 → 4×5 → 5×6 …). 제한 시간 안에 모두 맞추면 남은 시간이 점수에 더해짐.
@@ -55,7 +56,7 @@ function build() {
   document.getElementById('msg').textContent = `${stage + 1}단계 · 잘 봐 두세요! (${n}쌍)`;
   Kit.stat('단계', stage + 1);
   lock = 'peek'; endAt = 0;
-  Kit.wait(1200 + n * 90, () => {
+  Kit.wait(1200 + n * 90 + (Kit.perk('peek') ? 1000 : 0), () => {
     grid.querySelectorAll('.c').forEach(x => x.classList.remove('up')); Kit.sfx('whoosh');
     lock = false; endAt = performance.now() + full;
     document.getElementById('msg').textContent = `${stage + 1}단계 · 같은 그림 두 장을 찾아요`;

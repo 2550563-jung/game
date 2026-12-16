@@ -30,6 +30,7 @@
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
+<script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
 // 단어 사전 (자주 쓰는 명사 약 800개). 컴퓨터도 이 안에서만 고르고, 내 단어도 이 사전에 있어야 인정돼요.
@@ -53,7 +54,7 @@ const mark = w => Kit.esc(w.slice(0, -1)) + '<em>' + Kit.esc(w.slice(-1)) + '</e
 const canFollow = ch => alts(ch).some(a => (by[a] || []).some(w => !used.has(w)));
 function start() {
   document.getElementById('stage').innerHTML = '<div id="wrap"><div id="log"></div><div id="need"></div><div id="bar"><i></i></div><form id="form"><input id="in" autocomplete="off" placeholder="단어 입력" enterkeyhint="send"><button class="kit-btn sub" type="button" id="hint">💡</button><button class="kit-btn">보내기</button></form></div>';
-  used = new Set(); score = 0; words = 0; combo = 0; wins = 0; lives = 2; hints = Kit.boost('plus') ? 5 : 2;
+  used = new Set(); score = 0; words = 0; combo = 0; wins = 0; lives = 2; hints = (Kit.boost('plus') ? 5 : 2) + Kit.link('memo');
   $('form').onsubmit = e => { e.preventDefault(); play($('in').value.trim()); };
   $('in').onkeydown = e => e.stopPropagation();
   $('hint').onclick = hint;
@@ -73,7 +74,7 @@ function aiSay(w) {
   need = w.slice(-1);
   const a = alts(need);
   $('need').innerHTML = '<b>' + a.join('</b> 또는 <b>') + '</b> (으)로 시작하는 단어';
-  full = Math.max(7000, 15000 - words * 400); deadline = performance.now() + full;
+  full = Math.max(7000, 15000 - words * 400) + (Kit.perk('keys') ? 2000 : 0); deadline = performance.now() + full;
   $('in').value = ''; $('in').focus();
   Kit.sfx('pop', 2);
 }

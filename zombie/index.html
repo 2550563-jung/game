@@ -18,6 +18,7 @@
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
+<script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
 const D = Kit.draw;
@@ -31,8 +32,8 @@ let g, zs, shots, goo, wave, left, spawnAt, score, kills, dmg, wall, wallMax, tu
 function start() {
   g = Kit.canvas('좀비 방어선');
   document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="pick" hidden></div>');
-  zs = []; shots = []; goo = []; blood = []; wave = 0; score = 0; kills = 0; dmg = 1; crit = 0; spread = 0; slowT = 0; slowCD = 0;
-  wallMax = Kit.boost('plus') ? 150 : 100; wall = wallMax; turrets = 0; turretAt = 0; alive = true; pausedPick = false; aimA = -Math.PI / 2; flashT = 0;
+  zs = []; shots = []; goo = []; blood = []; wave = 0; score = 0; kills = 0; dmg = 1; crit = Kit.link('ammo') * .04; spread = 0; slowT = 0; slowCD = 0;
+  wallMax = Kit.boost('plus') ? 150 : 100; wall = wallMax; turrets = Kit.perk('turret') ? 1 : 0; turretAt = 0; alive = true; pausedPick = false; aimA = -Math.PI / 2; flashT = 0;
   g.cv.onpointerdown = shoot;
   nextWave();
   Kit.loop(step);

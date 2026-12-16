@@ -18,6 +18,7 @@ html[data-theme=dark] #pad button{background:linear-gradient(#2c2458,#1d1740);co
 <body>
 <main id="stage"></main>
 <script src="../hub.js"></script>
+<script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
 const LEN = 90, D = { U: [0, -1, 1, 4], R: [1, 0, 2, 8], D: [0, 1, 4, 1], L: [-1, 0, 8, 2] };
@@ -31,7 +32,7 @@ function start() {
   document.getElementById('hint').onclick = useHint;
   g.cv.onpointerdown = e => touch = g.pos(e);
   g.cv.onpointerup = e => { if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) > 18) go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); };
-  solved = 0; eaten = 0; usedHint = false; alive = true; left = LEN; hints = Kit.boost('plus') ? 4 : 2; lastTick = 99; facing = 1;
+  solved = 0; eaten = 0; usedHint = false; alive = true; left = LEN; hints = (Kit.boost('plus') ? 4 : 2) + (Kit.perk('map') ? 1 : 0); lastTick = 99; facing = 1;
   Kit.stat('탈출', 0); Kit.stat('🧀', 0); document.getElementById('hint').textContent = '💡 힌트 ' + hints;
   make();
   Kit.loop(step);
