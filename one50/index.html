@@ -21,6 +21,9 @@
 #grid button.x{animation:nx .25s}
 @keyframes nin{from{transform:rotateY(90deg)}}
 @keyframes nx{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+:root[data-map=forest] #grid button.a{background:linear-gradient(135deg,#4ade80,#15803d)}:root[data-map=forest] #grid button.b{background:linear-gradient(135deg,#facc15,#a16207)}
+:root[data-map=sunset] #grid button.a{background:linear-gradient(135deg,#fb923c,#c2410c)}:root[data-map=sunset] #grid button.b{background:linear-gradient(135deg,#a78bfa,#6d28d9)}
+:root[data-map=mono] #grid button.a{background:linear-gradient(135deg,#71717a,#27272a)}:root[data-map=mono] #grid button.b{background:linear-gradient(135deg,#e4e4e7,#71717a)}
 </style>
 </head>
 <body>
@@ -65,7 +68,12 @@ function finish() {
   Kit.count('빠른 기록', cs <= 3500 ? 1 : 0);
   Kit.wait(700, () => Kit.over(cs, `${(ms / 1000).toFixed(2)}초 · 실수 ${mist}번 (+${mist}초)`, { stats: splits.map((s, i) => [`${(i + 1) * 10}까지`, (s / 1000).toFixed(1) + '초']) }));
 }
-Kit.setup({ game: 'one50', title: '1부터 50까지', emoji: '🔢', unit: '', lowBetter: true, pausable: false,
+Kit.setup({ maps: [
+    { id: 'sea', name: '파랑·분홍', icon: '🔵', color: '#2563eb', desc: '기본 색' },
+    { id: 'forest', name: '초록·노랑', icon: '🟢', color: '#15803d', desc: '숲 색 테마' },
+    { id: 'sunset', name: '주황·보라', icon: '🟠', color: '#c2410c', desc: '노을 색 테마' },
+    { id: 'mono', name: '회색 (어려움)', icon: '⚫', color: '#27272a', desc: '앞뒤 색 차이가 적어요' },
+  ], game: 'one50', title: '1부터 50까지', emoji: '🔢', unit: '', lowBetter: true, pausable: false,
   help: '1부터 50까지 순서대로 빠르게 눌러요. 1~25를 누르면 그 자리에 26~50이 나와요. 틀리게 누르면 1초가 더해져요. 기록은 1/100초 단위(3000 = 30초)예요.',
   tips: ['첫 번째 숫자를 누르는 순간부터 시간이 가요', '다음 숫자를 미리 눈으로 찾아 두면 빨라져요', '파란 칸 = 1~25, 분홍 칸 = 26~50', '틀리면 +1초!'],
   missions: [
