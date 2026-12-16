@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>주차장 탈출</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:10px}
+#info{display:flex;gap:10px;font-size:clamp(15px,4.2vw,19px);align-items:center}
+#info b{color:var(--accent)}
+#board{--s:calc(min(88vw,58vh,440px) / 6);position:relative;width:calc(var(--s) * 6);height:calc(var(--s) * 6);border-radius:18px;background:
+  repeating-linear-gradient(90deg,#ffffff14 0 2px,transparent 2px var(--s)),repeating-linear-gradient(0deg,#ffffff14 0 2px,transparent 2px var(--s)),linear-gradient(#475569,#334155);
+  box-shadow:0 0 0 calc(var(--s) * .18) #94a3b8,0 0 0 calc(var(--s) * .24) #64748b,0 16px 40px #0006;touch-action:none}
+#exit{position:absolute;left:100%;top:calc(var(--s) * 2);width:calc(var(--s) * .3);height:var(--s);background:#334155;display:grid;place-items:center;color:#facc15;font-size:calc(var(--s) * .4);z-index:1}
+#exit::after{content:'▶';animation:ex 1s infinite}
+@keyframes ex{50%{transform:translateX(4px);opacity:.5}}
+.car{position:absolute;border-radius:calc(var(--s) * .22);cursor:grab;touch-action:none;transition:left .12s,top .12s,transform .1s;box-shadow:inset 0 -6px 0 #0003,0 5px 10px #0005;z-index:2}
+.car.drag{transition:none;z-index:5;transform:scale(1.03);cursor:grabbing}
+.car::before{content:'';position:absolute;background:#bfdbfecc;border-radius:calc(var(--s) * .1);box-shadow:inset 0 0 0 2px #0002}
+.car.h::before{left:22%;right:22%;top:16%;bottom:16%;background:linear-gradient(90deg,#bfdbfe 0 22%,transparent 22% 70%,#bfdbfe 70%)}
+.car.v::before{top:22%;bottom:22%;left:16%;right:16%;background:linear-gradient(#bfdbfe 0 22%,transparent 22% 70%,#bfdbfe 70%)}
+.car::after{content:'';position:absolute;width:calc(var(--s) * .14);height:calc(var(--s) * .14);border-radius:50%;background:#fde68a;box-shadow:0 0 6px #fde68a}
+.car.h::after{right:6%;top:14%;box-shadow:0 calc(var(--s) * .5) 0 #fde68a,0 0 8px #fde68a}
+.car.v::after{bottom:6%;left:14%;box-shadow:calc(var(--s) * .5) 0 0 #fde68a,0 0 8px #fde68a}
+.car.hero{background:linear-gradient(135deg,#f87171,#dc2626)!important;box-shadow:inset 0 -6px 0 #0003,0 0 18px #ef444499,0 5px 10px #0005}
+.car.hint{animation:hn .5s 4}
+@keyframes hn{50%{filter:brightness(1.6);transform:scale(1.06)}}
+.car.out{transition:left .6s cubic-bezier(.5,0,.8,.4)!important}
+#btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#btns .kit-btn{min-height:46px;font-size:16px;padding:0 14px}
+#sel{position:absolute;inset:0;z-index:10;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px;overflow:auto}
+#sel h2{font-weight:400;margin:4px 0 0}
+#sel .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:min(94vw,440px)}
+#sel .grid button{aspect-ratio:1;border:0;border-radius:14px;background:var(--card);color:var(--fg);font-family:Jua,sans-serif;font-size:20px;box-shadow:0 3px 0 var(--line),inset 0 0 0 2px var(--line);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+#sel .grid button small{font-size:11px;letter-spacing:-1px}
+#sel .grid button.lock{opacity:.35;pointer-events:none}
+#sel .grid button.now{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+#sel .grid button.hard{box-shadow:0 3px 0 #f9731688,inset 0 0 0 2px #f97316}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../link.js"></script>
+<script src="../kit.js"></script>
+<script>
+// 단계: [판 36칸 문자열, 최소 이동 수] — 컴퓨터로 모두 풀 수 있는지 확인하고 어려운 순서로 줄 세운 40단계
+const LV = [[".........FCEAA.FCE...GG....BB.DD....", 3], ["...IIIBB.CCCAA...JFFFDDJ..HHEE...GG.", 3], ["..HHH.EJFFI.EJAAIGEB.DDG.B.....CC...", 3], [".E..D..EFFD.AA..D....GG....BB....CC.", 4], ["J.HHH.J.IIKF.AAGKF...G..E...BBECCDD.", 4], ["..EE...BBGCCAA.GFH.DDDFHIJ...HIJ....", 4], ["I..KKJI.GGGJAAC..JDEC.BBDEFF...E..HH", 5], [".F.II..FJJKKAA..D.H...D.HBBEE.CC.GGG", 5], ["HHKLLLB.KJJIB.EAAI.DE.CC.DFFMMNN.GG.", 5], [".DIBB.LDI.F.LAA.F.JHGGG.JH..KKJEECC.", 6], ["........G.HHAAG.JD.CCCJD.BBIIFKKEE.F", 6], ["...C...HHCIBAAEGIBFFEG...JJG....DD..", 6], ["KGGC..K.FCEEAAF..JDDDHHJ...III..BB..", 6], ["...DDBEEHHFB.AA.FBJ.CCIIJ...KK....GG", 7], [".HMMGG.HFFFLEAA.DLE...DJ...BBJCCIIKK", 7], ["..I.EE..ICCC.BAAJF.BKKJF.....HGG.DDH", 8], ["KK.BBB..GG..AAD.CIJHD.CIJH..CIJHFFEE", 8], ["..GGGJ..BBBJE.AACFEIIICF...HDD...H..", 8], [".L.GKK.LEGDDAAEGJI..CCJI.HHH.B..FF.B", 9], ["D..GGIDBB.HIAAE.HIJ.E.KKJMLL...MFFCC", 9], ["NGGGJJNDD.BLK.AABLKF.HH.KF.CCIMMEE.I", 10], ["CGGHFFCD.H.BCDAAIB.JJ.I.....E.....E.", 10], [".EELKK...LDD.BAACG.B..CG.BJ.FIHHJ.FI", 10], [".BII...BJHH.AAJ..D..JCCDFFKKE..GG.E.", 11], ["....H.E..IH.EAAIH.EDDCC.FBJJJ.FB.GG.", 11], [".JJ.IIMMEELHGAAFLHG.BFLD..BCCD.KKNN.", 13], [".I.BHH.IDBNNAADBGEF.KKGEFCCC.JLL.MMJ", 13], ["..GJCCH.GJ..HAAJ...BEEFF.BDDK..II.K.", 14], ["CMFFGGCMIII.CAADB.N..DBJN.LHHJKKLEEE", 14], ["J.....JEEDDHAACFLH.BCFL..BGGG.KKIII.", 15], [".GKKH..GF.HJAAFC.J..ICEE..IC.D..IBBD", 15], ["GIDDJJGI..L.KAABL.KMMBFFHH.EEN..CCCN", 15], [".EE.F..GIIFHKGCAAHKMCB.H.M.BDD.JJJLL", 16], ["IIIEEMG.FF.MGAAJCDHHBJCDLLB.C...BKK.", 16], ["HHM..FEEM..FCJAA.FCJ.K..DGGKIIDLLBBB", 17], ["EEEJ..I..JB.I.AABHCFFFBHC.DGG...D.KK", 18], ["GIIMMBGEEEJBFAAHJBF..HKKFD.CC..DLL..", 19], ["..HJMMBBHJD.GAACD.G..CFFG.LIIKEEL..K", 21], [".GGI..DDDI.KAAJH.KLLJH..E.CCFFE.BBMM", 23], ["D.BBBIDEEK.IAAJK..FFJCCG.NMMHG.NLLH.", 23]];
+const N = 6, COL = { B: '#3b82f6', C: '#22c55e', D: '#f59e0b', E: '#a855f7', F: '#06b6d4', G: '#ec4899', H: '#84cc16', I: '#f97316', J: '#14b8a6', K: '#6366f1', L: '#eab308', M: '#0ea5e9', N: '#d946ef', O: '#65a30d', P: '#fb7185' };
+let lv, b, hist, moves, hintUsed, hints, cars, done, stars;
+const S = () => { try { return JSON.parse(localStorage.getItem('park:stars')) || {}; } catch (e) { return {}; } };
+const total = () => Object.values(S()).reduce((a, c) => a + c, 0);
+function carsOf(b) { const o = {}; for (let i = 0; i < 36; i++) { const c = b[i]; if (c === '.') continue; if (!o[c]) o[c] = [i, 0, b[i + 1] === c && (i % N) < N - 1]; o[c][1]++; } return o; }
+function nexts(b) {
+  const res = [], cs = carsOf(b);
+  for (const c in cs) { const [s, l, h] = cs[c], r = s / N | 0, col = s % N, step = h ? 1 : N;
+    for (const d of [-1, 1]) for (let k = 1; ; k++) {
+      let cell; if (h) { const nc = d < 0 ? col - k : col + l - 1 + k; if (nc < 0 || nc >= N) break; cell = r * N + nc; } else { const nr = d < 0 ? r - k : r + l - 1 + k; if (nr < 0 || nr >= N) break; cell = nr * N + col; }
+      if (b[cell] !== '.') break;
+      const nb = b.split(''); for (let i = 0; i < l; i++) nb[s + i * step] = '.'; const ns = s + d * k * step; for (let i = 0; i < l; i++) nb[ns + i * step] = c; res.push([nb.join(''), c, d * k]);
+    } }
+  return res;
+}
+function free(b) { const [s, l] = carsOf(b).A; const r = s / N | 0; for (let c = s % N + l; c < N; c++) if (b[r * N + c] !== '.') return false; return true; }
+function solveFirst(b0) {
+  if (free(b0)) return null;
+  const prev = new Map([[b0, null]]), q = [b0];
+  for (let i = 0; i < q.length && i < 200000; i++) for (const [nb, c, d] of nexts(q[i])) {
+    if (prev.has(nb)) continue; prev.set(nb, [q[i], c, d]);
+    if (free(nb)) { let x = nb, m; while (prev.get(x)[0] !== b0) x = prev.get(x)[0]; m = prev.get(x); return [m[1], m[2]]; }
+    q.push(nb);
+  }
+  return null;
+}
+function start() {
+  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="info"></div><div id="board"><div id="exit"></div></div><div id="btns"><button class="kit-btn sub" id="undo">↩️ 되돌리기</button><button class="kit-btn sub" id="reset">🔄 처음부터</button><button class="kit-btn sub" id="hintb"></button><button class="kit-btn sub" id="list">📋 단계</button></div></div>';
+  hints = (Kit.boost('plus') ? 3 : 0) + 3;
+  document.getElementById('undo').onclick = () => { if (hist.length && !done) { b = hist.pop(); moves--; Kit.sfx('click'); paint(); } };
+  document.getElementById('reset').onclick = () => { if (!done) { load(lv); Kit.sfx('whoosh'); } };
+  document.getElementById('hintb').onclick = hint;
+  document.getElementById('list').onclick = select;
+  select();
+}
+function select() {
+  const st = S(), open = Math.min(LV.length - 1, Object.keys(st).length ? Math.max(...Object.keys(st).map(Number)) + 1 : 0);
+  const now = [...Array(LV.length).keys()].find(i => !st[i]) ?? open;
+  const d = document.createElement('div'); d.id = 'sel';
+  d.innerHTML = `<h2>🅿️ 단계 고르기</h2><p class="kit-sub">별 ${total()} / ${LV.length * 3} · 최소 이동으로 깨면 ⭐⭐⭐</p>
+    <button class="kit-btn" id="gonext">▶ ${now + 1}단계 하기</button>
+    <div class="grid">${LV.map((l, i) => `<button data-i="${i}" class="${i > open ? 'lock' : ''} ${i === now ? 'now' : ''} ${l[1] >= 13 ? 'hard' : ''}">${i > open ? '🔒' : i + 1}<small>${st[i] ? '⭐'.repeat(st[i]) : i > open ? '' : '·'}</small></button>`).join('')}</div>`;
+  document.getElementById('stage').append(d);
+  d.querySelector('#gonext').onclick = () => { d.remove(); load(now); };
+  d.querySelector('.grid').onclick = e => { const x = e.target.closest('button[data-i]'); if (x) { d.remove(); load(+x.dataset.i); } };
+}
+function load(i) {
+  lv = i; b = LV[i][0]; hist = []; moves = 0; hintUsed = false; done = false;
+  const bd = document.getElementById('board'); bd.querySelectorAll('.car').forEach(x => x.remove()); cars = {};
+  const cs = carsOf(b);
+  for (const c in cs) {
+    const [s, l, h] = cs[c], el = document.createElement('div');
+    el.className = 'car ' + (h ? 'h' : 'v') + (c === 'A' ? ' hero' : ''); el.dataset.c = c;
+    el.style.background = `linear-gradient(135deg,${COL[c] || '#94a3b8'},color-mix(in srgb,${COL[c] || '#94a3b8'} 70%,#000))`;
+    el.style.width = `calc(var(--s) * ${h ? l : 1} - 8px)`; el.style.height = `calc(var(--s) * ${h ? 1 : l} - 8px)`;
+    bd.append(el); cars[c] = el; drag(el, c);
+  }
+  Kit.stat('단계', i + 1); paint();
+}
+function paint() {
+  const cs = carsOf(b);
+  for (const c in cs) { const [s] = cs[c], el = cars[c]; el.style.left = `calc(var(--s) * ${s % N} + 4px)`; el.style.top = `calc(var(--s) * ${s / N | 0} + 4px)`; }
+  const best = LV[lv][1];
+  document.getElementById('info').innerHTML = `${lv + 1}단계 · 이동 <b>${moves}</b> · 최소 ${best}번${LV[lv][1] >= 13 ? ' · 🔥 어려움' : ''}`;
+  document.getElementById('hintb').textContent = '💡 힌트 ' + hints;
+  Kit.stat('이동', moves);
+}
+function drag(el, c) {
+  el.onpointerdown = e => {
+    if (done || !Kit.playing) return;
+    e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('drag'); Kit.sfx('tap');
+    const cs = carsOf(b), [s, l, h] = cs[c], r = s / N | 0, col = s % N, sz = document.getElementById('board').clientWidth / N;
+    let lo = 0, hi = 0;
+    if (h) { while (col + lo - 1 >= 0 && b[r * N + col + lo - 1] === '.') lo--; while (col + l + hi < N && b[r * N + col + l + hi] === '.') hi++; }
+    else { while (r + lo - 1 >= 0 && b[(r + lo - 1) * N + col] === '.') lo--; while (r + l + hi < N && b[(r + l + hi) * N + col] === '.') hi++; }
+    const p0 = h ? e.clientX : e.clientY, base = h ? el.offsetLeft : el.offsetTop;
+    let k = 0;
+    el.onpointermove = ev => { const dpx = Math.max(lo * sz, Math.min(hi * sz, (h ? ev.clientX : ev.clientY) - p0)); el.style[h ? 'left' : 'top'] = base + dpx + 'px'; const nk = Math.round(dpx / sz); if (nk !== k) { k = nk; Kit.sfx('click'); } };
+    el.onpointerup = el.onpointercancel = () => {
+      el.onpointermove = el.onpointerup = el.onpointercancel = null; el.classList.remove('drag');
+      if (k) {
+        hist.push(b); moves++;
+        const nb = b.split(''), step = h ? 1 : N; for (let i = 0; i < l; i++) nb[s + i * step] = '.'; for (let i = 0; i < l; i++) nb[s + (k + i) * step] = c; b = nb.join('');
+        Kit.sfx('pop', 1); Kit.count('이동', 1);
+      }
+      paint(); if (free(b)) win();
+    };
+  };
+}
+function hint() {
+  if (done || !Kit.playing) return;
+  if (hints <= 0) { Kit.pop('힌트를 다 썼어요', innerWidth / 2, innerHeight * .3, '#f87171'); return; }
+  const m = solveFirst(b); if (!m) return;
+  hints--; hintUsed = true; paint(); Kit.sfx('power');
+  const el = cars[m[0]]; el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint');
+  const h = el.classList.contains('h'), arrow = h ? (m[1] > 0 ? '→' : '←') : (m[1] > 0 ? '↓' : '↑'), r = el.getBoundingClientRect();
+  Kit.pop(arrow + ' ' + Math.abs(m[1]) + '칸', r.left + r.width / 2, r.top + r.height / 2, '#facc15', 30);
+}
+function win() {
+  done = true;
+  const best = LV[lv][1], st = S();
+  stars = moves <= best ? 3 : moves <= best + Math.max(3, best * .4 | 0) ? 2 : 1;
+  if (hintUsed) stars = Math.min(stars, 2);
+  const first = !st[lv];
+  st[lv] = Math.max(st[lv] || 0, stars); localStorage.setItem('park:stars', JSON.stringify(st));
+  const el = cars.A; el.classList.add('out'); el.style.left = 'calc(var(--s) * 7.5)';
+  Kit.sfx('win'); Kit.confetti(stars * 30);
+  Kit.count('깬 단계', 1); if (stars === 3) Kit.count('별 3개', 1); if (!hintUsed) Kit.count('힌트 없이', 1); Kit.count('최고 단계', lv + 1, 'max');
+  Kit.wait(900, () => Kit.over(total(), `${lv + 1}단계 클리어 ${'⭐'.repeat(stars)} · ${moves}번 (최소 ${best}번)${first ? '' : ' · 다시 깸'}`, { stats: [['이번 이동', moves + '번'], ['최소 이동', best + '번'], ['모은 별', total() + '/' + LV.length * 3]] }));
+}
+Kit.setup({ game: 'park', title: '주차장 탈출', emoji: '🅿️', unit: '별', pausable: false, versus: false,
+  help: '차들을 앞뒤로 밀어서 길을 비우고, 빨간 차를 오른쪽 출구로 빼내요. 차는 놓인 방향으로만 움직여요. 40단계, 적게 움직일수록 별이 많아요. 점수는 모은 별 수예요.',
+  tips: ['차를 누른 채 앞뒤로 끌어요', '최소 이동 수만큼에 깨면 ⭐⭐⭐ · 힌트를 쓰면 최대 ⭐⭐', '💡 힌트는 다음에 움직일 차와 방향을 알려 줘요', '↩️ 되돌리기는 이동 수도 같이 돌아가요', '🔥 표시는 어려운 단계'],
+  missions: [
+    { key: '깬 단계', need: 3, sum: true, text: '오늘 3단계 깨기' },
+    { key: '별 3개', need: 2, sum: true, text: '⭐⭐⭐로 2단계 깨기' },
+    { key: '최고 단계', need: 15, text: '15단계 이상 깨기' },
+  ],
+  onStart: start });
+</script>
+</body>
+</html>
