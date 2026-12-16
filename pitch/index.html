@@ -97,7 +97,7 @@ function answer(n, el) {
   });
 }
 addEventListener('keydown', e => { const m = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11 }[e.key]; if (m !== undefined && document.getElementById('piano')) { const k = document.querySelector(`#piano [data-n="${m}"]`); if (k && !k.classList.contains('off')) answer(m, k); } else if (e.key === 'r' && document.getElementById('play')) document.getElementById('play').click(); });
-Kit.setup({ game: 'pitch', title: '절대음감 테스트', emoji: '🎹', unit: '점', pausable: false,
+Kit.setup({ game: 'pitch', title: '절대음감 테스트', emoji: '🎹', unit: '점', pausable: false, bgm: false,
   help: '들려주는 음 하나를 듣고 건반에서 같은 음을 골라요. 기준음 없이 맞히는 진짜 절대음감 테스트예요. 소리를 켜고 하세요!',
   tips: ['12문제: 흰 건반 → 반음 포함 → 높이가 바뀌는 음', '정답 10점 + 연속 보너스, 반음 차이는 3점', '🔊 버튼으로 다시 듣기 (2번, 쓰면 점수 감소)', '키보드: A W S E D F T G Y H U J (도~시), R 다시 듣기'],
   missions: [

@@ -208,3 +208,7 @@ button{font:inherit}
 .kit-meta-over .kit-bond,.kit-meta-over .kit-chain,.kit-meta-over .kit-jr{margin-top:6px}
 .kit-linktop{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}
 .kit-linktop span{font-size:13px;padding:4px 9px;border-radius:999px;background:color-mix(in srgb,#14b8a6 18%,transparent);border:1px solid #14b8a655;white-space:nowrap}
+.kit-next,.kit-next *{color:#fff!important}
+.kit-next span:not(.e){font-size:16px}
+.kit-next small{opacity:.85!important}
+.kit-meta-over .kit-bond *,.kit-meta-over .kit-chain{color:var(--fg)}

@@ -110,6 +110,44 @@
     const b = document.getElementById('kit-mute'); if (b) { b.innerHTML = m ? ICON.off : ICON.on; b.classList.toggle('kit-off', m); b.setAttribute('aria-label', m ? '소리 켜기' : '소리 끄기'); }
   }
 
+
+  /* ---------------- 배경음악: 게임 종류마다 다른 분위기, 작게 반복 ---------------- */
+  let bgmOn = ls.get('kit-bgm') !== '0', bgmT = null, bgmNext = 0, bgmStep = 0, bgmStart = 0;
+  const STYLES = {
+    action: { bpm: 138, root: 220, minor: 1, prog: [0, 8, 3, 10], kick: 1, hat: 1, lead: 1 },
+    gun: { bpm: 112, root: 196, minor: 1, prog: [0, 5, 7, 0], kick: 1, hat: 1, lead: 0 },
+    puzzle: { bpm: 92, root: 261.6, minor: 0, prog: [0, 9, 5, 7], kick: 0, hat: 0, lead: 0 },
+    word: { bpm: 104, root: 293.7, minor: 0, prog: [0, 5, 9, 7], kick: 0, hat: 1, lead: 0 },
+    build: { bpm: 96, root: 246.9, minor: 0, prog: [0, 7, 9, 5], kick: 0, hat: 0, lead: 0 },
+  };
+  function bgmNote(f, t, dur, type, vol) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function bgmTick() {
+    if (!ac || muted || !bgmOn || !playing || paused || !opt) return;
+    const info = L && L.info(opt.game), S = STYLES[opt.bgm || (info && info.cat)] || STYLES.puzzle;
+    const e8 = 60 / S.bpm / 2, now = ac.currentTime;
+    if (bgmNext < now) bgmNext = now + 0.05;
+    // 1분이 지나면 조금 더 신나게(리드 멜로디 추가)
+    const hot = S.lead || (performance.now() - bgmStart > 60000);
+    while (bgmNext < now + 0.25) {
+      const i = bgmStep % 8, bar = (bgmStep / 8 | 0) % S.prog.length, r = S.root * Math.pow(2, S.prog[bar] / 12);
+      const third = S.minor ? ([0, 3, 7].includes(S.prog[bar]) ? 3 : 4) : ([0, 5, 7].includes(S.prog[bar]) ? 4 : 3);
+      const tones = [1, Math.pow(2, third / 12), Math.pow(2, 7 / 12), 2];
+      if (i === 0 || i === 4) bgmNote(r / 2, bgmNext, e8 * 1.8, 'sine', 0.09);
+      if (i === 6) bgmNote(r / 2 * Math.pow(2, 7 / 12), bgmNext, e8 * .9, 'sine', 0.06);
+      bgmNote(r * tones[[0, 1, 2, 1, 3, 1, 2, 1][i]], bgmNext, e8 * .9, 'triangle', 0.022);
+      if (S.kick && (i === 0 || i === 4)) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(130, bgmNext); o.frequency.exponentialRampToValueAtTime(40, bgmNext + 0.12); g.gain.setValueAtTime(0.13, bgmNext); g.gain.exponentialRampToValueAtTime(0.0001, bgmNext + 0.15); o.connect(g).connect(master); o.start(bgmNext); o.stop(bgmNext + 0.16); }
+      if (S.hat && i % 2) noise(30, 0.018, 9000, (bgmNext - now) * 1000, 0.5);
+      if (hot && (i === 0 || i === 3 || i === 6) && (bgmStep / 8 | 0) % 2) bgmNote(r * 2 * tones[[0, 2, 1][[0, 3, 6].indexOf(i)]], bgmNext, e8 * 1.4, 'square', 0.012);
+      bgmNext += e8; bgmStep++;
+    }
+  }
+  function bgmRun() { if (!bgmT) bgmT = setInterval(bgmTick, 90); bgmStep = 0; bgmNext = 0; bgmStart = performance.now(); }
+  function setBgm(v) { bgmOn = v; ls.set('kit-bgm', v ? '1' : '0'); const b = document.getElementById('kit-bgm'); if (b) { b.classList.toggle('kit-off', !v); b.setAttribute('aria-label', v ? '음악 끄기' : '음악 켜기'); } }
   /* ---------------- 화면 틀 ---------------- */
   const ICON = {"back": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>', "on": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>', "off": '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>', "pause": '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>'};
   let playing = false, paused = false;
@@ -122,6 +160,7 @@
     top.innerHTML = `<a class="kit-ib" href="../" aria-label="게임 목록으로">${ICON.back}</a>
       <img class="kit-ico" src="../icons/${esc(o.game)}.svg" alt=""><h1>${esc(o.title)}</h1>
       <div class="kit-stat" id="kit-stat"></div>
+      ${o.bgm === false ? '' : '<button class="kit-ib" id="kit-bgm" aria-label="음악">🎵</button>'}
       <button class="kit-ib" id="kit-mute" aria-label="소리"></button>
       ${o.pausable === false ? '' : '<button class="kit-ib" id="kit-pause" aria-label="일시정지" hidden>' + ICON.pause + '</button>'}`;
     document.body.prepend(top);
@@ -131,6 +170,7 @@
     const bg = document.createElement('div'); bg.className = 'kit-bgfx'; document.body.prepend(bg);
     setMute(muted);
     document.getElementById('kit-mute').onclick = () => { audio(); setMute(!muted); };
+    { const bb = document.getElementById('kit-bgm'); if (bb) { setBgm(bgmOn); bb.onclick = () => { audio(); setBgm(!bgmOn); }; } }
     const pb = document.getElementById('kit-pause');
     if (pb) pb.onclick = () => pause(!paused);
     document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !paused && opt.pausable !== false) pause(true); });
@@ -193,6 +233,7 @@
     const stage = document.getElementById('stage');
     stage.innerHTML = '';
     ls.set(playsKey(), Number(ls.get(playsKey()) || 0) + 1);
+    if (opt.bgm !== false) bgmRun();
     if (opt.countdown) {
       const c = document.createElement('div'); c.className = 'kit-count'; document.body.append(c);
       let n = 3; playing = true; paused = true;

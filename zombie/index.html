@@ -132,6 +132,20 @@ function step(dt, t) {
   const dark = Kit.dark();
   ctx.fillStyle = D.vgrad(ctx, 0, wy, dark ? ['#0f172a', '#1e293b'] : ['#3f6212', '#65a30d']); ctx.fillRect(0, 0, W, wy);
   ctx.fillStyle = 'rgba(0,0,0,.12)'; for (let i = 0; i < 30; i++) { const x = (i * 97) % W, y = (i * 61) % wy; ctx.beginPath(); ctx.ellipse(x, y, 18, 6, 0, 0, 7); ctx.fill(); }
+  // 배경 장식: 흙길 · 묘비 · 마른 나무 · 안개
+  ctx.fillStyle = dark ? 'rgba(148,163,184,.08)' : 'rgba(120,83,45,.28)';
+  ctx.beginPath(); ctx.moveTo(W * .42, 0); ctx.lineTo(W * .58, 0); ctx.lineTo(W * .8, wy); ctx.lineTo(W * .2, wy); ctx.fill();
+  for (let i = 0; i < 9; i++) {
+    const side = i % 2 ? 1 : -1, y = 30 + (i * 83) % Math.max(60, wy - 80), x = W / 2 + side * (W * .32 + (i * 37) % (W * .14)), k = .55 + y / wy * .6;
+    if (i % 3 === 0) { // 마른 나무
+      ctx.strokeStyle = dark ? '#1e293b' : '#3f2d1d'; ctx.lineWidth = 5 * k; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, y + 24 * k); ctx.lineTo(x, y - 18 * k); ctx.moveTo(x, y - 4 * k); ctx.lineTo(x - 14 * k, y - 18 * k); ctx.moveTo(x, y - 10 * k); ctx.lineTo(x + 12 * k, y - 26 * k); ctx.stroke();
+    } else { // 묘비
+      ctx.fillStyle = dark ? '#334155' : '#78716c'; D.rr(ctx, x - 9 * k, y - 14 * k, 18 * k, 26 * k, 8 * k); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x - 5 * k, y - 6 * k, 10 * k, 2 * k); ctx.fillRect(x - 1 * k, y - 10 * k, 2 * k, 10 * k);
+    }
+  }
+  for (let i = 0; i < 5; i++) { const fx = ((t * .012 * (i % 2 ? 1 : -.7) + i * 230) % (W + 300)) - 150, fy = wy * (.15 + i * .17); ctx.fillStyle = dark ? 'rgba(148,163,184,.07)' : 'rgba(255,255,255,.10)'; ctx.beginPath(); ctx.ellipse(fx, fy, 160, 26, 0, 0, 7); ctx.fill(); }
   ctx.fillStyle = D.vgrad(ctx, 0, H * .3, ['rgba(0,0,0,.55)', 'rgba(0,0,0,0)']); ctx.fillRect(0, 0, W, H * .3);
   for (const b of blood) { b.l -= .002 * dt; ctx.globalAlpha = Math.max(0, b.l) * .6; ctx.fillStyle = '#3f6212'; ctx.beginPath(); ctx.ellipse(b.x, b.y, b.r, b.r * .4, 0, 0, 7); ctx.fill(); }
   blood = blood.filter(b => b.l > 0); ctx.globalAlpha = 1;

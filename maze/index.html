@@ -128,10 +128,10 @@ function step(dt) {
   const sc = .9 + .1 * (1 - Math.pow(1 - appear, 3)); ctx.globalAlpha = appear;
   ctx.translate(W / 2, oy + size / 2); ctx.scale(sc, sc); ctx.translate(-W / 2, -(oy + size / 2));
   // 판
-  shadow(ctx, 20, '#0004', 6); rr(ctx, ox - 6, oy - 6, size + 12, size + 12, 14); ctx.fillStyle = dark ? '#251a52' : '#fff'; ctx.fill(); noShadow(ctx);
+  shadow(ctx, 20, '#0004', 6); rr(ctx, ox - 6, oy - 6, size + 12, size + 12, 14); ctx.fillStyle = dark ? '#251a52' : '#fef9e7'; ctx.fill(); noShadow(ctx);
   for (let c = 0; c < n * n; c++) {
     const x = ox + (c % n) * cell, y = oy + (c / n | 0) * cell;
-    if (((c % n) + (c / n | 0)) % 2) { ctx.fillStyle = dark ? '#ffffff06' : '#7c3aed08'; ctx.fillRect(x, y, cell, cell); }
+    if (((c % n) + (c / n | 0)) % 2) { ctx.fillStyle = dark ? '#ffffff06' : '#a1620714'; ctx.fillRect(x, y, cell, cell); }
     if (trail.has(c)) { ctx.fillStyle = dark ? '#f472b622' : '#7c3aed18'; ctx.fillRect(x, y, cell, cell); }
   }
   // 힌트
@@ -154,8 +154,9 @@ function step(dt) {
     }
   };
   ctx.lineCap = 'round'; const lw = Math.max(2.5, cell * .16);
-  ctx.save(); ctx.translate(0, lw * .35); wall(); ctx.strokeStyle = dark ? '#0006' : '#5b21b633'; ctx.lineWidth = lw; ctx.stroke(); ctx.restore();
-  wall(); ctx.strokeStyle = dark ? '#a78bfa' : '#4c1d95'; ctx.lineWidth = lw; ctx.stroke();
+  ctx.save(); ctx.translate(0, lw * .35); wall(); ctx.strokeStyle = dark ? '#0006' : '#14532d55'; ctx.lineWidth = lw; ctx.stroke(); ctx.restore();
+  wall(); ctx.strokeStyle = dark ? '#7c3aed' : '#15803d'; ctx.lineWidth = lw; ctx.stroke();
+  ctx.save(); ctx.translate(0, -lw * .18); wall(); ctx.strokeStyle = dark ? '#c4b5fd' : '#4ade80'; ctx.lineWidth = lw * .35; ctx.stroke(); ctx.restore();
   // 치즈, 출구, 쥐
   const em = cell * .7;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
