@@ -77,7 +77,7 @@ function wall() {
   let c = lastC === undefined ? 0 : lastC + (Math.random() * 2 - 1) * Math.min(M.span * .45, 2 + passed * .15);
   c = Math.max(-lim, Math.min(lim, c)); lastC = c;
   const gap = Math.max(M.gap * .7, M.gap - passed * .03);
-  walls.push({ z: ZFAR, c, gap, done: false, hit: false, hue: (passed * 23 + (M.h0 || 280)) % 360 });
+  walls.push({ z: ZFAR, c, gap, done: false, hit: false, tone: (passed * 7) % 10 - 5 });
 }
 function hurt() {
   lives--; hearts(); inv = 90; Kit.sfx('hit'); Kit.vibrate(80); g.fx.shake(10); g.fx.flash('#ef4444', .3);
@@ -152,23 +152,31 @@ function step(dt) {
     // 벽 옆면 (두께)
     const D = [proj(WX, T, w.z + .9), proj(WX, -T, w.z + .9)];
     ctx.globalAlpha = al * (w.z < ZP ? .35 : .92);
-    ctx.fillStyle = `hsl(${w.hue + 20} 60% 20%)`; ctx.beginPath(); ctx.moveTo(C[1][0], C[1][1]); ctx.lineTo(D[0][0], D[0][1]); ctx.lineTo(D[1][0], D[1][1]); ctx.lineTo(C[2][0], C[2][1]); ctx.fill();
+    ctx.fillStyle = '#5b3a1e'; ctx.beginPath(); ctx.moveTo(C[1][0], C[1][1]); ctx.lineTo(D[0][0], D[0][1]); ctx.lineTo(D[1][0], D[1][1]); ctx.lineTo(C[2][0], C[2][1]); ctx.fill();
     ctx.globalAlpha = al * (w.z < ZP ? .35 : .92);
-    ctx.fillStyle = Kit.draw.vgrad(ctx, y0, y1, [`hsl(${w.hue} 70% 46%)`, `hsl(${w.hue + 30} 70% 26%)`]);
+    ctx.fillStyle = Kit.draw.vgrad(ctx, y0, y1, [`hsl(${30 + w.tone} 52% 52%)`, `hsl(${26 + w.tone} 50% 36%)`]);
     ctx.beginPath(); ctx.moveTo(C[0][0], C[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(C[i][0], C[i][1]); ctx.closePath(); ctx.moveTo(hx + hr * CY, hy); ctx.ellipse(hx, hy, hr * CY, hr, 0, 0, Math.PI * 2); ctx.fill('evenodd');
+    // 판자 줄·나뭇결·못
+    ctx.save(); ctx.clip('evenodd');
+    ctx.strokeStyle = 'rgba(60,35,15,.55)'; ctx.lineWidth = Math.max(1, sc * .06);
+    for (let Y = -T + 1.3; Y < T; Y += 1.3) { const a = proj(-WX, Y, w.z), b = proj(WX, Y, w.z); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(80,45,20,.22)'; ctx.lineWidth = Math.max(.5, sc * .03);
+    for (let k = 0; k < 14; k++) { const Y = -T + ((k * 7.7) % (2 * T)), X0 = -WX + ((k * 5.3) % (2 * WX)), a = proj(X0, Y + .3, w.z), b = proj(X0 + 2.5, Y + .45, w.z); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+    ctx.fillStyle = '#3f2a14'; for (let Y = -T + .65; Y < T; Y += 1.3) for (const X0 of [-WX + .5, WX - .5]) { const q = proj(X0, Y, w.z); ctx.beginPath(); ctx.arc(q[0], q[1], Math.max(1, sc * .08), 0, 7); ctx.fill(); }
+    ctx.restore();
     // 구멍 테두리 (두께감)
     const [, , sc2] = proj(0, w.c, w.z + .8);
-    ctx.strokeStyle = `hsl(${w.hue} 90% 75%)`; ctx.lineWidth = Math.max(1.5, sc * .22); ctx.beginPath(); ctx.ellipse(hx, hy, hr * CY, hr, 0, 0, 7); ctx.stroke();
-    ctx.strokeStyle = `hsla(${w.hue} 80% 20% / .8)`; ctx.lineWidth = Math.max(1, (sc - sc2) * w.gap / 2); ctx.beginPath(); ctx.ellipse(hx - (sc - sc2) * .4, hy, Math.max(1, (hr - ctx.lineWidth / 2) * CY), Math.max(1, hr - ctx.lineWidth / 2), 0, 0, 7); ctx.stroke();
-    ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(C[0][0], C[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(C[i][0], C[i][1]); ctx.closePath(); ctx.stroke();
-    if (w.z > ZP && w.z < 30) { ctx.fillStyle = '#ffffffcc'; ctx.font = `${Math.max(10, Math.min(28, sc * .7))}px Jua, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(nameOf(base + w.c), hx, hy); }
+    ctx.strokeStyle = '#e7c08a'; ctx.lineWidth = Math.max(1.5, sc * .14); ctx.beginPath(); ctx.ellipse(hx, hy, hr * CY, hr, 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(60,35,15,.85)'; ctx.lineWidth = Math.max(1, (sc - sc2) * w.gap / 2); ctx.beginPath(); ctx.ellipse(hx - (sc - sc2) * .4, hy, Math.max(1, (hr - ctx.lineWidth / 2) * CY), Math.max(1, hr - ctx.lineWidth / 2), 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#3f2a14'; ctx.lineWidth = Math.max(1.5, sc * .08); ctx.beginPath(); ctx.moveTo(C[0][0], C[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(C[i][0], C[i][1]); ctx.closePath(); ctx.stroke();
+    if (w.z > ZP && w.z < 30) { ctx.fillStyle = '#fff'; ctx.font = `${Math.max(10, Math.min(28, sc * .7))}px Jua, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(nameOf(base + w.c), hx, hy); }
     ctx.globalAlpha = 1;
   } };
   const sorted = walls.slice().sort((a, b) => b.z - a.z);
   drawWalls(sorted.filter(w => w.z >= ZP));
   // 플레이어
   const [px, py, ps] = proj(0, pz, ZP), pr = .65 * ps;
-  ctx.fillStyle = 'rgba(0,0,0,.25)'; const [, gy] = proj(0, -M.span / 2 - 1, ZP); ctx.beginPath(); ctx.ellipse(px, gy, pr * 1.1, pr * .3, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; const [, gy] = proj(0, -M.span / 2 - 1.5, ZP); ctx.beginPath(); ctx.ellipse(px, gy, pr * 1.1, pr * .3, 0, 0, 7); ctx.fill();
   for (let i = ptrail.length - 1; i >= 1; i--) { const [tx, ty, ts] = proj(0, ptrail[i], ZP - i * .35); ctx.fillStyle = `rgba(244,114,182,${.35 * (1 - i / ptrail.length)})`; ctx.beginPath(); ctx.arc(tx, ty, .3 * ts * (1 - i / ptrail.length * .5), 0, 7); ctx.fill(); }
   if (!(inv > 0 && Math.floor(inv / 6) % 2)) {
     for (let i = 1; i <= 5; i++) { ctx.fillStyle = `rgba(244,114,182,${.25 - i * .04})`; ctx.beginPath(); ctx.arc(px, py + i * pr * .25 * (cur === null ? 1 : 0), pr * (1 + i * .18), 0, 7); ctx.fill(); }
@@ -181,7 +189,7 @@ function step(dt) {
   // 옆 눈금 (플레이어 깊이)
   for (let k = Math.ceil(-M.span / 2); k <= Math.floor(M.span / 2); k++) {
     const m = base + k; if (!SCALE.includes(((m % 12) + 12) % 12)) continue;
-    const [, y] = proj(0, k, ZP); ctx.fillStyle = k === 0 ? '#fde047' : '#ffffff66'; ctx.font = '12px Jua, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(nameOf(m), 6, y);
+    const [, y] = proj(0, k, ZP); ctx.font = '13px Jua, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#0006'; ctx.strokeText(nameOf(m), 6, y); ctx.fillStyle = k === 0 ? '#fde047' : '#fff'; ctx.fillText(nameOf(m), 6, y);
   }
   ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.moveTo(40, py); ctx.lineTo(30, py - 6); ctx.lineTo(30, py + 6); ctx.fill();
   if (phase === 'play') {
@@ -191,29 +199,42 @@ function step(dt) {
   }
 }
 function drawBg(ctx, W, H) {
-  ctx.fillStyle = Kit.draw.vgrad(ctx, 0, H, M.bg || ['#2e1065', '#0f0a2e']); ctx.fillRect(0, 0, W, H);
-  if (!g || base === undefined && phase !== 'ready') { ctx.fillStyle = Kit.draw.rgrad(ctx, W / 2, H / 2, 0, W, ['rgba(244,114,182,.2)', 'rgba(244,114,182,0)']); ctx.fillRect(0, 0, W, H); }
-  const S = M.span / 2 + 1.5, X = M.span * .75;
-  ctx.fillStyle = Kit.draw.rgrad(ctx, W / 2, H / 2, 0, Math.min(W, H) * .35, [M.glow || 'rgba(240,171,252,.45)', 'rgba(0,0,0,0)']); ctx.fillRect(0, 0, W, H);
-  // 터널 바닥·천장 격자
-  ctx.strokeStyle = M.grid || 'rgba(240,171,252,.35)'; ctx.lineWidth = 1;
-  const zs = [], off = (dist || 0) % 3;
-  for (let z = 3 - off + 1.2; z < ZFAR; z += 3) zs.push(z);
-  for (const z of zs) { const a = Math.max(0, 1 - z / ZFAR); ctx.globalAlpha = a; const P = proj(-X, S, z), Q = proj(X, S, z), Rr = proj(X, -S, z), L = proj(-X, -S, z); if (P[3] < .3 || L[3] < .3) continue; ctx.beginPath(); ctx.moveTo(L[0], L[1]); ctx.lineTo(Rr[0], Rr[1]); ctx.moveTo(P[0], P[1]); ctx.lineTo(Q[0], Q[1]); ctx.moveTo(Q[0], Q[1]); ctx.lineTo(Rr[0], Rr[1]); ctx.stroke(); }
-  ctx.globalAlpha = .5;
-  for (let i = -4; i <= 4; i++) { const x = X * i / 4; const [a1, b1] = proj(x, -S, 3.2), [a2, b2] = proj(x, -S, ZFAR); ctx.beginPath(); ctx.moveTo(a1, b1); ctx.lineTo(a2, b2); const [c1, d1] = proj(x, S, 3.2), [c2, d2] = proj(x, S, ZFAR); ctx.moveTo(c1, d1); ctx.lineTo(c2, d2); ctx.stroke(); }
-  ctx.globalAlpha = 1;
-  // 날아오는 별
-  ctx.fillStyle = '#fff';
-  for (let i = 0; i < 50; i++) { const z = ((i * 7.3 - (dist || 0) * 1.5) % ZFAR + ZFAR) % ZFAR + 1, x = ((i * 37) % 21 - 10) * X / 6, y = ((i * 53) % 17 - 8) * S / 5; const [sx, sy, sc] = proj(x, y, z); ctx.globalAlpha = Math.min(1, (ZFAR - z) / ZFAR + .1); const r = Math.min(3, sc * .04); ctx.fillRect(sx, sy, r, r); }
+  const sky = M.sky || ['#60a5fa', '#dbeafe'];
+  ctx.fillStyle = Kit.draw.vgrad(ctx, 0, H, sky); ctx.fillRect(0, 0, W, H);
+  const t = performance.now() / 1000, d = dist || 0;
+  // 해(달)와 구름
+  ctx.fillStyle = Kit.draw.rgrad(ctx, W * .78, H * .14, 4, 70, [M.sun || 'rgba(254,240,138,1)', 'rgba(254,240,138,0)']); ctx.fillRect(0, 0, W, H * .4);
+  ctx.fillStyle = M.night ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.85)';
+  for (let i = 0; i < 5; i++) { const x = ((i * 173 + t * 8 * (1 + i % 2)) % (W + 200)) - 100, y = H * (.08 + (i % 3) * .07), r = 18 + (i % 3) * 8; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.arc(x + r, y - r * .4, r * 1.2, 0, 7); ctx.arc(x + r * 2.1, y, r * .9, 0, 7); ctx.fill(); }
+  if (!g || base === undefined) return;
+  // 잔디 바닥: 먼 곳은 옅고, 깎은 잔디 줄무늬가 지나가요
+  const S = M.span / 2 + 1.5, X = M.span * 3;
+  const far = [proj(-X, -S, ZFAR), proj(X, -S, ZFAR)];
+  const g1 = M.grass || ['#86efac', '#16a34a'];
+  ctx.fillStyle = Kit.draw.vgrad(ctx, Math.min(far[0][1], far[1][1]), H, g1);
+  ctx.beginPath(); ctx.moveTo(far[0][0] - W, far[0][1]); ctx.lineTo(far[1][0] + W, far[1][1]); ctx.lineTo(W * 2, H * 2); ctx.lineTo(-W, H * 2); ctx.fill();
+  const off = d % 4;
+  for (let z = 4 - off + 2; z < ZFAR; z += 4) {
+    const A = proj(-X, -S, z), B = proj(X, -S, z), C2 = proj(X, -S, z + 2), D2 = proj(-X, -S, z + 2);
+    if (A[3] < .3 || B[3] < .3) continue;
+    ctx.fillStyle = `rgba(255,255,255,${.1 * Math.max(0, 1 - z / ZFAR)})`; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.lineTo(C2[0], C2[1]); ctx.lineTo(D2[0], D2[1]); ctx.fill();
+  }
+  // 풀 포기
+  ctx.strokeStyle = M.tuft || '#15803d'; ctx.lineCap = 'round';
+  for (let i = 0; i < 60; i++) {
+    const z = ((i * 3.7 - d) % ZFAR + ZFAR) % ZFAR + 2, x = ((i * 41) % 37 - 18) * M.span / 9;
+    const [sx, sy, sc, zr] = proj(x, -S, z); if (zr < .5 || sy > H + 10) continue;
+    const h = sc * .35; ctx.lineWidth = Math.max(1, sc * .05); ctx.globalAlpha = Math.min(1, 1.3 - z / ZFAR);
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - h * .3, sy - h); ctx.moveTo(sx, sy); ctx.lineTo(sx, sy - h * 1.2); ctx.moveTo(sx, sy); ctx.lineTo(sx + h * .3, sy - h); ctx.stroke();
+  }
   ctx.globalAlpha = 1;
 }
 Kit.setup({ game: 'voice', title: '목소리 음정 맞추기', emoji: '🎤', unit: '점', pausable: false, bgm: false, versus: false,
   maps: [
-    { id: 'easy', name: '넓은 구멍', icon: '🌱', color: '#22c55e', desc: '구멍이 5반음 · 천천히', bg: ['#14532d', '#020617'], h0: 120, grid: 'rgba(134,239,172,.35)', glow: 'rgba(134,239,172,.35)' },
-    { id: 'normal', name: '노래방 터널', icon: '🎤', color: '#a78bfa', desc: '구멍 4반음 · 조금 빠름 · ×1.3', gap: 4, spd: 2.6, mul: 1.3 },
-    { id: 'wide', name: '높게 낮게', icon: '🎢', color: '#f97316', desc: '음역 16반음 · 크게 오르내려요 · ×1.6', span: 16, gap: 4.5, spd: 2.5, mul: 1.6, bg: ['#7c2d12', '#0c0a09'], h0: 20, grid: 'rgba(253,186,116,.35)', glow: 'rgba(253,186,116,.35)' },
-    { id: 'pro', name: '가수 오디션', icon: '🌟', color: '#facc15', desc: '구멍 3반음 · 빠르고 촘촘 · ×2.2', gap: 3, spd: 3, every: .55, mul: 2.2, bg: ['#422006', '#000'], h0: 45, grid: 'rgba(253,224,71,.35)', glow: 'rgba(253,224,71,.35)' },
+    { id: 'easy', name: '맑은 들판', icon: '🌱', color: '#22c55e', desc: '구멍이 5반음 · 천천히' },
+    { id: 'normal', name: '저녁 노을 들판', icon: '🌇', color: '#f97316', desc: '구멍 4반음 · 조금 빠름 · ×1.3', gap: 4, spd: 2.6, mul: 1.3, sky: ['#f97316', '#fde68a'], sun: 'rgba(254,215,170,1)', grass: ['#a3e635', '#3f6212'], tuft: '#365314' },
+    { id: 'wide', name: '높은 언덕', icon: '⛰️', color: '#0ea5e9', desc: '음역 16반음 · 크게 오르내려요 · ×1.6', span: 16, gap: 4.5, spd: 2.5, mul: 1.6, sky: ['#38bdf8', '#f0f9ff'], grass: ['#bbf7d0', '#15803d'] },
+    { id: 'pro', name: '달밤 들판', icon: '🌙', color: '#6366f1', desc: '구멍 3반음 · 빠르고 촘촘 · ×2.2', gap: 3, spd: 3, every: .55, mul: 2.2, sky: ['#1e1b4b', '#4338ca'], sun: 'rgba(254,249,195,.9)', night: true, grass: ['#166534', '#052e16'], tuft: '#14532d' },
   ],
   help: '🎤 목소리 높이로 🎵를 움직여요. 높은 소리를 내면 위로, 낮은 소리를 내면 아래로! 소리를 멈추면 천천히 내려가요. 다가오는 벽의 구멍을 통과하세요.',
   tips: ['처음에 "아~" 소리로 내 목소리 기준음을 맞춰요 (기준음이 화면 가운데)', '구멍 안에 적힌 음 이름으로 소리 내면 딱 맞아요', '통과 10점 · 한가운데로 통과하면 +5점', '벽에 부딪히면 목숨 −1 (❤️ 3개, 상점 +1)', '이어폰을 쓰면 더 정확해요 · 소리는 저장되지 않아요'],
