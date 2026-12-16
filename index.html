@@ -40,6 +40,28 @@ h1 .logo{width:52px;height:52px;border-radius:12px;flex:none}
 #wallet[hidden]{display:none}
 #wallet b{font-weight:400}
 :root #wallet button{width:auto;height:auto;min-height:40px;border-radius:12px;padding:0 14px;font-size:17px;border:2px solid currentColor}
+#me{margin:14px 0 0;padding:14px 16px;border-radius:18px;background:#fff;box-shadow:0 6px 20px #0001;display:grid;gap:8px}
+:root[data-theme="dark"] #me{background:#1a1238;box-shadow:0 0 14px #7c5cff55}
+#me[hidden]{display:none}
+#me .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#me .lv{font-size:22px;color:#2457f5}:root[data-theme="dark"] #me .lv{color:#ff4fd8}
+#me .bar{flex:1;min-width:120px;height:10px;border-radius:5px;background:#0001;overflow:hidden}
+#me .bar i{display:block;height:100%;background:linear-gradient(90deg,#2457f5,#7c3aed)}
+#me small{opacity:.65;font-size:13px}
+#me .tiers{display:flex;gap:10px;font-size:15px;flex-wrap:wrap}
+#cats{display:flex;gap:6px;overflow-x:auto;margin:18px 0 0;padding-bottom:4px;scrollbar-width:none}
+:root #cats button{width:auto;height:auto;flex:none;border-radius:999px;padding:7px 14px;font-size:15px;border:2px solid #0002;background:none}
+:root #cats button.on{background:#2457f5;color:#fff;border-color:#2457f5}
+:root[data-theme="dark"] #cats button.on{background:#ff4fd8;border-color:#ff4fd8;color:#0b0620}
+#recent{margin:14px 0 0}#recent[hidden]{display:none}
+#recent h3,#listh{font-weight:400;font-size:18px;margin:0 0 8px}
+#recent div{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+#recent a{flex:none;width:72px;font-size:12px;gap:4px}
+#recent img{width:64px;height:64px;border-radius:16px}
+li{position:relative}
+.tb{position:absolute;right:4%;top:-4px;font-size:22px;filter:drop-shadow(0 2px 2px #0004);pointer-events:none}
+.lvb{font-size:12px;opacity:.6;margin-top:-6px}
+li[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -58,7 +80,7 @@ showWallet();addEventListener('pageshow',showWallet);
 showAcct();addEventListener('pageshow',showAcct);addEventListener('storage',showAcct);
 </script>
 <p id="visitors" aria-live="polite" title="지금 접속 중인 사람 / 한 번이라도 접속한 사람">👥 접속 중 <b id="now">–</b> / 누적 <b id="total">–</b></p>
-<ul id="list"></ul>
+<section id="me" hidden></section><section id="recent" hidden><h3>🕘 최근에 한 게임</h3><div></div></section><div id="cats"></div><ul id="list"></ul>
 </main>
 <script>
 // 새 게임은 아래 목록에 한 줄만 추가하면 됩니다.
@@ -102,11 +124,40 @@ const GAMES = [
   {name:'요리 주문 맞추기', path:'game/cook', tile:'#fed7aa', neon:'#fb923c', img:'icons/cook.svg', emoji:'🍔'},
   {name:'블록 채우기', path:'game/blocks', tile:'#c7d2fe', neon:'#6366f1', img:'icons/blocks.svg', emoji:'🟦'},
 ];
+const CAT = { action: ['runner', 'breakout', 'snake', 'space', 'juggle', 'racing', 'balloon', 'mole', 'stack'], gun: ['shooting', 'duel', 'zombie', 'forge', 'smith', 'hunt'], puzzle: ['merge', 'mines', 'pipes', 'maze', 'spot', 'gomoku', 'blocks', 'memory', 'reaction'], word: ['chosung', 'typing', 'flags', 'fishing', 'cook'], build: ['build', 'city'] };
+const CATN = [['all', '전체'], ['big', '⭐ 대표작'], ['action', '🏃 액션'], ['gun', '⚔️ 총·검'], ['puzzle', '🧩 퍼즐'], ['word', '🔤 퀴즈·캐주얼'], ['build', '🏗️ 건축']];
+const key = g => g.path.startsWith('game/') ? g.path.slice(5) : null;
+const catOf = g => { const k = key(g); if (!k) return 'big'; for (const c in CAT) if (CAT[c].includes(k)) return c; return 'all'; };
+const meta = k => { try { return JSON.parse(localStorage.getItem('meta:' + k)) || null; } catch { return null; } };
+const TI = ['🥉', '🥈', '🥇', '💎'];
 const list = document.getElementById('list');
 for (const g of GAMES) {
+  const k = key(g), m = k && meta(k);
   list.insertAdjacentHTML('beforeend',
-    `<li style="--tile:${g.tile};--neon:${g.neon};display:grid"><a href="https://2550563-jung.github.io/${g.path}/"><span class="icon">${g.img ? `<img src="${g.img}" alt="">` : g.emoji}</span>${g.name}</a></li>`);
+    `<li data-c="${catOf(g)}" style="--tile:${g.tile};--neon:${g.neon};display:grid"><a href="https://2550563-jung.github.io/${g.path}/"><span class="icon">${g.img ? `<img src="${g.img}" alt="">` : g.emoji}</span>${g.name}${m ? `<span class="lvb">Lv.${m.lv}</span>` : ''}</a>${m && m.tier >= 0 ? `<span class="tb" title="최고 등급">${TI[m.tier]}</span>` : ''}</li>`);
 }
+// 분류 버튼
+const cats = document.getElementById('cats');
+cats.innerHTML = CATN.map(([c, n], i) => `<button type="button" data-c="${c}" class="${i ? '' : 'on'}">${n}</button>`).join('');
+cats.onclick = e => { const b = e.target.closest('button'); if (!b) return; cats.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); list.querySelectorAll('li').forEach(li => li.hidden = b.dataset.c !== 'all' && li.dataset.c !== b.dataset.c); };
+// 내 성장 요약 (이 기기 기록)
+(() => {
+  const ms = GAMES.map(g => [g, key(g) && meta(key(g))]).filter(x => x[1]);
+  if (!ms.length) return;
+  const xp = Number(localStorage.getItem('meta:xp') || 0);
+  let lv = 1, left = xp; const need = l => 150 + l * 75; while (left >= need(lv)) { left -= need(lv); lv++; }
+  const TITLE = ['새싹', '초보', '견습', '숙련', '고수', '달인', '명인', '전설'];
+  const t = [0, 0, 0, 0]; ms.forEach(([, m]) => { for (let i = 0; i <= m.tier; i++) t[i]++; });
+  const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const doneToday = ms.reduce((a, [, m]) => a + (m.day && m.day.date === d ? m.day.done.length : 0), 0);
+  const games = ms.reduce((a, [, m]) => a + m.games, 0);
+  const me = document.getElementById('me');
+  me.innerHTML = `<div class="row"><span class="lv">Lv.${lv} ${TITLE[Math.min(7, Math.floor((lv - 1) / 2))]}</span><div class="bar"><i style="width:${left / need(lv) * 100}%"></i></div><small>${left}/${need(lv)} XP</small></div>
+    <div class="tiers"><span>🎮 ${ms.length}개 게임 · ${games}판</span><span>🎯 오늘 도전 ${doneToday}개 완료</span><span>${TI.map((x, i) => x + ' ' + t[i]).join('  ')}</span></div>`;
+  me.hidden = false;
+  const rec = ms.filter(([, m]) => m.hist && m.hist.length).sort((a, b) => b[1].hist.at(-1)[0] - a[1].hist.at(-1)[0]).slice(0, 8);
+  if (rec.length) { const r = document.getElementById('recent'); r.querySelector('div').innerHTML = rec.map(([g]) => `<a href="https://2550563-jung.github.io/${g.path}/"><img src="${g.img}" alt="">${g.name}</a>`).join(''); r.hidden = false; }
+})();
 const btn = document.getElementById('mode');
 const media = matchMedia('(prefers-color-scheme: dark)');
 let saved = null;

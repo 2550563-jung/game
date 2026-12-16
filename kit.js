@@ -289,9 +289,9 @@
     return `<div class="kit-meta kit-meta-over">
       ${t >= 0 ? `<div class="kit-tierwon ${t > before.tier ? 'new' : ''}">${TI[t]} ${TN[t]} 등급${t > before.tier ? ' 첫 달성!' : ''}</div>` : TIERS[opt.game] ? `<div class="kit-tierwon dim">${TI[0]} 브론즈까지 ${fmt(TIERS[opt.game][0])}</div>` : ''}
       <div class="kit-lv"><b>Lv.${m.lv}</b> <span>${lvTitle(m.lv)}</span> <em>+${gain} XP</em><div class="kit-xp"><i id="kit-xpbar" style="width:${up ? 0 : before.xp / needXp(m.lv) * 100}%" data-to="${m.xp / needXp(m.lv) * 100}"></i></div></div>
+      ${(() => { const T = TIERS[opt.game]; if (!T || m.tier >= 3) return ''; const n = m.tier + 1; return `<p class="kit-goal">다음 목표: ${TI[n]} ${TN[n]} <b>${fmt(T[n])}</b>${opt.lowBetter ? ' 이하' : ''}</p>`; })()}
       ${up ? `<div class="kit-lvup">🎉 레벨 업! Lv.${m.lv} ${lvTitle(m.lv)}</div>` : ''}
-      ${newM.map(x => `<div class="kit-toast">🎯 도전 완료: ${esc(x)} <b>+40</b></div>`).join('')}
-      ${newA.map(a => `<div class="kit-toast ach">${a.icon} 업적 달성: ${esc(a.name)}</div>`).join('')}
+      ${newM.length || newA.length ? `<div class="kit-toasts">${newM.map(x => `<span class="kit-toast">🎯 ${esc(x.replace(/ \(.*\)/, ''))} <b>+40</b></span>`).join('')}${newA.map(a => `<span class="kit-toast ach">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
     </div>`;
   }
   /* ---------------- 결과 창 ---------------- */
@@ -315,10 +315,11 @@
       ${prog ? metaOverHtml(prog) : ''}
       <p id="kit-online" class="kit-sub">${who ? '랭킹에 올리는 중…' : '<a href="../account.html">로그인</a>하면 랭킹에 올라가고 골드도 받아요.'}</p>
       <ol id="kit-rank"><li class="kit-skel"></li><li class="kit-skel"></li><li class="kit-skel"></li></ol>
-      <div class="kit-row"><button class="kit-btn" id="kit-again">↻ 다시 하기</button><a class="kit-btn sub" href="../ranking.html#${esc(opt.game)}">전체 랭킹</a></div>
+      <div class="kit-row"><button class="kit-btn" id="kit-again">↻ 다시 하기</button><a class="kit-btn sub" href="../ranking.html#${esc(opt.game)}">🏆 랭킹</a></div><div class="kit-row kit-row2"><button class="kit-link" id="kit-lobby">🎯 도전·업적 보기</button><a class="kit-link" href="../">🏠 게임 목록</a></div>
     </div>`;
     box.hidden = false;
     document.getElementById('kit-again').onclick = () => { box.hidden = true; begin(); };
+    document.getElementById('kit-lobby').onclick = () => { box.hidden = true; showStart(); };
     if (score !== null) countUp(document.getElementById('kit-big'), score);
     if (prog) { setTimeout(() => { const xb = document.getElementById('kit-xpbar'); if (xb) xb.style.width = xb.dataset.to + '%'; }, 500); if (prog.m.lv > prog.before.lv || prog.newA.length || prog.newM.length) setTimeout(() => { sfx('levelup'); if (prog.m.lv > prog.before.lv) confetti(80); }, 900); }
     if (isBest) { setTimeout(() => { confetti(); sfx('win'); }, 250); } else sfx(score === null ? 'tap' : 'lose');

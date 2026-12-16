@@ -147,3 +147,10 @@ button{font:inherit}
 .kit-bars i{flex:1;border-radius:5px 5px 2px 2px;background:linear-gradient(var(--accent2),var(--accent));min-height:4px}
 .kit-bars i:last-child{box-shadow:0 0 0 2px #f59e0b}
 .kit-pane .kit-help{text-wrap:pretty}
+.kit-toasts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.kit-toasts .kit-toast{font-size:13px;padding:5px 10px;border-radius:999px}
+.kit-goal{text-align:center;font-size:14px;opacity:.8;margin:0}.kit-goal b{font-weight:400;color:var(--accent)}
+.kit-row2{margin-top:8px}
+.kit-link{background:none;border:0;color:inherit;opacity:.7;font-size:15px;cursor:pointer;text-decoration:none;padding:6px 8px}
+.kit-link:hover{opacity:1}
+.kit-card .kit-lvup{margin:2px 0}
