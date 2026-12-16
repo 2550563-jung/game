@@ -8,6 +8,10 @@
 <link rel="stylesheet" href="../kit.css">
 <style>
 #k{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:6px 10px 10px;align-items:center;background:linear-gradient(#fef3c7 0 40%,#fde68a 40% 42%,#d6a76c 42%)}
+:root[data-map=truck] #k{background:linear-gradient(#7dd3fc 0 40%,#475569 40% 42%,#9ca3af 42%)}
+:root[data-map=beach] #k{background:linear-gradient(#a5f3fc 0 40%,#fde68a 40% 42%,#fcd34d 42%)}
+:root[data-map=fancy] #k{background:linear-gradient(#3b0764 0 40%,#a16207 40% 42%,#78350f 42%)}
+:root[data-map=space] #k{background:linear-gradient(#0f172a 0 40%,#6366f1 40% 42%,#334155 42%)}
 html[data-theme=dark] #k{background:linear-gradient(#292524 0 40%,#57534e 40% 42%,#44403c 42%)}
 #time{width:100%;max-width:520px;height:12px;border-radius:6px;background:#0002;overflow:hidden;flex:none}
 #time i{display:block;height:100%;background:linear-gradient(90deg,#fb923c,#ea580c)}
@@ -58,10 +62,11 @@ const LEN = 90;
 const ING = { bun: ['🍞', '빵'], meat: ['🥩', '고기'], cheese: ['🧀', '치즈'], lettuce: ['🥬', '양상추'], tomato: ['🍅', '토마토'], egg: ['🍳', '달걀'], bacon: ['🥓', '베이컨'] };
 const KEYS = Object.keys(ING);
 const GUESTS = ['🧒', '👧', '🧑', '👩', '👨', '👵', '👴', '🐻', '🐱', '🐶', '🦊', '🐼'];
-let order, plate, score, served, left, patience, patMax, alive, guest, combo, best, lowTick, mistakes, wait;
+let M = {}, order, plate, score, served, left, patience, patMax, alive, guest, combo, best, lowTick, mistakes, wait;
 const $ = id => document.getElementById(id);
 const layer = (k, i, n, cls) => `<div class="L ${k === 'bun' ? (i === n - 1 && n > 1 ? 'bunT' : 'bunB') : k} ${cls || ''}"></div>`;
 function start() {
+  M = Object.assign({ patK: 1, mul: 1, n0: 0 }, Kit.map());
   $('stage').innerHTML = `<div id="k"><div id="time"><i></i></div>
     <div id="top"><div class="panel" id="ticket"><h3>주문서</h3><div id="guestRow"><div id="guest"></div><div id="mood"></div></div><div id="pat"><i></i></div><div class="stack" id="want"></div></div>
     <div class="panel"><h3>내 접시</h3><div id="combo"></div><div class="stack" id="mine"></div></div></div>
@@ -76,10 +81,10 @@ function start() {
 addEventListener('keydown', e => { if (!$('pantry')) return; const n = +e.key; if (e.key === '0' || e.key === 'Backspace') trash(); else if (n >= 1 && n <= 7) add(KEYS[n - 1]); });
 function next() {
   const fillings = KEYS.filter(k => k !== 'bun');
-  const n = Math.min(6, 1 + Math.floor(served / 2) + (Math.random() < .5 ? 1 : 0));
+  const n = Math.min(6, 1 + M.n0 + Math.floor(served / 2) + (Math.random() < .5 ? 1 : 0));
   order = ['bun', ...Array.from({ length: n }, () => Kit.pick(fillings)), 'bun'];
   plate = []; guest = Kit.pick(GUESTS); mistakes = 0;
-  patMax = patience = 6 + order.length * 1.4 - Math.min(3, served * .15);
+  patMax = patience = (6 + order.length * 1.4 - Math.min(3, served * .15)) * M.patK;
   $('guest').animate([{ transform: 'translateX(-60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' });
   Kit.sfx('tap');
   draw(true);
@@ -105,7 +110,7 @@ function add(k) {
     if (!mistakes) combo++; else combo = 0;
     best = Math.max(best, combo);
     const bonus = combo >= 3 ? combo * 20 : 0;
-    const pay = order.length * 100 + tip + bonus;
+    const pay = Math.round((order.length * 100 + tip + bonus) * M.mul / 10) * 10;
     score += pay; served++; Kit.count('손님', 1); Kit.count('완벽 연속', combo, 'max'); Kit.count('팁', tip); if (order.length >= 6) Kit.count('큰 버거', 1); Kit.stat('돈', score.toLocaleString() + '원');
     Kit.sfx('coin'); if (combo >= 3) Kit.sfx('combo', { n: combo });
     const m = $('mine').getBoundingClientRect(); Kit.pop(`+${pay}원`, m.left + m.width / 2, m.top + m.height / 2, '#16a34a', 28);
@@ -132,7 +137,13 @@ function step(dt) {
   if (patience <= 0 && !wait) { say(`${guest} 너무 오래 기다려서 가 버렸어요… (−5초)`, '#ef4444'); left -= 5; combo = 0; Kit.sfx('bad'); next(); }
   if (left <= 0) { alive = false; Kit.sfx('win'); Kit.over(score, `손님 ${served}명에게 음식을 팔았어요.`, { stats: [['손님', served + '명'], ['최고 연속 완벽', best]] }); }
 }
-Kit.setup({ game: 'cook', title: '요리 주문 맞추기', emoji: '🍔', unit: '원',
+Kit.setup({ maps: [
+    { id: 'diner', name: '동네 버거집', icon: '🍔', color: '#f59e0b', desc: '기본 맵' },
+    { id: 'truck', name: '푸드 트럭', icon: '🚚', color: '#64748b', desc: '손님이 급해요 · 값 ×1.3', patK: .8, mul: 1.3 },
+    { id: 'beach', name: '해변 가게', icon: '🏖️', color: '#fcd34d', desc: '느긋한 손님 · 처음부터 큰 버거', patK: 1.1, n0: 1 },
+    { id: 'fancy', name: '고급 레스토랑', icon: '🍷', color: '#7e22ce', desc: '큰 버거만 · 값 ×1.8', n0: 2, patK: .9, mul: 1.8 },
+    { id: 'space', name: '우주 정거장 식당', icon: '🛸', color: '#6366f1', desc: '아주 급하고 큰 버거 · 값 ×2.5', n0: 2, patK: .7, mul: 2.5 },
+  ], game: 'cook', title: '요리 주문 맞추기', emoji: '🍔', unit: '원',
   help: '손님 주문서대로 재료를 아래부터 순서대로 쌓아 햄버거를 만들어요. 90초 동안 얼마나 벌까요?',
   tips: ['빨리 만들수록 팁이 많아요', '실수 없이 3번 연속이면 보너스', '순서를 틀리면 −1.5초, 손님이 가 버리면 −5초', '키보드 1~7로 재료, 0으로 버리기'],
   missions: [

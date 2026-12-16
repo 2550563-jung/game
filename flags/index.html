@@ -39,11 +39,13 @@
 const C = { kr: '대한민국', kp: '북한', jp: '일본', cn: '중국', tw: '대만', mn: '몽골', vn: '베트남', th: '태국', ph: '필리핀', id: '인도네시아', my: '말레이시아', sg: '싱가포르', in: '인도', pk: '파키스탄', np: '네팔', sa: '사우디아라비아', ae: '아랍에미리트', tr: '튀르키예', il: '이스라엘', ir: '이란', eg: '이집트', za: '남아프리카공화국', ng: '나이지리아', ke: '케냐', gh: '가나', ma: '모로코', et: '에티오피아', us: '미국', ca: '캐나다', mx: '멕시코', br: '브라질', ar: '아르헨티나', cl: '칠레', co: '콜롬비아', pe: '페루', cu: '쿠바', jm: '자메이카', gb: '영국', ie: '아일랜드', fr: '프랑스', de: '독일', it: '이탈리아', es: '스페인', pt: '포르투갈', nl: '네덜란드', be: '벨기에', ch: '스위스', at: '오스트리아', se: '스웨덴', no: '노르웨이', fi: '핀란드', dk: '덴마크', is: '아이슬란드', pl: '폴란드', cz: '체코', hu: '헝가리', gr: '그리스', ua: '우크라이나', ru: '러시아', au: '오스트레일리아', nz: '뉴질랜드' };
 // 헷갈리기 쉬운 국기끼리 묶음 (보기에 같이 나오게)
 const LOOK = [['id', 'pl', 'sg', 'jp'], ['ie', 'it', 'mx', 'ng'], ['nl', 'ru', 'fr', 'cz'], ['se', 'no', 'fi', 'dk', 'is'], ['au', 'nz', 'gb'], ['ro', 'td'], ['co', 'ua', 'se'], ['at', 'pe', 'ca', 'dk'], ['ar', 'gr', 'il', 'fi'], ['cn', 'vn', 'tr', 'ma'], ['in', 'ie', 'ne'], ['th', 'cr', 'cu'], ['us', 'my', 'cl', 'cu']];
-const KEYS = Object.keys(C), LEN = 60;
+const ALLK = Object.keys(C), LEN = 60; let KEYS = ALLK;
+const REG = { asia: 'kr kp jp cn tw mn vn th ph id my sg in pk np sa ae tr il ir', europe: 'gb ie fr de it es pt nl be ch at se no fi dk is pl cz hu gr ua ru', america: 'us ca mx br ar cl co pe cu jm', world2: 'eg za ng ke gh ma et au nz sa ae tr il ir in pk np' };
 let ans, score, streak, best, left, alive, lock, asked, lowTick, wrongs;
 const $ = id => document.getElementById(id);
 const img = k => `https://flagcdn.com/w320/${k}.png`;
 function start() {
+  const R = Kit.map().reg; KEYS = R ? REG[R].split(' ').filter(k => C[k]) : ALLK;
   $('stage').innerHTML = '<div id="q"><div id="time"><i></i></div><div id="card"><div id="pole"></div><img id="flag" alt="어느 나라 국기일까요?"><div id="streak"></div></div><div id="opts"></div><div id="say"></div></div>';
   score = 0; streak = 0; best = 0; alive = true; asked = new Set(); left = LEN + (Kit.boost('plus') ? 10 : 0); lowTick = 99; wrongs = [];
   Kit.stat('정답', 0);
@@ -61,6 +63,7 @@ function step(dt) {
 }
 function next() {
   lock = false;
+  if (asked.size >= KEYS.length) asked.clear();
   do ans = Kit.pick(KEYS); while (asked.has(ans) && asked.size < KEYS.length);
   asked.add(ans);
   const opts = new Set([ans]);
@@ -92,7 +95,13 @@ function pick(b) {
   Kit.wait(ok ? 420 : 1100, () => { if (alive) { if (left <= 0) { lock = false; return; } next(); } });
 }
 function say(t, c) { $('say').textContent = t; $('say').style.color = c || ''; }
-Kit.setup({ game: 'flags', title: '국기 퀴즈', emoji: '🏳️', unit: '개',
+Kit.setup({ maps: [
+    { id: 'all', name: '전 세계', icon: '🌍', color: '#3b82f6', desc: '모든 나라' },
+    { id: 'asia', name: '아시아', icon: '🏯', color: '#ef4444', desc: '아시아 20개 나라', reg: 'asia', lv: 1 },
+    { id: 'europe', name: '유럽', icon: '🏰', color: '#6366f1', desc: '유럽 22개 나라 (비슷한 국기가 많아요)', reg: 'europe', lv: 2 },
+    { id: 'america', name: '아메리카', icon: '🗽', color: '#22c55e', desc: '아메리카 10개 나라', reg: 'america', lv: 3 },
+    { id: 'world2', name: '아프리카·오세아니아·중동', icon: '🐘', color: '#f59e0b', desc: '아프리카·오세아니아와 서·남아시아', reg: 'world2', lv: 4 },
+  ], game: 'flags', title: '국기 퀴즈', emoji: '🏳️', unit: '개',
   help: '국기를 보고 어느 나라인지 4개 중에서 고르세요. 60초 동안 몇 개나 맞힐까요?',
   tips: ['맞히면 +1초, 5연속이면 +5초', '틀리면 −3초', '3문제부터는 비슷하게 생긴 국기가 보기로 나와요', '키보드 1~4로도 고를 수 있어요'],
   missions: [

@@ -24,11 +24,12 @@
 <script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
-const pool = Object.values(WORDS).flat();
+let pool = [];
 const { vgrad, rr, text } = Kit.draw;
 let g, words, score, lives, alive, spawnAt, time, typed, lasers, stars, combo, best, freeze, kills;
 const $ = id => document.getElementById(id);
 function start() {
+  const MC = Kit.map().cat; pool = Object.entries(WORDS).filter(([c]) => !MC || c === MC).flatMap(([, ws]) => ws);
   $('stage').innerHTML = '<div id="box"><div id="sky"></div><form id="f"><input id="in" autocomplete="off" autocapitalize="off" placeholder="떨어지는 낱말을 입력하세요" aria-label="낱말 입력"><button class="kit-btn">발사</button></form></div>';
   // Kit.canvas는 #stage를 채우므로, 하늘 영역에 직접 캔버스를 만든다
   const sky = $('sky'); sky.innerHTML = '<canvas aria-label="하늘" style="position:absolute;inset:0;width:100%;height:100%"></canvas>';
@@ -129,7 +130,19 @@ function step(dt) {
   if (g.fx.draw) g.fx.draw(ctx, dt || 0);
   if (combo >= 3) text(ctx, `🔥 ${combo} 연속` + (combo >= 10 ? ' ×2' : combo >= 5 ? ' ×1.5' : ''), W / 2, 26, 18, '#fde047', { stroke: '#0008' });
 }
-Kit.setup({ game: 'typing', title: '타자 방어전', emoji: '⌨️', unit: '점',
+Kit.setup({ maps: [
+    { id: 'all', name: '모든 주제', icon: '🌈', color: '#7c3aed', desc: '10가지 주제가 모두 나와요', lv: 0 },
+    { id: '동물', name: '동물', icon: '🐶', color: '#f59e0b', desc: '동물 낱말만 나와요', lv: 1, cat: '동물' },
+    { id: '음식', name: '음식', icon: '🍜', color: '#ef4444', desc: '음식 낱말만 나와요', lv: 2, cat: '음식' },
+    { id: '과일', name: '과일·채소', icon: '🍎', color: '#22c55e', desc: '과일·채소 낱말만 나와요', lv: 3, cat: '과일·채소' },
+    { id: '학교', name: '학교', icon: '🏫', color: '#3b82f6', desc: '학교 낱말만 나와요', lv: 4, cat: '학교' },
+    { id: '물건', name: '물건', icon: '📦', color: '#a16207', desc: '물건 낱말만 나와요', lv: 5, cat: '물건' },
+    { id: '자연', name: '자연', icon: '🌲', color: '#16a34a', desc: '자연 낱말만 나와요', lv: 6, cat: '자연' },
+    { id: '직업', name: '직업', icon: '👩‍⚕️', color: '#0ea5e9', desc: '직업 낱말만 나와요', lv: 7, cat: '직업' },
+    { id: '스포츠', name: '스포츠', icon: '⚽', color: '#f97316', desc: '스포츠 낱말만 나와요', lv: 8, cat: '스포츠' },
+    { id: '탈것', name: '탈것', icon: '🚗', color: '#6366f1', desc: '탈것 낱말만 나와요', lv: 9, cat: '탈것' },
+    { id: '몸', name: '우리 몸', icon: '🖐️', color: '#ec4899', desc: '우리 몸 낱말만 나와요', lv: 10, cat: '몸' },
+  ], game: 'typing', title: '타자 방어전', emoji: '⌨️', unit: '점',
   help: '하늘에서 떨어지는 낱말을 땅에 닿기 전에 똑같이 입력하세요. 긴 낱말일수록 점수가 높아요. 집 5채가 다 무너지면 끝나요.',
   tips: ['⭐ 노란 낱말은 3배 점수', '❄️ 얼음 낱말은 4초 동안 모두 느리게', '🏠 초록 낱말은 무너진 집을 복구', '5연속 ×1.5, 10연속 ×2 점수'],
   missions: [

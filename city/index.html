@@ -37,6 +37,7 @@
 #tools button.on{border-color:var(--accent)}
 #tools button:disabled{opacity:.4}
 #say{min-height:20px;font-size:15px;text-align:center}
+.c.blk{cursor:not-allowed}.c.blk::before,.c.blk::after{display:none!important}.c.wat{background:linear-gradient(145deg,#38bdf8,#0284c7)!important;box-shadow:inset 0 0 0 1px #fff3}.c.rock{background:#a8a29e!important}
 </style>
 </head>
 <body>
@@ -55,7 +56,7 @@ const B = {
   apt:     { icon: '🏢', name: '아파트', cost: 500, cap: 30, need: 80 },
   bulldoze:{ icon: '🚜', name: '철거', cost: 0 },
 };
-let grid, pops, money, day, tool, timer, speed, popMax, acc, boom, fresh = -1, miles;
+let M = {}, block = [], grid, pops, money, day, tool, timer, speed, popMax, acc, boom, fresh = -1, miles;
 const MILES = [20, 50, 100, 200, 300, 450];
 const $ = id => document.getElementById(id);
 const at = (x, y) => x >= 0 && y >= 0 && x < N && y < N ? grid[y * N + x] : null;
@@ -75,9 +76,11 @@ function totals() {
   return { pop, jobs, shops, factories, parks };
 }
 function start() {
+  M = Object.assign({ money: 0 }, Kit.map());
   grid = Array(N * N).fill(null); pops = Array(N * N).fill(0);
+  block = Array.from({ length: N * N }, (_, i) => { const x = i % N, y = i / N | 0; return y === 5 ? null : M.block ? M.block(x, y) : null; });
   for (let x = 0; x < N; x++) grid[5 * N + x] = 'road';      // 처음에는 가운데 도로 하나
-  money = (Kit.boost('plus') ? 1000 : 500) + Kit.link('pipe') * 100; day = 0; tool = 'road'; speed = 1; popMax = 0; acc = 0; boom = 0; miles = 0;
+  money = (Kit.boost('plus') ? 1000 : 500) + Kit.link('pipe') * 100 + M.money; day = 0; tool = 'road'; speed = 1; popMax = 0; acc = 0; boom = 0; miles = 0;
   $('stage').innerHTML = `<div id="wrap"><div id="info"><span id="dd"></span><span id="mm"></span><span id="pp"></span><span id="jj"></span><button class="kit-btn sub" id="spd"></button></div>
     <div id="bar"><i></i></div><div id="grid"></div><div id="say" role="status">도로 옆에 집을 지으면 사람들이 이사 와요. 일자리도 필요해요!</div><div id="tools"></div></div>`;
   $('grid').innerHTML = grid.map((_, i) => `<button class="c" data-i="${i}"></button>`).join('');
@@ -93,6 +96,7 @@ function say(t) { $('say').textContent = t; }
 function place(i) {
   if (day >= DAYS) return;
   const cur = grid[i];
+  if (block[i]) { Kit.sfx('error'); return say(block[i] === 'w' ? '물 위에는 지을 수 없어요.' : '바위가 있어서 지을 수 없어요.'); }
   if (tool === 'bulldoze') {
     if (!cur) return;
     money += Math.floor(B[cur].cost / 2); grid[i] = null; pops[i] = 0; Kit.sfx('break'); return draw();
@@ -147,8 +151,8 @@ function draw(income) {
   $('grid').querySelectorAll('.c').forEach((el, i) => {
     const k = grid[i];
     const x = i % N, y = i / N | 0, rh = at(x - 1, y) === 'road' || at(x + 1, y) === 'road', rv = at(x, y - 1) === 'road' || at(x, y + 1) === 'road';
-    el.className = 'c' + (k === 'road' ? ' road' + (rh && !rv ? ' rh' : rv && !rh ? ' rv' : '') : '') + (k && k !== 'road' && k !== 'park' && !linked(i) ? ' off' : '') + (i === fresh ? ' new' : '');
-    el.innerHTML = k && k !== 'road' ? B[k].icon + (B[k].cap ? `<small>${pops[i]}/${cap(i)}</small>` : '') : '';
+    el.className = 'c' + (k === 'road' ? ' road' + (rh && !rv ? ' rh' : rv && !rh ? ' rv' : '') : '') + (k && k !== 'road' && k !== 'park' && !linked(i) ? ' off' : '') + (i === fresh ? ' new' : '') + (block[i] ? ' blk ' + (block[i] === 'w' ? 'wat' : 'rock') : '');
+    el.innerHTML = block[i] === 'r' ? '🪨' : k && k !== 'road' ? B[k].icon + (B[k].cap ? `<small>${pops[i]}/${cap(i)}</small>` : '') : '';
     el.setAttribute('aria-label', k ? B[k].name : '빈 땅');
   });
   $('tools').querySelectorAll('button').forEach(b => {
@@ -157,7 +161,13 @@ function draw(income) {
     b.disabled = !!(B[k].need && t.pop < B[k].need);
   });
 }
-Kit.setup({ game: 'city', title: '도시 건설', emoji: '🏙️', unit: '명',
+Kit.setup({ maps: [
+    { id: 'plain', name: '넓은 평야', icon: '🌾', color: '#65a30d', desc: '기본 맵' },
+    { id: 'river', name: '강변 도시', icon: '🏞️', color: '#0ea5e9', desc: '강이 가로질러요 · 시작 돈 +200', money: 200, block: (x, y) => x === 3 || (x === 4 && y > 6) ? 'w' : null },
+    { id: 'coast', name: '바닷가 마을', icon: '🏖️', color: '#06b6d4', desc: '아래쪽이 바다 · 시작 돈 +300', money: 300, block: (x, y) => y >= 8 || (y === 7 && (x < 2 || x > 7)) ? 'w' : null },
+    { id: 'mountain', name: '산골 마을', icon: '⛰️', color: '#78716c', desc: '바위가 많아요 · 시작 돈 +300', money: 300, block: (x, y) => ((x * 7 + y * 13) % 9 === 0) ? 'r' : null },
+    { id: 'island', name: '작은 섬', icon: '🏝️', color: '#14b8a6', desc: '바다로 둘러싸인 섬 · 시작 돈 +500', money: 500, block: (x, y) => x === 0 || x === 9 || y === 0 || y === 9 ? 'w' : null },
+  ], game: 'city', title: '도시 건설', emoji: '🏙️', unit: '명',
   help: '180일 동안 도시를 키워요. 도로 옆에 🏠 집을 지으면 사람이 이사 오고, 🏪 가게와 🏭 공장이 일자리와 돈을 만들어요. 🌳 공원 근처 집은 더 많이 살고, 공장 옆 집은 반만 살아요. 마지막 날 인구가 점수!',
   tips: ['인구 80명부터 🏢 아파트를 지을 수 있어요', '25일마다 축제·호황·태풍 같은 일이 생겨요', '⚠️ 표시는 도로에 붙지 않은 건물', '⏩ 버튼으로 2배속·멈춤'], onStart: start });
 </script>

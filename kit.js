@@ -428,7 +428,7 @@
 
   /* ---------------- 맵: 게임마다 여러 맵, 이 게임 레벨이 오르면 하나씩 열림 ---------------- */
   const mapKey = () => 'map:' + opt.game;
-  function mapList() { const lv = metaGet().lv; return (opt.maps || []).map((m, i) => Object.assign({ i, open: i === 0 || lv >= (m.lv || i * 2 + 1) }, m)); }
+  function mapList() { const lv = metaGet().lv; return (opt.maps || []).map((m, i) => Object.assign({ i, open: i === 0 || !!opt.noScore || lv >= (m.lv || i * 2 + 1) }, m)); }
   function mapCur() {
     const L2 = mapList(); if (!L2.length) return null;
     if (vsLive()) return L2[0];

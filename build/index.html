@@ -25,7 +25,7 @@ canvas{touch-action:none;border-radius:12px;box-shadow:0 2px 10px #0003;cursor:c
 <script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
-const COLS = 20, ROWS = 14, KEY = 'build:map';
+const COLS = 20, ROWS = 14; let KEY = 'build:map', MP = {};
 // 블록 그리기: (ctx, x, y, 크기)
 const T = {
   brick: { name: '벽돌', draw(c, x, y, s) { c.fillStyle = '#b4532a'; c.fillRect(x, y, s, s); c.strokeStyle = '#e8c8a0'; c.lineWidth = s * .06;
@@ -52,10 +52,11 @@ const T = {
 };
 let map, tool = 'brick', fillWith = 'brick', cv, ctx, S, undo = [], redo = [], painting = false, night = false, hover = null, grid = true, lastSnd = 0;
 const $ = id => document.getElementById(id);
-function blank() { const m = Array.from({ length: ROWS }, () => Array(COLS).fill(null)); m[ROWS - 1].fill('dirt'); m[ROWS - 2].fill('grass'); return m; }
+function blank() { const m = Array.from({ length: ROWS }, () => Array(COLS).fill(null)); const gr = MP.ground || ['grass', 'dirt']; for (let i = 0; i < gr.length; i++) m[ROWS - gr.length + i].fill(gr[i]); if (MP.sea) for (let y = ROWS - gr.length; y < ROWS; y++) for (let x = 0; x < MP.sea; x++) { m[y][x] = 'water'; m[y][COLS - 1 - x] = 'water'; } return m; }
 function load() { try { const m = JSON.parse(localStorage.getItem(KEY)); if (m && m.length === ROWS) return m; } catch (e) {} return blank(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) {} }
 function start() {
+  MP = Kit.map(); KEY = 'build:map' + (MP.id && MP.id !== 'town' ? ':' + MP.id : '');
   map = load();
   $('stage').innerHTML = `<div id="wrap"><div id="board"><canvas aria-label="건축 판"></canvas></div><div id="say">블록을 고르고 판을 누르거나 끌어서 칠하세요. 자동으로 저장돼요.</div>
     <div id="tools"></div><div id="acts"><button class="kit-btn sub" id="undo">↩️</button><button class="kit-btn sub" id="redo">↪️</button><button class="kit-btn sub" id="gridb">▦ 칸</button><button class="kit-btn sub" id="sky">🌙 밤</button><button class="kit-btn sub" id="png">🖼️ 그림 저장</button><button class="kit-btn sub" id="clear">🗑️ 새로 짓기</button></div></div>`;
@@ -102,7 +103,7 @@ function flood(x, y, v) {
 }
 function draw() {
   const g = ctx.createLinearGradient(0, 0, 0, ROWS * S);
-  if (night) { g.addColorStop(0, '#0b1340'); g.addColorStop(1, '#3b2a6b'); } else { g.addColorStop(0, '#7cc4ff'); g.addColorStop(1, '#dff1ff'); }
+  if (night) { g.addColorStop(0, '#0b1340'); g.addColorStop(1, '#3b2a6b'); } else { g.addColorStop(0, (MP.sky || [])[0] || '#7cc4ff'); g.addColorStop(1, (MP.sky || [])[1] || '#dff1ff'); }
   ctx.fillStyle = g; ctx.fillRect(0, 0, COLS * S, ROWS * S);
   if (night) { ctx.fillStyle = '#fff'; for (let i = 0; i < 30; i++) ctx.fillRect((i * 97) % (COLS * S), (i * 53) % (ROWS * S * .5), 2, 2); ctx.fillStyle = '#fef3c7'; ctx.beginPath(); ctx.arc(COLS * S * .85, S * 1.6, S * .9, 0, 7); ctx.fill(); }
   else { ctx.fillStyle = '#fde04755'; ctx.beginPath(); ctx.arc(COLS * S * .85, S * 1.6, S * 1.5, 0, 7); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(COLS * S * .85, S * 1.6, S * .9, 0, 7); ctx.fill();
@@ -122,7 +123,13 @@ function draw() {
     if (k === 'lamp') { ctx.fillStyle = '#fde04733'; ctx.beginPath(); ctx.arc(x * S + S / 2, y * S + S * .25, S * 1.4, 0, 7); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(x * S + S / 2, y * S + S * .25, S * .17, 0, 7); ctx.fill(); }
   }
 }
-Kit.setup({ pausable: false, game: 'build', tips: ['끌면서 여러 칸을 한 번에 칠해요', '🪣 채우기는 마지막에 고른 블록으로 같은 칸들을 한꺼번에 칠해요', '↩️ ↪️ 로 되돌리기·다시하기', '🌙 밤으로 바꾸면 유리창과 가로등에 불이 켜져요'], title: '자유 건축', emoji: '🏠', noScore: true,
+Kit.setup({ maps: [
+    { id: 'town', name: '잔디 마을', icon: '🏡', color: '#22c55e', desc: '기본 땅 · 땅마다 따로 저장돼요' },
+    { id: 'beach', name: '바닷가 땅', icon: '🏖️', color: '#0ea5e9', desc: '양쪽이 바다인 땅', sky: ['#38bdf8', '#e0f2fe'], ground: ['grass', 'dirt', 'dirt'], sea: 5, lv: 1 },
+    { id: 'snow', name: '눈 마을', icon: '⛄', color: '#e2e8f0', desc: '하얀 눈 땅', sky: ['#cbd5e1', '#f8fafc'], ground: ['white', 'stone'], lv: 2 },
+    { id: 'rock', name: '돌산', icon: '⛰️', color: '#78716c', desc: '단단한 돌 땅', sky: ['#a5b4fc', '#e0e7ff'], ground: ['grass', 'stone', 'stone', 'stone'], lv: 3 },
+    { id: 'gold', name: '황금 왕국', icon: '👑', color: '#facc15', desc: '금으로 된 땅', sky: ['#fbbf24', '#fef3c7'], ground: ['gold', 'stone'], lv: 4 },
+  ], pausable: false, game: 'build', tips: ['끌면서 여러 칸을 한 번에 칠해요', '🪣 채우기는 마지막에 고른 블록으로 같은 칸들을 한꺼번에 칠해요', '↩️ ↪️ 로 되돌리기·다시하기', '🌙 밤으로 바꾸면 유리창과 가로등에 불이 켜져요'], title: '자유 건축', emoji: '🏠', noScore: true,
   help: '벽돌, 나무, 유리창, 지붕 같은 블록으로 마음대로 집과 마을을 지어 보세요. 점수는 없고, 만든 건 이 기기에 자동 저장돼요.', onStart: start });
 </script>
 </body>

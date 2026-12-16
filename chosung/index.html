@@ -37,8 +37,9 @@
 const LEN = 60;
 let word, cat, score, left, used, hints, alive, streak, best, lowTick, missed;
 const $ = id => document.getElementById(id);
-const all = Object.entries(WORDS).flatMap(([c, ws]) => ws.map(w => [c, w]));
+let all = [];
 function start() {
+  const MC = Kit.map().cat; all = Object.entries(WORDS).filter(([c]) => !MC || c === MC).flatMap(([c, ws]) => ws.map(w => [c, w]));
   $('stage').innerHTML = `<div id="q"><div id="time"><i></i></div><div id="cat"></div><div id="cho"></div><div id="streak"></div>
     <form id="f" style="width:100%"><input id="ans" autocomplete="off" autocapitalize="off" placeholder="정답 입력 후 엔터" aria-label="정답"></form>
     <div class="row"><button class="kit-btn sub" id="hb">💡 힌트 <small>−2초</small></button><button class="kit-btn sub" id="pass">⏭️ 넘기기 <small>−3초</small></button></div><div id="say"></div></div>`;
@@ -97,7 +98,19 @@ function check(enter) {
     $('ans').classList.remove('bad'); void $('ans').offsetWidth; $('ans').classList.add('bad'); $('ans').select();
   }
 }
-Kit.setup({ game: 'chosung', title: '초성 퀴즈', emoji: '🔤', unit: '개',
+Kit.setup({ maps: [
+    { id: 'all', name: '모든 주제', icon: '🌈', color: '#7c3aed', desc: '10가지 주제가 모두 나와요', lv: 0 },
+    { id: '동물', name: '동물', icon: '🐶', color: '#f59e0b', desc: '동물 낱말만 나와요', lv: 1, cat: '동물' },
+    { id: '음식', name: '음식', icon: '🍜', color: '#ef4444', desc: '음식 낱말만 나와요', lv: 2, cat: '음식' },
+    { id: '과일', name: '과일·채소', icon: '🍎', color: '#22c55e', desc: '과일·채소 낱말만 나와요', lv: 3, cat: '과일·채소' },
+    { id: '학교', name: '학교', icon: '🏫', color: '#3b82f6', desc: '학교 낱말만 나와요', lv: 4, cat: '학교' },
+    { id: '물건', name: '물건', icon: '📦', color: '#a16207', desc: '물건 낱말만 나와요', lv: 5, cat: '물건' },
+    { id: '자연', name: '자연', icon: '🌲', color: '#16a34a', desc: '자연 낱말만 나와요', lv: 6, cat: '자연' },
+    { id: '직업', name: '직업', icon: '👩‍⚕️', color: '#0ea5e9', desc: '직업 낱말만 나와요', lv: 7, cat: '직업' },
+    { id: '스포츠', name: '스포츠', icon: '⚽', color: '#f97316', desc: '스포츠 낱말만 나와요', lv: 8, cat: '스포츠' },
+    { id: '탈것', name: '탈것', icon: '🚗', color: '#6366f1', desc: '탈것 낱말만 나와요', lv: 9, cat: '탈것' },
+    { id: '몸', name: '우리 몸', icon: '🖐️', color: '#ec4899', desc: '우리 몸 낱말만 나와요', lv: 10, cat: '몸' },
+  ], game: 'chosung', title: '초성 퀴즈', emoji: '🔤', unit: '개',
   help: '초성(예: ㅅㄱ → 사과)을 보고 낱말을 맞혀요. 60초 동안 몇 개나 맞힐까요?',
   tips: ['맞히면 +3초, 5연속마다 +3초 더', '💡 힌트는 한 글자씩 열어 줘요 (−2초)', '⏭️ 넘기기는 −3초', '다 치면 엔터 없이도 정답 처리돼요'],
   missions: [
