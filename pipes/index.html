@@ -12,6 +12,10 @@
 #time i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#22d3ee);transition:width .1s linear}
 #time.low i{background:linear-gradient(90deg,#ef4444,#f97316)}
 #board{display:grid;gap:3px;width:min(94vw,60vh,460px);aspect-ratio:1;position:relative;padding:8px;border-radius:18px;background:linear-gradient(145deg,#44403c,#1c1917);box-shadow:0 14px 40px #0005}
+:root[data-map=garden] #board{background:linear-gradient(145deg,#166534,#052e16)}:root[data-map=garden] .p{background:radial-gradient(circle at 30% 30%,#4d7c0f,#1a2e05)}
+:root[data-map=ice] #board{background:linear-gradient(145deg,#0c4a6e,#082f49)}:root[data-map=ice] .p{background:radial-gradient(circle at 30% 30%,#0369a1,#0c4a6e)}
+:root[data-map=lava] #board{background:linear-gradient(145deg,#7f1d1d,#1c0505)}:root[data-map=lava] .p{background:radial-gradient(circle at 30% 30%,#991b1b,#450a0a)}
+:root[data-map=gold] #board{background:linear-gradient(145deg,#a16207,#422006)}:root[data-map=gold] .p{background:radial-gradient(circle at 30% 30%,#ca8a04,#713f12)}
 .p{border:0;padding:0;background:radial-gradient(circle at 30% 30%,#57534e,#292524);border-radius:8px;cursor:pointer;overflow:hidden;position:relative}
 .p svg{width:100%;height:100%;display:block;transition:transform .16s cubic-bezier(.2,1.4,.4,1)}
 .p .pipe{stroke:#a8a29e;transition:stroke .2s}
@@ -126,7 +130,13 @@ function draw() {
   const wet = flow();
   document.querySelectorAll('.p').forEach((b, i) => { b.classList.toggle('wet', wet.has(i)); b.firstChild.style.transform = `rotate(${acc[i] * 90}deg)`; });
 }
-Kit.setup({ pausable: false, game: 'pipes', title: '파이프 연결', emoji: '🚰', unit: '판',
+Kit.setup({ maps: [
+    { id: 'stone', name: '돌 지하실', icon: '🪨', color: '#57534e', desc: '기본 맵' },
+    { id: 'garden', name: '정원 수로', icon: '🌿', color: '#4d7c0f', desc: '정원 테마' },
+    { id: 'ice', name: '얼음 배관', icon: '🧊', color: '#0369a1', desc: '얼음 테마' },
+    { id: 'lava', name: '용암 공장', icon: '🌋', color: '#991b1b', desc: '용암 테마' },
+    { id: 'gold', name: '황금 궁전', icon: '👑', color: '#ca8a04', desc: '황금 테마' },
+  ], pausable: false, game: 'pipes', title: '파이프 연결', emoji: '🚰', unit: '판',
   help: '파이프를 눌러 돌려서 왼쪽 ▶ 입구부터 오른쪽 ▶ 출구까지 물길을 이으세요. 2분 동안 몇 판이나 완성할까요? 한 판 완성할 때마다 +10초!', missions: [
     { key: '완성', need: 8, sum: true, text: '오늘 8판 완성' },
     { key: '한 판', need: 5, text: '한 번에 5판 연속 완성' },

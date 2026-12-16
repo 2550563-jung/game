@@ -152,15 +152,15 @@ function stone(x, y, v, r, a) {
 }
 let wood;
 function board(W) {
-  if (wood && wood.w === W) return ctx.drawImage(wood.c, 0, 0, W, W);
+  const MP = Kit.map(); if (wood && wood.w === W && wood.id === MP.id) return ctx.drawImage(wood.c, 0, 0, W, W);
   const d = Math.min(2, devicePixelRatio || 1), c = document.createElement('canvas'); c.width = c.height = W * d; const x = c.getContext('2d'); x.scale(d, d);
-  x.fillStyle = Kit.draw.vgrad(x, 0, W, ['#f0c47e', '#dca560']); x.fillRect(0, 0, W, W);
-  for (let k = 0; k < 60; k++) { x.strokeStyle = `rgba(120,70,20,${.04 + Math.random() * .06})`; x.lineWidth = 1 + Math.random() * 2; x.beginPath(); const yy = Math.random() * W; x.moveTo(0, yy); x.bezierCurveTo(W * .3, yy + (Math.random() - .5) * 20, W * .7, yy + (Math.random() - .5) * 20, W, yy + (Math.random() - .5) * 10); x.stroke(); }
-  x.strokeStyle = '#5b3a1a'; x.lineWidth = 1;
+  x.fillStyle = Kit.draw.vgrad(x, 0, W, MP.wood || ['#f0c47e', '#dca560']); x.fillRect(0, 0, W, W);
+  for (let k = 0; k < 60; k++) { x.strokeStyle = `rgba(${MP.grain || '120,70,20'},${.04 + Math.random() * .06})`; x.lineWidth = 1 + Math.random() * 2; x.beginPath(); const yy = Math.random() * W; x.moveTo(0, yy); x.bezierCurveTo(W * .3, yy + (Math.random() - .5) * 20, W * .7, yy + (Math.random() - .5) * 20, W, yy + (Math.random() - .5) * 10); x.stroke(); }
+  x.strokeStyle = MP.line || '#5b3a1a'; x.lineWidth = 1;
   for (let k = 0; k < N; k++) { x.beginPath(); x.moveTo(S / 2, S * (k + .5)); x.lineTo(W - S / 2, S * (k + .5)); x.moveTo(S * (k + .5), S / 2); x.lineTo(S * (k + .5), W - S / 2); x.stroke(); }
   x.lineWidth = 2; x.strokeRect(S / 2, S / 2, W - S, W - S);
-  x.fillStyle = '#5b3a1a'; for (const [a, bb] of [[3, 3], [11, 3], [7, 7], [3, 11], [11, 11]]) { x.beginPath(); x.arc(S * (a + .5), S * (bb + .5), S * .12, 0, 7); x.fill(); }
-  wood = { w: W, c }; ctx.drawImage(c, 0, 0, W, W);
+  x.fillStyle = MP.line || '#5b3a1a'; for (const [a, bb] of [[3, 3], [11, 3], [7, 7], [3, 11], [11, 11]]) { x.beginPath(); x.arc(S * (a + .5), S * (bb + .5), S * .12, 0, 7); x.fill(); }
+  wood = { w: W, c, id: MP.id }; ctx.drawImage(c, 0, 0, W, W);
 }
 function draw(dt, t) {
   if (!cv || !cv.isConnected) return false;
@@ -185,7 +185,12 @@ function draw(dt, t) {
     ctx.beginPath(); ctx.moveTo(ps[0].x, ps[0].y); ctx.lineTo(ps[ps.length - 1].x, ps[ps.length - 1].y); ctx.stroke(); ctx.shadowBlur = 0;
   }
 }
-Kit.setup({ game: 'gomoku', title: '오목', emoji: '⚫', unit: '연승', pausable: false,
+Kit.setup({ maps: [
+    { id: 'kaya', name: '비자나무 판', icon: '🪵', color: '#dca560', desc: '기본 맵' },
+    { id: 'dark', name: '흑단 판', icon: '🌑', color: '#57534e', desc: '짙은 나무 판', wood: ['#a8a29e', '#78716c'], grain: '40,30,20', line: '#1c1917' },
+    { id: 'jade', name: '옥 판', icon: '💚', color: '#34d399', desc: '맑은 옥빛 판', wood: ['#a7f3d0', '#6ee7b7'], grain: '6,95,70', line: '#065f46' },
+    { id: 'sakura', name: '벚꽃 판', icon: '🌸', color: '#f9a8d4', desc: '분홍 벚꽃 판', wood: ['#fce7f3', '#fbcfe8'], grain: '190,24,93', line: '#9d174d' },
+  ], game: 'gomoku', title: '오목', emoji: '⚫', unit: '연승', pausable: false,
   help: '가로·세로·대각선으로 내 돌 5개를 먼저 이으면 이겨요. 컴퓨터를 이길 때마다 연승이 쌓이고, 컴퓨터는 점점 강해져요.',
   tips: ['컴퓨터 레벨은 1부터 6까지 올라가요', '무르기는 한 판에 한 번', '무승부면 연승이 끊기지 않아요', '둘이서 모드는 랭킹 없이 친구와 한 화면에서'],
   missions: [

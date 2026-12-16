@@ -23,8 +23,9 @@ html[data-theme=dark] #pad button{background:linear-gradient(#2c2458,#1d1740);co
 <script>
 const LEN = 90, D = { U: [0, -1, 1, 4], R: [1, 0, 2, 8], D: [0, 1, 4, 1], L: [-1, 0, 8, 2] };
 const { rr, vgrad, rgrad, text, shadow, noShadow } = Kit.draw;
-let usedHint, g, n, open, me, goal, solved, left, alive, trail, touch, path, pos, queue, cheese, hints, hintPath, hintT, appear, lastTick, eaten, facing;
+let M = {}, usedHint, g, n, open, me, goal, solved, left, alive, trail, touch, path, pos, queue, cheese, hints, hintPath, hintT, appear, lastTick, eaten, facing;
 function start() {
+  M = Kit.map();
   g = Kit.canvas('미로, 밀어서 움직이기');
   const st = document.getElementById('stage');
   st.insertAdjacentHTML('beforeend', '<button id="hint">💡 힌트 2</button><div id="pad"><span></span><button data-d="U">▲</button><span></span><button data-d="L">◀</button><button data-d="D">▼</button><button data-d="R">▶</button></div>');
@@ -118,7 +119,7 @@ function step(dt) {
   const size = Math.min(W - 20, H - top - bot - 10), cell = size / n, ox = (W - size) / 2, oy = top + Math.max(0, (H - top - bot - size) / 2);
   L = { cell, ox, oy, size };
   // 배경
-  ctx.fillStyle = vgrad(ctx, 0, H, dark ? ['#0b0620', '#1a1040'] : ['#fdf6ec', '#efe4ff']); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = vgrad(ctx, 0, H, dark ? ['#0b0620', '#1a1040'] : M.bg || ['#fdf6ec', '#efe4ff']); ctx.fillRect(0, 0, W, H);
   // 시간 막대
   const pct = Math.min(1, left / LEN), low = left < 10;
   rr(ctx, 14, 10, W - 28, 12, 6); ctx.fillStyle = dark ? '#ffffff18' : '#00000012'; ctx.fill();
@@ -128,7 +129,7 @@ function step(dt) {
   const sc = .9 + .1 * (1 - Math.pow(1 - appear, 3)); ctx.globalAlpha = appear;
   ctx.translate(W / 2, oy + size / 2); ctx.scale(sc, sc); ctx.translate(-W / 2, -(oy + size / 2));
   // 판
-  shadow(ctx, 20, '#0004', 6); rr(ctx, ox - 6, oy - 6, size + 12, size + 12, 14); ctx.fillStyle = dark ? '#251a52' : '#fef9e7'; ctx.fill(); noShadow(ctx);
+  shadow(ctx, 20, '#0004', 6); rr(ctx, ox - 6, oy - 6, size + 12, size + 12, 14); ctx.fillStyle = dark ? '#251a52' : M.floor || '#fef9e7'; ctx.fill(); noShadow(ctx);
   for (let c = 0; c < n * n; c++) {
     const x = ox + (c % n) * cell, y = oy + (c / n | 0) * cell;
     if (((c % n) + (c / n | 0)) % 2) { ctx.fillStyle = dark ? '#ffffff06' : '#a1620714'; ctx.fillRect(x, y, cell, cell); }
@@ -154,9 +155,9 @@ function step(dt) {
     }
   };
   ctx.lineCap = 'round'; const lw = Math.max(2.5, cell * .16);
-  ctx.save(); ctx.translate(0, lw * .35); wall(); ctx.strokeStyle = dark ? '#0006' : '#14532d55'; ctx.lineWidth = lw; ctx.stroke(); ctx.restore();
-  wall(); ctx.strokeStyle = dark ? '#7c3aed' : '#15803d'; ctx.lineWidth = lw; ctx.stroke();
-  ctx.save(); ctx.translate(0, -lw * .18); wall(); ctx.strokeStyle = dark ? '#c4b5fd' : '#4ade80'; ctx.lineWidth = lw * .35; ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.translate(0, lw * .35); wall(); ctx.strokeStyle = dark ? '#0006' : M.w0 || '#14532d55'; ctx.lineWidth = lw; ctx.stroke(); ctx.restore();
+  wall(); ctx.strokeStyle = dark ? '#7c3aed' : M.w1 || '#15803d'; ctx.lineWidth = lw; ctx.stroke();
+  ctx.save(); ctx.translate(0, -lw * .18); wall(); ctx.strokeStyle = dark ? '#c4b5fd' : M.w2 || '#4ade80'; ctx.lineWidth = lw * .35; ctx.stroke(); ctx.restore();
   // 치즈, 출구, 쥐
   const em = cell * .7;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -165,10 +166,17 @@ function step(dt) {
   const mx = ox + (pos.x + .5) * cell, my = oy + (pos.y + .5) * cell, bob = path.length ? Math.sin(performance.now() / 40) * cell * .05 : 0;
   ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(mx, my + cell * .3, cell * .28, cell * .08, 0, 0, 7); ctx.fill();
   ctx.save(); ctx.translate(mx, my + bob); ctx.scale(-facing, 1); ctx.font = em + 'px sans-serif'; ctx.fillText('🐭', 0, 0); ctx.restore();
+  if (M.fog) { ctx.fillStyle = rgrad(ctx, mx, my, cell * 1.6, cell * 4.2, ['rgba(5,3,15,0)', 'rgba(5,3,15,.96)']); ctx.fillRect(ox - 8, oy - 8, size + 16, size + 16); }
   ctx.restore();
   text(ctx, `${n}×${n} 미로`, W / 2, oy + size + 22, 14, dark ? '#c4b5fd' : '#6d28d9');
 }
-Kit.setup({ game: 'maze', title: '미로 탈출', emoji: '🐭', unit: '개', countdown: true,
+Kit.setup({ maps: [
+    { id: 'hedge', name: '초록 울타리', icon: '🌳', color: '#15803d', desc: '기본 맵' },
+    { id: 'stone', name: '돌 성채', icon: '🏰', color: '#57534e', desc: '돌담 테마', bg: ['#e7e5e4', '#d6d3d1'], floor: '#f5f5f4', w0: '#1c191755', w1: '#57534e', w2: '#a8a29e' },
+    { id: 'ice', name: '얼음 미궁', icon: '🧊', color: '#0ea5e9', desc: '얼음 테마', bg: ['#e0f2fe', '#bae6fd'], floor: '#f0f9ff', w0: '#0c4a6e55', w1: '#0284c7', w2: '#7dd3fc' },
+    { id: 'candy', name: '사탕 미로', icon: '🍭', color: '#ec4899', desc: '사탕 테마', bg: ['#fdf2f8', '#fae8ff'], floor: '#fff1f2', w0: '#83184355', w1: '#db2777', w2: '#f9a8d4' },
+    { id: 'cave', name: '깜깜한 동굴', icon: '🔦', color: '#1e1b4b', desc: '쥐 주변만 보여요 (어려움)', fog: true, bg: ['#1c1917', '#0c0a09'], floor: '#e7e5e4', w0: '#0008', w1: '#78350f', w2: '#d97706' },
+  ], game: 'maze', title: '미로 탈출', emoji: '🐭', unit: '개', countdown: true,
   help: '밀거나 방향 버튼(방향키·WASD)으로 🐭를 움직여 🚪까지! 한 번 밀면 갈림길까지 쭉 미끄러져요. 90초 동안 몇 개나 탈출할까요?',
   tips: ['탈출하면 +8초, 미로는 점점 커져요', '막다른 길의 🧀 치즈는 +3초', '💡 힌트(H키)는 판 전체에서 2번만 쓸 수 있어요', '움직이는 중에 다음 방향을 미리 넣어둘 수 있어요'],
   missions: [

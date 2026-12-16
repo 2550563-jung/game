@@ -41,6 +41,13 @@ const THEMES = [
   { name: '밤하늘 캠핑', sky: ['#1e1b4b', '#4c1d95'], ground: ['#365314', '#1a2e05'], things: ['⭐', '🌙', '🔥', '⛺', '🦉', '🦇', '🔦', '🍢', '🎸', '🌲', '🐺', '🦔', '🍄', '🪵', '🌟', '🛸', '🦌', '🎒', '☕', '🐈‍⬛'] },
   { name: '놀이공원', sky: ['#fbcfe8', '#fff1f2'], ground: ['#c4b5fd', '#a78bfa'], things: ['🎡', '🎢', '🎠', '🎈', '🍭', '🍿', '🧸', '🎪', '🍦', '🎯', '🤡', '🎟️', '🍬', '🧁', '🪀', '🎁', '🚂', '🦄', '🎀', '🍩'] },
   { name: '겨울 마을', sky: ['#bfdbfe', '#f8fafc'], ground: ['#ffffff', '#e2e8f0'], things: ['⛄', '🎄', '🧣', '🧤', '🛷', '🏠', '❄️', '🐧', '🦌', '🎅', '🍪', '☕', '🔔', '🎿', '🐻‍❄️', '⛸️', '🕯️', '🧦', '🎁', '🏔️'] },
+  { name: '바닷속 탐험', sky: ['#0369a1', '#0ea5e9'], ground: ['#fcd34d', '#d97706'], things: ['🐠', '🐟', '🐡', '🦈', '🐙', '🦑', '🦐', '🦞', '🐚', '🪸', '🐢', '🐋', '🫧', '🧜', '⚓', '💎', '🦀', '🪼', '🐬', '🌊'] },
+  { name: '우주 정거장', sky: ['#020617', '#312e81'], ground: ['#64748b', '#334155'], things: ['🚀', '🛸', '🪐', '🌍', '🌕', '⭐', '☄️', '👽', '🤖', '🛰️', '👨‍🚀', '🔭', '🌌', '💫', '🔋', '📡', '🧪', '🌑', '🌠', '🪨'] },
+  { name: '농장', sky: ['#93c5fd', '#fef9c3'], ground: ['#a3e635', '#65a30d'], things: ['🐄', '🐖', '🐑', '🐓', '🐴', '🐐', '🌽', '🥕', '🍅', '🥔', '🚜', '🌾', '🏡', '🐕', '🥚', '🍓', '🐇', '🦆', '🧑‍🌾', '🪣'] },
+  { name: '사막 여행', sky: ['#fb923c', '#fef3c7'], ground: ['#fcd34d', '#f59e0b'], things: ['🐫', '🌵', '🦂', '🐍', '🏜️', '🦎', '🏺', '☀️', '🌴', '⛺', '🐪', '🧭', '💧', '🦅', '🗿', '🐞', '🪲', '🦊', '🌞', '🧳'] },
+  { name: '부엌', sky: ['#fde68a', '#fffbeb'], ground: ['#d6d3d1', '#a8a29e'], things: ['🍳', '🥘', '🍕', '🍔', '🍟', '🥐', '🥖', '🧀', '🥚', '🍰', '🍪', '🥛', '🍯', '🥄', '🍴', '🔪', '🧂', '🥗', '🍝', '🫖'] },
+  { name: '정글', sky: ['#4ade80', '#bbf7d0'], ground: ['#166534', '#14532d'], things: ['🐒', '🦍', '🐅', '🐆', '🦜', '🐊', '🐍', '🦎', '🌿', '🍌', '🥭', '🌺', '🦋', '🐸', '🦥', '🌴', '🍃', '🐘', '🦏', '🪵'] },
+  { name: '도시 거리', sky: ['#a5b4fc', '#e0e7ff'], ground: ['#9ca3af', '#6b7280'], things: ['🚗', '🚕', '🚌', '🚲', '🛴', '🚦', '🏢', '🏪', '🏥', '🚓', '🚒', '🛵', '☕', '🌭', '📮', '🚏', '🐕', '🧑‍💼', '🛍️', '🏙️'] },
 ];
 let items, alt, diffs, found, total, left, alive, cvs, W, H, scene, theme, marks, hints, combo, lastHit, lowTick, deco, busy;
 const $ = id => document.getElementById(id);
@@ -63,7 +70,7 @@ function size() {
 const rnd = (a, b) => a + Math.random() * (b - a);
 function make() {
   scene++; Kit.stat('그림', scene);
-  theme = THEMES[(scene - 1) % THEMES.length];
+  theme = THEMES[(scene - 1 + (Kit.map().off || 0)) % THEMES.length];
   const count = Math.min(30, 18 + scene * 2), smin = Math.max(.05, .08 - scene * .004);
   items = []; let tries = 0;
   while (items.length < count && tries++ < 900) {
@@ -173,7 +180,13 @@ function tap(e) {
   }
 }
 addEventListener('resize', () => { if (cvs && cvs[0].isConnected) { size(); paint(); } });
-Kit.setup({ game: 'spot', title: '숨은 그림 찾기', emoji: '🔍', unit: '개',
+Kit.setup({ maps: [
+    { id: 'picnic', name: '숲속 소풍부터', icon: '🌳', color: '#5fae47', desc: '12가지 장면을 차례로' },
+    { id: 'sea', name: '바닷속부터', icon: '🐠', color: '#0369a1', desc: '바닷속 탐험 장면부터 시작', off: 5 },
+    { id: 'space', name: '우주부터', icon: '🚀', color: '#312e81', desc: '우주 정거장 장면부터 시작', off: 6 },
+    { id: 'kitchen', name: '부엌부터', icon: '🍳', color: '#f59e0b', desc: '부엌 장면부터 시작', off: 9 },
+    { id: 'jungle', name: '정글부터', icon: '🐒', color: '#166534', desc: '정글 장면부터 시작', off: 10 },
+  ], game: 'spot', title: '숨은 그림 찾기', emoji: '🔍', unit: '개',
   help: '두 그림에서 다른 곳 5개를 찾아 눌러요. 90초 동안 몇 개나 찾을까요?',
   tips: ['다 찾으면 다음 그림 + 12초', '틀리게 누르면 −3초', '4초 안에 연속 3번 찾으면 +2초', '🔍 힌트는 3번, 아끼면 그림 완성 보너스 시간이 늘어나요', '그림마다 테마가 바뀌고 점점 어려워져요'],
   missions: [

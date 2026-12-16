@@ -238,14 +238,14 @@
     if (opt.countdown) {
       const c = document.createElement('div'); c.className = 'kit-count'; document.body.append(c);
       let n = 3; playing = true; paused = true;
-      opt.onStart();
+      { const m = mapCur(); document.documentElement.dataset.map = m ? m.id : ""; } opt.onStart();
       const step = () => {
         c.textContent = n || 'GO!'; c.classList.remove('kit-countin'); void c.offsetWidth; c.classList.add('kit-countin');
         sfx(n ? 'count' : 'go');
         if (n-- > 0) setTimeout(step, 650); else setTimeout(() => { c.remove(); paused = false; showPauseBtn(true); }, 450);
       };
       step();
-    } else { playing = true; paused = false; showPauseBtn(true); opt.onStart(); }
+    } else { playing = true; paused = false; showPauseBtn(true); { const m = mapCur(); document.documentElement.dataset.map = m ? m.id : ""; } opt.onStart(); }
   }
   function showPauseBtn(v) { const pb = document.getElementById('kit-pause'); if (pb) pb.hidden = !v || vsLive(); const t = document.querySelector('.kit-top'); if (t) t.classList.toggle('kit-on', !!v); }
   function pause(p) {

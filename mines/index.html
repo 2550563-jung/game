@@ -14,6 +14,10 @@
 #board{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;width:min(94vw,62vh,460px);aspect-ratio:1;padding:8px;border-radius:18px;background:linear-gradient(145deg,#1e3a8a,#312e81);box-shadow:0 14px 40px #0005}
 .c{border:0;border-radius:8px;background:linear-gradient(145deg,#93c5fd,#60a5fa);box-shadow:inset 0 -4px 0 #1d4ed855,inset 0 2px 0 #fff8;font:inherit;font-size:clamp(14px,5vw,26px);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;color:#2a2118;transition:transform .08s}
 .c:not(.open):active{transform:scale(.9)}
+:root[data-map=snow] #board{background:linear-gradient(145deg,#bae6fd,#7dd3fc)}:root[data-map=snow] .c:not(.open){background:linear-gradient(145deg,#fff,#e0f2fe);box-shadow:inset 0 -4px 0 #93c5fd88,inset 0 2px 0 #fff}
+:root[data-map=grass] #board{background:linear-gradient(145deg,#166534,#14532d)}:root[data-map=grass] .c:not(.open){background:linear-gradient(145deg,#86efac,#4ade80);box-shadow:inset 0 -4px 0 #15803d66,inset 0 2px 0 #fff8}:root[data-map=grass] .c.open{background:#fef9c3}
+:root[data-map=desert] #board{background:linear-gradient(145deg,#b45309,#78350f)}:root[data-map=desert] .c:not(.open){background:linear-gradient(145deg,#fde68a,#fbbf24);box-shadow:inset 0 -4px 0 #b4530966,inset 0 2px 0 #fff8}:root[data-map=desert] .c.open{background:#fff7ed}
+:root[data-map=space] #board{background:linear-gradient(145deg,#0f0a2e,#3b0764)}:root[data-map=space] .c:not(.open){background:linear-gradient(145deg,#a78bfa,#7c3aed);box-shadow:inset 0 -4px 0 #4c1d9588,inset 0 2px 0 #fff6}
 .c.open{background:#eef2ff;box-shadow:inset 0 2px 4px #0002;cursor:default;animation:openA .25s backwards}
 :root[data-theme="dark"] .c.open{background:#1a1238}
 :root[data-theme="dark"] .c.open{color:#fff}
@@ -92,7 +96,13 @@ function draw(boom, flagged, dist) {
     else { b.textContent = flag[i] ? '🚩' : ''; b.style.color = ''; }
   });
 }
-Kit.setup({ pausable: false, game: 'mines', title: '지뢰 찾기', emoji: '💣', unit: '초', lowBetter: true,
+Kit.setup({ maps: [
+    { id: 'sea', name: '파란 바다', icon: '🌊', color: '#60a5fa', desc: '기본 맵' },
+    { id: 'grass', name: '초록 잔디밭', icon: '🌱', color: '#4ade80', desc: '잔디 테마' },
+    { id: 'snow', name: '하얀 눈밭', icon: '❄️', color: '#bae6fd', desc: '눈 테마' },
+    { id: 'desert', name: '모래 사막', icon: '🏜️', color: '#fbbf24', desc: '사막 테마' },
+    { id: 'space', name: '보라 우주', icon: '🌌', color: '#7c3aed', desc: '우주 테마' },
+  ], pausable: false, game: 'mines', title: '지뢰 찾기', emoji: '💣', unit: '초', lowBetter: true,
   help: '9×9 판에 지뢰 10개. 숫자는 주변 8칸의 지뢰 수예요. 길게 누르거나(오른쪽 클릭) 🚩 버튼으로 깃발! 지뢰 아닌 칸을 모두 열면 성공, 빠를수록 좋아요.', missions: [
     { key: '승리', need: 2, sum: true, text: '오늘 2판 이기기' },
     { key: '1분 안', need: 1, sum: true, text: '1분 안에 이기기' },

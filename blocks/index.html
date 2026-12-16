@@ -10,6 +10,10 @@
 #wrap{display:grid;gap:14px;justify-items:center;touch-action:none;user-select:none;-webkit-user-select:none}
 #board{--c:min(10.6vw,6.4vh,52px);display:grid;grid-template-columns:repeat(8,var(--c));grid-auto-rows:var(--c);gap:3px;padding:8px;border-radius:16px;background:#2a2350;box-shadow:inset 0 0 0 3px #3b3270,0 10px 24px #0003;position:relative}
 .cell{border-radius:6px;background:#3a3168}
+:root[data-map=forest] #board{background:#14532d;box-shadow:inset 0 0 0 3px #166534,0 10px 24px #0003}:root[data-map=forest] .cell{background:#166534}
+:root[data-map=ocean] #board{background:#0c4a6e;box-shadow:inset 0 0 0 3px #075985,0 10px 24px #0003}:root[data-map=ocean] .cell{background:#075985}
+:root[data-map=candy] #board{background:#9d174d;box-shadow:inset 0 0 0 3px #be185d,0 10px 24px #0003}:root[data-map=candy] .cell{background:#be185d}
+:root[data-map=mono] #board{background:#18181b;box-shadow:inset 0 0 0 3px #3f3f46,0 10px 24px #0003}:root[data-map=mono] .cell{background:#27272a}
 .cell.f{box-shadow:inset 0 -4px 0 #0003,inset 0 3px 0 #fff5}
 .cell.ok{background:#ffffff55}
 .cell.bad{background:#ff4d4d55}
@@ -222,7 +226,13 @@ function place(k, p, r, c) {
 let maxStreak = 0, totalLines = 0, pieces = 0, placed = [];
 function say(t) { const e = $('pop'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
 
-Kit.setup({ pausable: false, game: 'blocks', title: '블록 채우기', emoji: '🟦', unit: '점',
+Kit.setup({ maps: [
+    { id: 'night', name: '보라 밤', icon: '🌙', color: '#3a3168', desc: '기본 맵' },
+    { id: 'forest', name: '숲속', icon: '🌲', color: '#166534', desc: '숲 테마' },
+    { id: 'ocean', name: '깊은 바다', icon: '🐋', color: '#075985', desc: '바다 테마' },
+    { id: 'candy', name: '딸기 사탕', icon: '🍓', color: '#be185d', desc: '사탕 테마' },
+    { id: 'mono', name: '검은 돌', icon: '⬛', color: '#27272a', desc: '어두운 테마' },
+  ], pausable: false, game: 'blocks', title: '블록 채우기', emoji: '🟦', unit: '점',
   help: '아래 조각 3개를 끌어다 8×8 판에 놓아요. 가로나 세로 한 줄이 꽉 차면 사라지고 점수를 받아요. 여러 줄을 한꺼번에, 또는 연달아 지우면 콤보 점수! 놓을 곳이 없으면 끝나요.',
   missions: [
     { key: '줄', need: 40, sum: true, text: '오늘 40줄 지우기' },

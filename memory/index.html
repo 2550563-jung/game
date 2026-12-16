@@ -16,6 +16,9 @@
 .pad{aspect-ratio:1;border:0;cursor:pointer;filter:brightness(.55) saturate(.8);transition:filter .08s,transform .08s;font-size:clamp(30px,9vw,46px);box-shadow:inset 0 -8px 0 #0003,inset 0 6px 0 #fff3}
 .pad:nth-child(1){border-radius:100% 16px 16px 16px}.pad:nth-child(2){border-radius:16px 100% 16px 16px}.pad:nth-child(3){border-radius:16px 16px 16px 100%}.pad:nth-child(4){border-radius:16px 16px 100% 16px}
 .pad.on{filter:brightness(1.25) saturate(1.2);transform:scale(1.05);box-shadow:0 0 34px currentColor,inset 0 6px 0 #fff6}
+:root[data-map=sun] #board{background:radial-gradient(circle,#f59e0b,#9a3412)}
+:root[data-map=sea] #board{background:radial-gradient(circle,#0284c7,#082f49)}
+:root[data-map=forest] #board{background:radial-gradient(circle,#16a34a,#052e16)}
 #hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:28%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3b3270,#0f0b22);display:flex;align-items:center;justify-content:center;color:#fff;font:clamp(22px,7vw,36px) Jua,sans-serif;box-shadow:0 0 0 6px #2a2350,0 6px 14px #0006;pointer-events:none}
 #board.lock .pad{cursor:default}
 #board[data-mode=rev]{box-shadow:0 14px 34px #0005,inset 0 0 0 6px #f97316}
@@ -102,7 +105,12 @@ async function press(i) {
     round();
   }
 }
-Kit.setup({ game: 'memory', title: '순서 기억하기', emoji: '🧠', unit: '단계', pausable: false,
+Kit.setup({ maps: [
+    { id: 'night', name: '밤하늘', icon: '🌌', color: '#2a2350', desc: '기본 맵' },
+    { id: 'sun', name: '햇살', icon: '☀️', color: '#f59e0b', desc: '주황 테마' },
+    { id: 'sea', name: '바닷속', icon: '🐠', color: '#0284c7', desc: '바다 테마' },
+    { id: 'forest', name: '숲', icon: '🌳', color: '#16a34a', desc: '숲 테마' },
+  ], game: 'memory', title: '순서 기억하기', emoji: '🧠', unit: '단계', pausable: false,
   help: '불이 켜지는 순서를 기억했다가 똑같이 누르세요. 단계마다 하나씩 늘어나요.',
   tips: ['4단계마다 🔄 거꾸로 라운드, 7단계마다 🎧 소리 라운드', '한 번은 틀려도 다시 보여줘요 (💚)', '5단계마다 기회가 다시 채워져요', '키보드 1·2·3·4 또는 Q·W·A·S로도 눌러요', '단계가 올라갈수록 빨라져요'],
   missions: [
