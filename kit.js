@@ -141,6 +141,9 @@
     });
     if (!o.noScore) stat('최고', fmt(best()));
     showStart();
+    if (window.Hub && Hub.inviteToast) Hub.inviteToast('../');
+    const inv = new URLSearchParams(location.search).get('vs');
+    if (inv && /^\d{4}$/.test(inv) && !o.noScore) { history.replaceState(null, '', location.pathname); setTimeout(() => vsOpen(inv), 300); }
   }
   const stats = {};
   function stat(label, value) {
@@ -582,6 +585,7 @@
       <p class="kit-help">같은 게임을 <b>동시에</b> 시작해서 점수로 겨뤄요. 상대 점수는 위쪽에 실시간으로 보여요.</p>
       <button class="kit-btn" id="kit-vsq">⚡ 빠른 대결</button>
       <div class="kit-vsfriend"><button class="kit-btn sub" id="kit-vsmk">🏠 방 만들기</button><input id="kit-vscode" maxlength="4" inputmode="numeric" placeholder="방 코드"><button class="kit-btn sub" id="kit-vsjoin">입장</button></div>
+      ${window.Hub && Hub.user() ? '<div class="kit-vsfr" id="kit-vsfr"><button class="kit-btn sub" id="kit-vsfrb">👥 친구에게 대결 신청</button></div>' : ''}
       <p class="kit-sub">내 전적 <b>${r.w}승 ${r.l}패${r.d ? ' ' + r.d + '무' : ''}</b> · 대결 중엔 아이템·일시정지를 쓰지 않아요</p>
     </div>`;
   }
@@ -589,6 +593,17 @@
     const q = document.getElementById('kit-vsq'); if (!q) return;
     q.onclick = () => { audio(); sfx('tap'); vsOpen('open'); };
     document.getElementById('kit-vsmk').onclick = () => { audio(); sfx('tap'); vsOpen(String(1000 + Math.random() * 9000 | 0)); };
+    const fb = document.getElementById('kit-vsfrb');
+    if (fb) fb.onclick = async () => {
+      sfx('tap'); const box = document.getElementById('kit-vsfr'); box.innerHTML = '<p class="kit-sub">친구 목록을 불러오는 중…</p>';
+      let rows = [];
+      try { rows = (await Hub.friends()).filter(r => r.state === 'friend'); } catch (e) { box.innerHTML = `<p class="kit-sub">${esc(e.message)}</p>`; return; }
+      box.innerHTML = rows.length ? rows.map(r => `<button class="kit-btn sub kit-frb" data-id="${esc(r.id)}">⚔️ ${esc(r.name)}</button>`).join('') : '<p class="kit-sub">아직 친구가 없어요. <a href="../friends.html">친구 추가하기</a></p>';
+      box.querySelectorAll('.kit-frb').forEach(b => b.onclick = async () => {
+        const code = String(1000 + Math.random() * 9000 | 0); b.disabled = true;
+        try { await Hub.invite(b.dataset.id, opt.game, opt.title, code); vsOpen(code); } catch (e) { pop(e.message, innerWidth / 2, innerHeight * .4, '#f87171'); b.disabled = false; }
+      });
+    };
     const inp = document.getElementById('kit-vscode');
     inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') document.getElementById('kit-vsjoin').click(); };
     document.getElementById('kit-vsjoin').onclick = () => { const c = inp.value.trim(); if (!/^\d{4}$/.test(c)) { inp.focus(); pop('숫자 4자리를 넣어 주세요', innerWidth / 2, innerHeight * .4, '#f87171'); return; } audio(); sfx('tap'); vsOpen(c); };

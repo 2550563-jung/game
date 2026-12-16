@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>정우의 게임 · 친구</title>
+<link rel="icon" href="favicon-32.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<style>
+:root{--bg:#fdf6ec;--fg:#2a2118;--card:#fff;--line:#2a211820;--accent:#2457f5}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0620;--fg:#fff;--card:#1a1238;--line:#ffffff1f;--accent:#ff4fd8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:'Jua',sans-serif;word-break:keep-all}
+main{max-width:460px;margin:0 auto;padding:20px 16px 40px}
+a{color:inherit}
+h1{font-weight:400;font-size:30px;margin:14px 0}
+h2{font-weight:400;font-size:20px;margin:22px 0 8px;opacity:.8}
+.add{display:flex;gap:8px}
+input,button,select{font:inherit;font-size:17px;min-height:46px;border-radius:12px;padding:0 12px}
+input{flex:1;min-width:0;border:2px solid var(--line);background:var(--card);color:inherit}
+button{border:0;background:var(--accent);color:#fff;cursor:pointer;flex:none}
+button.sub{background:none;color:inherit;border:2px solid var(--line)}
+button:disabled{opacity:.5}
+ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+li{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+li .n{flex:1;font-size:19px;min-width:120px}
+li .n small{display:block;font-size:13px;opacity:.6}
+li button{min-height:38px;font-size:15px;padding:0 10px}
+.inv{width:100%;display:flex;gap:6px}
+.inv select{flex:1;min-width:0;border:2px solid var(--line);background:var(--card);color:inherit;min-height:38px;font-size:15px}
+#msg{min-height:24px;margin:8px 0}
+.empty{opacity:.6;text-align:center;padding:16px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<a href="./">← 게임 목록</a>
+<h1>👥 친구</h1>
+<div id="out" hidden><p>친구 기능은 로그인해야 쓸 수 있어요.</p><a href="account.html">👤 로그인 / 회원가입</a></div>
+<div id="in" hidden>
+  <div class="add"><input id="name" maxlength="12" placeholder="친구 아이디" autocomplete="off"><button id="add">친구 신청</button></div>
+  <p id="msg" role="status"></p>
+  <section id="recvBox" hidden><h2>📨 받은 신청</h2><ul id="recv"></ul></section>
+  <h2>😊 내 친구</h2><ul id="list"></ul>
+  <section id="sentBox" hidden><h2>📤 보낸 신청</h2><ul id="sent"></ul></section>
+  <p style="opacity:.6;font-size:14px;margin-top:22px">친구에게 대결을 신청하면, 친구가 게임 목록이나 아무 게임을 열어 두고 있을 때 초대 알림이 떠요. 내 아이디: <b id="me"></b></p>
+</div>
+</main>
+<script src="hub.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const GAMES = [["balloon", "풍선 터뜨리기"], ["blocks", "블록 채우기"], ["breakout", "벽돌 깨기"], ["chosung", "초성 퀴즈"], ["city", "도시 건설"], ["cook", "요리 주문 맞추기"], ["duel", "서부 결투"], ["fishing", "낚시왕"], ["flags", "국기 퀴즈"], ["gomoku", "오목"], ["hunt", "강화 몬스터 사냥"], ["juggle", "공 튀기기"], ["maze", "미로 탈출"], ["memory", "순서 기억하기"], ["merge", "숫자 합치기"], ["mines", "지뢰 찾기"], ["mole", "두더지 팡팡"], ["pipes", "파이프 연결"], ["racing", "레이싱 피하기"], ["reaction", "반응속도 측정기"], ["runner", "점프 러너"], ["shooting", "사격장"], ["smith", "대장장이 타이밍"], ["snake", "꼬리 늘리기 뱀"], ["space", "우주선 슈팅"], ["spot", "숨은 그림 찾기"], ["stack", "탑 쌓기"], ["typing", "타자 방어전"], ["zombie", "좀비 방어선"]];
+const msg = (t, bad) => { $('msg').textContent = t; $('msg').style.color = bad ? '#ef4444' : ''; };
+async function load() {
+  let rows;
+  try { rows = await Hub.friends(); } catch (e) { msg(e.message, true); return; }
+  const by = s => rows.filter(r => r.state === s);
+  const opts = GAMES.map(([g, t]) => `<option value="${g}">${t}</option>`).join('');
+  $('list').innerHTML = by('friend').length ? by('friend').map(r => `<li data-n="${esc(r.name)}" data-id="${r.id}"><span class="n">${esc(r.name)}<small>게임 ${r.total}판</small></span><button class="sub" data-a="del">삭제</button>
+    <div class="inv"><select>${opts}</select><button data-a="inv">⚔️ 대결 신청</button></div></li>`).join('') : '<li class="empty">아직 친구가 없어요. 위에서 아이디로 신청해 보세요!</li>';
+  $('recvBox').hidden = !by('received').length;
+  $('recv').innerHTML = by('received').map(r => `<li data-n="${esc(r.name)}"><span class="n">${esc(r.name)}</span><button data-a="ok">수락</button><button class="sub" data-a="del">거절</button></li>`).join('');
+  $('sentBox').hidden = !by('sent').length;
+  $('sent').innerHTML = by('sent').map(r => `<li data-n="${esc(r.name)}"><span class="n">${esc(r.name)}<small>수락을 기다리는 중</small></span><button class="sub" data-a="del">취소</button></li>`).join('');
+}
+document.body.onclick = async e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const li = b.closest('li'), n = li.dataset.n; b.disabled = true;
+  try {
+    if (b.dataset.a === 'ok') { await Hub.friendAccept(n); msg(n + ' 님과 친구가 됐어요!'); }
+    else if (b.dataset.a === 'del') { if (!confirm(n + ' 님을 목록에서 지울까요?')) { b.disabled = false; return; } await Hub.friendRemove(n); msg('지웠어요.'); }
+    else if (b.dataset.a === 'inv') {
+      const sel = li.querySelector('select'), g = sel.value, t = sel.options[sel.selectedIndex].text, code = String(1000 + Math.random() * 9000 | 0);
+      await Hub.invite(li.dataset.id, g, t, code);
+      location.href = g + '/?vs=' + code; return;
+    }
+  } catch (err) { msg(err.message, true); }
+  b.disabled = false; load();
+};
+$('add').onclick = async () => {
+  const n = $('name').value.trim(); if (!n) return $('name').focus();
+  $('add').disabled = true;
+  try { const r = await Hub.friendAdd(n); msg(r.status === 'ok' ? n + ' 님과 친구가 됐어요!' : n + ' 님에게 친구 신청을 보냈어요.'); $('name').value = ''; load(); }
+  catch (e) { msg(e.message, true); }
+  $('add').disabled = false;
+};
+$('name').onkeydown = e => { if (e.key === 'Enter') $('add').click(); };
+const u = Hub.user();
+$('out').hidden = !!u; $('in').hidden = !u;
+if (u) { $('me').textContent = u.name; load(); Hub.inviteToast(''); }
+</script>
+</body>
+</html>

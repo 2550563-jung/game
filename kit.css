@@ -183,3 +183,5 @@ button{font:inherit}
 .kit-vsrow i{font-style:normal;font-size:13px;opacity:.7}
 .kit-vsrow em{font-style:normal;opacity:.5}
 .kit-vsres .kit-btn{font-size:17px;min-height:44px}
+.kit-vsfr{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.kit-vsfr .kit-btn{font-size:16px;min-height:44px;padding:0 14px}

@@ -16,6 +16,9 @@
     gold: '골드가 모자라요.',
     fast: '너무 빨리 올렸어요. 잠시 뒤 다시 해 주세요.',
     max: '이미 최고 단계예요.',
+    nouser: '그런 아이디가 없어요.',
+    self: '자기 자신은 친구로 추가할 수 없어요.',
+    many: '친구는 100명까지예요.',
   };
   const fail = code => Object.assign(new Error(MSG[code] || MSG.server), { code });
   const read = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } };
@@ -97,9 +100,50 @@
     const data = await res.json().catch(() => null);
     if (!res.ok) {
       const m = data && data.message;
-      throw fail({ 'not enough gold': 'gold', 'login required': 'wrong', 'too fast': 'fast', 'max level': 'max', 'max quantity': 'max' }[m] || 'server');
+      throw fail({ 'not enough gold': 'gold', 'login required': 'wrong', 'too fast': 'fast', 'max level': 'max', 'max quantity': 'max', 'no such user': 'nouser', 'self': 'self', 'too many': 'many' }[m] || 'server');
     }
     return data;
+  }
+
+  // 실시간(Supabase Realtime) 한 번 보내기 / 내 받은편지함 듣기 — 친구 초대에 쓴다.
+  const RT = 'wss://nkeeayhodmauifevmaga.supabase.co/realtime/v1/websocket?apikey=' + KEY + '&vsn=1.0.0';
+  function rtJoin(topic, onMsg) {
+    const ws = new WebSocket(RT); let ref = 0, hb;
+    const send = (event, payload, t) => { if (ws.readyState === 1) ws.send(JSON.stringify({ topic: t || topic, event, payload, ref: String(++ref) })); };
+    const ready = new Promise((ok, no) => {
+      ws.onopen = () => { send('phx_join', { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, private: false } }); hb = setInterval(() => send('heartbeat', {}, 'phoenix'), 25000); };
+      ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.topic !== topic) return;
+        if (m.event === 'phx_reply' && m.payload && m.payload.status === 'ok') ok();
+        else if (m.event === 'broadcast' && onMsg) onMsg(m.payload.event, m.payload.payload || {}); };
+      ws.onerror = () => no(fail('network')); ws.onclose = () => { clearInterval(hb); no(fail('network')); };
+      setTimeout(() => no(fail('network')), 8000);
+    });
+    return { ready, cast: (event, payload) => send('broadcast', { type: 'broadcast', event, payload }), close: () => { clearInterval(hb); try { ws.close(); } catch (e) {} } };
+  }
+  async function invite(friendId, game, title, code) {
+    const me = user(); if (!me) throw fail('wrong');
+    const c = rtJoin('realtime:kitinbox-' + friendId);
+    await c.ready; c.cast('inv', { from: me.name, game, title, code, at: Date.now() });
+    setTimeout(c.close, 800);
+  }
+  let inboxConn = null;
+  function inbox(cb) {
+    const me = user(); if (!me || inboxConn) return;
+    inboxConn = rtJoin('realtime:kitinbox-' + me.id, (ev, p) => { if (ev === 'inv' && p.game && /^\d{4}$/.test(String(p.code))) cb(p); });
+    inboxConn.ready.catch(() => { inboxConn = null; });
+  }
+  // 초대 알림 띄우기: 어느 페이지에서든 Hub.inviteToast(base) 한 번 부르면 된다 (base = 게임 폴더까지 경로)
+  function inviteToast(base) {
+    inbox(p => {
+      const d = document.createElement('div');
+      d.className = 'hub-inv';
+      d.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99;background:#1a1238;color:#fff;padding:12px 14px;border-radius:16px;box-shadow:0 10px 30px #0006;display:flex;gap:10px;align-items:center;font:16px Jua,sans-serif;max-width:94vw';
+      const t = document.createElement('span'); t.textContent = '⚔️ ' + String(p.from).slice(0, 12) + ' 님이 ' + String(p.title || p.game).slice(0, 20) + ' 대결에 초대했어요';
+      const go = document.createElement('a'); go.textContent = '참가'; go.href = base + encodeURIComponent(p.game) + '/?vs=' + p.code;
+      go.style.cssText = 'background:#ff4fd8;color:#fff;padding:6px 12px;border-radius:10px;text-decoration:none;flex:none';
+      const x = document.createElement('button'); x.textContent = '✕'; x.style.cssText = 'background:none;border:0;color:#fff;font-size:18px;cursor:pointer'; x.onclick = () => d.remove();
+      d.append(t, go, x); document.body.append(d); setTimeout(() => d.remove(), 30000);
+    });
   }
   window.Hub = {
     NAME, address, login, signup, logout, user, token,
@@ -109,6 +153,12 @@
     totalRanking: limit => rpc('hub_total_ranking', { p_limit: limit || 50 }),
     // 모든 게임이 같이 쓰는 지갑(허브 골드)
     wallet: () => rpc('hub_wallet', {}, true),
+    // 친구
+    friends: () => rpc('hub_friend_list', {}, true),
+    friendAdd: name => rpc('hub_friend_add', { p_name: name }, true),
+    friendAccept: name => rpc('hub_friend_accept', { p_name: name }, true),
+    friendRemove: name => rpc('hub_friend_remove', { p_name: name }, true),
+    invite, inviteToast,
     shopList: game => rpc('hub_shop_list', { p_game: game }),
     shopBuy: (game, item) => rpc('hub_shop_buy', { p_game: game, p_item: item }, true),
     shopUse: (game, items) => rpc('hub_shop_use', { p_game: game, p_items: items }, true),
