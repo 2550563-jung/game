@@ -174,7 +174,7 @@
     document.getElementById('kit-go').onclick = () => begin();
   }
   function begin() {
-    audio(); sfx('tap');
+    audio(); sfx('tap'); runCnt = {};
     const stage = document.getElementById('stage');
     stage.innerHTML = '';
     ls.set(playsKey(), Number(ls.get(playsKey()) || 0) + 1);
@@ -237,9 +237,19 @@
   const metaSave = m => ls.set(metaKey(), JSON.stringify(m));
   const reach = (score, i) => { const T = TIERS[opt.game]; return T && score !== null && (opt.lowBetter ? score <= T[i] : score >= T[i]); };
   const tierOf = s => { let t = -1; for (let i = 0; i < 4; i++) if (reach(s, i)) t = i; return t; };
+  // 판마다 세는 값: 게임이 Kit.count('콤보', 1) 또는 Kit.count('콤보', 7, 'max')로 알려 줌
+  let runCnt = {};
+  function count(k, n, mode) { if (!playing) return; n = n === undefined ? 1 : n; runCnt[k] = mode === 'max' ? Math.max(runCnt[k] || 0, n) : (runCnt[k] || 0) + n; }
   function missions(m) {
-    const T = TIERS[opt.game], L = [{ id: 'p3', text: '오늘 3판 끝까지 하기', ok: (d) => d.plays >= 3 }];
-    if (T) m.day.ms.forEach(i => L.push({ id: 't' + i, text: `${TI[i]} ${TN[i]} 등급 (${opt.lowBetter ? '' : ''}${fmt(T[i])}${opt.lowBetter ? ' 이하' : ' 이상'})`, ok: (d, s) => reach(s, i) }));
+    const T = TIERS[opt.game], L = [];
+    const pool = opt.missions || [];
+    if (pool.length) {
+      // 날짜로 전용 도전 2개를 고름 (같은 날엔 같은 도전)
+      let h = 0; for (const ch of today() + opt.game) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      const idx = [...pool.keys()].sort((a, b) => ((a * 2654435761 + h) >>> 0) % 997 - ((b * 2654435761 + h) >>> 0) % 997).slice(0, 2);
+      idx.forEach(i => { const q = pool[i]; L.push({ id: 'c' + i, text: q.text, ok: d => (q.sum ? (d.cnt || {})[q.key] || 0 : (d.max || {})[q.key] || 0) >= q.need, prog: d => [Math.min(q.need, q.sum ? (d.cnt || {})[q.key] || 0 : (d.max || {})[q.key] || 0), q.need] }); });
+    } else L.push({ id: 'p3', text: '오늘 3판 끝까지 하기', ok: (d) => d.plays >= 3, prog: d => [Math.min(3, d.plays), 3] });
+    if (T) m.day.ms.slice(pool.length ? 1 : 0).forEach(i => L.push({ id: 't' + i, text: `${TI[i]} ${TN[i]} 등급 (${opt.lowBetter ? '' : ''}${fmt(T[i])}${opt.lowBetter ? ' 이하' : ' 이상'})`, ok: (d, s) => reach(s, i) }));
     return L;
   }
   const ACH = [
@@ -259,6 +269,7 @@
   function progress(score, isBest) {
     const m = metaGet(), before = { lv: m.lv, xp: m.xp, tier: m.tier };
     const t = tierOf(score), d = m.day;
+    d.cnt = d.cnt || {}; d.max = d.max || {}; for (const k in runCnt) { d.cnt[k] = (d.cnt[k] || 0) + runCnt[k]; d.max[k] = Math.max(d.max[k] || 0, runCnt[k]); }
     m.games++; d.plays++; if (isBest) m.bests++; m.hist = (m.hist || []).concat([[Date.now(), score]]).slice(-20);
     let gain = 10 + Math.max(0, t + 1) * 8 + (isBest ? 15 : 0);
     const newM = [];
@@ -275,7 +286,7 @@
   function metaParts() {
     const m = metaGet(), T = TIERS[opt.game], d = m.day, got = ACH.filter(a => m.ach[a.id]).length;
     const lv = `<div class="kit-lv"><b>Lv.${m.lv}</b> <span>${lvTitle(m.lv)}</span>${m.tier >= 0 ? ` <em>${TI[m.tier]} ${TN[m.tier]}</em>` : '<em></em>'}<div class="kit-xp"><i style="width:${m.xp / needXp(m.lv) * 100}%"></i></div><small>${m.xp}/${needXp(m.lv)}</small></div>`;
-    const mis = `<ul class="kit-mis">${missions(m).map(q => `<li class="${d.done.includes(q.id) ? 'ok' : ''}"><span>${d.done.includes(q.id) ? '✅' : '🎯'}</span>${esc(q.text)}<i>+40 XP</i></li>`).join('')}</ul><p class="kit-note">매일 자정(한국 시간)에 새 도전이 나와요</p>`;
+    const mis = `<ul class="kit-mis">${missions(m).map(q => `<li class="${d.done.includes(q.id) ? 'ok' : ''}"><span>${d.done.includes(q.id) ? '✅' : '🎯'}</span>${esc(q.text)}${q.prog && !d.done.includes(q.id) ? ` <small>${q.prog(d).join('/')}</small>` : ''}<i>+40 XP</i></li>`).join('')}</ul><p class="kit-note">매일 자정(한국 시간)에 새 도전이 나와요</p>`;
     const tier = T ? `<div class="kit-tierline">${T.map((v, i) => `<span class="${m.tier >= i ? 'on' : ''}">${TI[i]}<b>${TN[i]}</b><small>${fmt(v)}${opt.lowBetter ? '↓' : '↑'}</small></span>`).join('')}</div>` : '';
     const ach = `<div class="kit-achs">${ACH.map(a => `<div class="${m.ach[a.id] ? 'on' : ''}"><span>${m.ach[a.id] ? a.icon : '🔒'}</span>${esc(a.name)}</div>`).join('')}</div>`;
     const H = (m.hist || []).map(h => h[1]), avg = H.length ? Math.round(H.reduce((a, c) => a + c, 0) / H.length) : null;
@@ -480,6 +491,7 @@
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
   window.Kit = {
+    count,
     setup, stat, over, beep, sfx, tone, noise, vibrate, fmt: v => fmt(v), best, canvas, loop, wait, dark, keys, esc,
     pop, confetti, shake, flash, draw, rand, pick, clamp, lerp, shuffle,
     get paused() { return paused; }, get playing() { return playing; }, pause, restart: () => begin(),

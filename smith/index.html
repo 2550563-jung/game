@@ -25,13 +25,26 @@ addEventListener('keydown', e => { if (e.code === 'Space' && g) { e.preventDefau
 function newZone() {
   const w = Math.max(.06, .3 - lv * .009), c = w / 2 + Math.random() * (1 - w);
   zone = { a: c - w / 2, b: c + w / 2, pa: c - w * .16, pb: c + w * .16 };
+  // 특별 칸: 보석(작고 +5), 균열(누르면 불씨 −1)
+  const free = x => x > .04 && x < .96 && Math.abs(x - c) > w / 2 + .06;
+  zone.gem = zone.crack = null;
+  if (lv > 6 && Math.random() < .22) { let x, k = 0; do x = Math.random(); while (!free(x) && k++ < 30); if (free(x)) zone.gem = [x - .018, x + .018]; }
+  if (lv > 10 && Math.random() < .3) { let x, k = 0; do x = Math.random(); while ((!free(x) || (zone.gem && Math.abs(x - zone.gem[0]) < .1)) && k++ < 30); if (free(x)) zone.crack = [x - .04, x + .04]; }
   speed = Math.min(.034, .011 + lv * .0009) * (lv > 30 && Math.random() < .3 ? 1.3 : 1);
 }
 function strike() {
   if (!alive || cool > 0 || Kit.paused) return;
   cool = 180; hammer = 1;
   const ax = g.W / 2, ay = g.H * .5;
-  if (pos >= zone.pa && pos <= zone.pb) {
+  const inR = r => r && pos >= r[0] && pos <= r[1];
+  if (inR(zone.gem)) {
+    streak++; hits++; lv += 5; heat = 1; Kit.count('보석', 1); say = '💎 보석 칸! +5'; Kit.sfx('coin'); Kit.sfx('power');
+    g.fx.burst(ax, ay, { n: 40, color: ['#c084fc', '#e9d5ff', '#fff'], speed: 9, shape: 'spark', size: 3, glow: true }); g.fx.ring(ax, ay, { color: '#c084fc', max: 110 });
+  } else if (inR(zone.crack)) {
+    streak = 0; lives--; Kit.count('균열', 1); Kit.sfx('break'); Kit.vibrate(150); g.fx.shake(14); g.fx.flash('#ef4444', .35); say = lives ? '💥 균열을 쳤어요! 불씨 −1' : '불씨가 꺼졌어요…';
+    if (!lives) { alive = false; Kit.wait(900, () => Kit.over(lv, `최종 +${lv}`, { stats: [['완벽', perfects + '번'], ['성공', hits + '번']] })); }
+  } else if (pos >= zone.pa && pos <= zone.pb) {
+    Kit.count('완벽', 1); Kit.count('연속 완벽', streak + 1, 'max');
     streak++; perfects++; hits++; const add = 2 + (streak >= 5 ? 1 : 0); lv += add; heat = 1;
     say = streak >= 5 ? `🔥 불꽃 연속 ${streak}! +${add}` : `🌟 완벽해요! +${add}`;
     Kit.sfx('clang'); Kit.sfx('good', Math.min(6, streak)); Kit.vibrate(25);
@@ -87,13 +100,20 @@ function step(dt, t) {
   ctx.fillStyle = '#44403c'; D.rr(ctx, bx, by, bw, bh, 23); ctx.fill();
   ctx.fillStyle = 'rgba(34,197,94,.75)'; D.rr(ctx, bx + zone.a * bw, by, (zone.b - zone.a) * bw, bh, 6); ctx.fill();
   ctx.fillStyle = '#facc15'; D.shadow(ctx, 12, '#facc15'); D.rr(ctx, bx + zone.pa * bw, by, (zone.pb - zone.pa) * bw, bh, 4); ctx.fill(); D.noShadow(ctx);
+  if (zone.gem) { ctx.fillStyle = '#c084fc'; D.shadow(ctx, 14, '#c084fc'); D.rr(ctx, bx + zone.gem[0] * bw, by - 4, (zone.gem[1] - zone.gem[0]) * bw, bh + 8, 3); ctx.fill(); D.noShadow(ctx); D.text(ctx, '💎', bx + (zone.gem[0] + zone.gem[1]) / 2 * bw, by - 14, 16, '#fff'); }
+  if (zone.crack) { ctx.fillStyle = '#7f1d1d'; D.rr(ctx, bx + zone.crack[0] * bw, by, (zone.crack[1] - zone.crack[0]) * bw, bh, 3); ctx.fill(); ctx.strokeStyle = '#f87171'; ctx.lineWidth = 2; ctx.beginPath(); const cx0 = bx + zone.crack[0] * bw, cw = (zone.crack[1] - zone.crack[0]) * bw; ctx.moveTo(cx0 + cw * .2, by); ctx.lineTo(cx0 + cw * .5, by + bh * .5); ctx.lineTo(cx0 + cw * .35, by + bh * .7); ctx.lineTo(cx0 + cw * .7, by + bh); ctx.stroke(); }
   const nx = bx + pos * bw; ctx.fillStyle = '#fff'; D.shadow(ctx, 12, '#fff'); D.rr(ctx, nx - 3, by - 8, 6, bh + 16, 3); ctx.fill(); D.noShadow(ctx);
   D.text(ctx, say, W / 2, by - 30 - Math.max(0, 10 - sayT) * 1.5, 20, '#fff', { stroke: '#000a' });
   if (streak >= 2) D.text(ctx, `완벽 ${streak}연속${streak >= 5 ? ' · 보너스 +1' : ''}`, W / 2, by + bh + 26, 16, '#ffd166');
 }
 Kit.setup({ game: 'smith', title: '대장장이 타이밍', emoji: '🔨', unit: '강',
   help: '움직이는 바늘이 초록 칸에 왔을 때 망치질! 운이 아니라 실력으로 강화해요.',
-  tips: ['초록 칸 +1, 가운데 노란 칸 완벽 +2', '완벽 5연속부터 한 번에 +3, 5번마다 꺼진 불씨 하나 회복', '3번 빗나가면 끝 · 강화될수록 칸은 좁고 바늘은 빨라져요'], onStart: start });
+  missions: [
+    { key: '완벽', need: 15, sum: true, text: '오늘 완벽 15번' },
+    { key: '연속 완벽', need: 6, text: '완벽 6연속' },
+    { key: '보석', need: 2, sum: true, text: '💎 보석 칸 2번 맞히기' },
+  ],
+  tips: ['💎 보라색 작은 보석 칸 +5, 💥 검붉은 균열 칸은 불씨 −1', '초록 칸 +1, 가운데 노란 칸 완벽 +2', '완벽 5연속부터 한 번에 +3, 5번마다 꺼진 불씨 하나 회복', '3번 빗나가면 끝 · 강화될수록 칸은 좁고 바늘은 빨라져요'], onStart: start });
 </script>
 </body>
 </html>

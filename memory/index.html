@@ -18,6 +18,8 @@
 .pad.on{filter:brightness(1.25) saturate(1.2);transform:scale(1.05);box-shadow:0 0 34px currentColor,inset 0 6px 0 #fff6}
 #hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:28%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3b3270,#0f0b22);display:flex;align-items:center;justify-content:center;color:#fff;font:clamp(22px,7vw,36px) Jua,sans-serif;box-shadow:0 0 0 6px #2a2350,0 6px 14px #0006;pointer-events:none}
 #board.lock .pad{cursor:default}
+#board[data-mode=rev]{box-shadow:0 14px 34px #0005,inset 0 0 0 6px #f97316}
+#board[data-mode=blind]{box-shadow:0 14px 34px #0005,inset 0 0 0 6px #22d3ee}
 #board.bad{animation:kbad .4s}
 @keyframes kbad{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 </style>
@@ -33,7 +35,8 @@ const PADS = [
   { color: '#3b82f6', tone: 494, mark: '💧' },
   { color: '#eab308', tone: 587, mark: '⭐' },
 ];
-let seq, step, lock, pads, lives;
+let seq, step, lock, pads, lives, mode;
+const modeOf = n => n >= 7 && n % 7 === 0 ? 'blind' : n >= 4 && n % 4 === 0 ? 'rev' : 'norm';
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => Kit.wait(ms, r));
 function start() {
@@ -51,8 +54,8 @@ function start() {
   round();
 }
 addEventListener('keydown', e => { const k = '1234'.indexOf(e.key); const k2 = ['q', 'w', 'a', 's'].indexOf(e.key); if (pads && (k >= 0 || k2 >= 0)) press(k >= 0 ? k : k2); });
-async function flash(i, ms) {
-  pads[i].classList.add('on');
+async function flash(i, ms, blind) {
+  if (!blind) pads[i].classList.add('on');
   Kit.tone(PADS[i].tone, ms, 'triangle', .3); Kit.tone(PADS[i].tone * 2, ms, 'sine', .08);
   await wait(ms);
   pads[i].classList.remove('on');
@@ -62,30 +65,33 @@ function dots() { $('dots').innerHTML = seq.map((_, k) => `<b class="${k < step 
 async function round(replay) {
   lock = true; $('board').classList.add('lock');
   if (!replay) seq.push(Math.random() * 4 | 0);
-  step = 0; dots(); $('hub').textContent = seq.length;
-  msg(replay ? '한 번 더 보여줄게요 👀' : '잘 보세요 👀');
+  step = 0; dots(); $('hub').textContent = seq.length; mode = modeOf(seq.length);
+  $('board').dataset.mode = mode;
+  msg(replay ? '한 번 더 보여줄게요 👀' : mode === 'rev' ? '🔄 거꾸로 라운드! 끝에서부터 눌러요' : mode === 'blind' ? '🎧 소리 라운드! 불빛 없이 소리만' : '잘 보세요 👀', mode === 'norm' ? '' : '#f97316');
+  if (mode !== 'norm' && !replay) Kit.sfx('power');
   await wait(700);
   const ms = Math.max(200, 520 - seq.length * 20);
-  for (const i of seq) { if (!pads[0].isConnected) return; await flash(i, ms); await wait(ms * .35); }
+  for (const i of seq) { if (!pads[0].isConnected) return; await flash(i, ms * (mode === 'blind' ? 1.3 : 1), mode === 'blind'); await wait(ms * .35); }
   lock = false; $('board').classList.remove('lock');
-  msg('이제 따라 누르세요!', '#7c3aed');
+  msg(mode === 'rev' ? '🔄 거꾸로 눌러요!' : '이제 따라 누르세요!', '#7c3aed');
 }
 async function press(i) {
   if (lock || !Kit.playing || Kit.paused) return;
   flash(i, 170);
-  if (i !== seq[step]) {
+  const want = mode === 'rev' ? seq[seq.length - 1 - step] : seq[step];
+    if (i !== want) {
     lock = true; Kit.sfx('error'); Kit.vibrate(120);
     $('board').classList.remove('bad'); void $('board').offsetWidth; $('board').classList.add('bad');
     if (lives > 0) { lives--; Kit.stat('기회', '🤍'); msg('앗! 한 번 봐줄게요', '#f97316'); await wait(900); return round(true); }
     msg('앗, 틀렸어요!', '#ef4444'); Kit.sfx('lose');
-    pads[seq[step]].classList.add('on'); await wait(700); pads[seq[step]].classList.remove('on');
-    Kit.over(seq.length - 1, `${seq.length - 1}단계까지 성공했어요.`, { stats: [['정답 칸', PADS[seq[step]].mark]] });
+    pads[want].classList.add('on'); await wait(700); pads[want].classList.remove('on');
+    Kit.over(seq.length - 1, `${seq.length - 1}단계까지 성공했어요.`, { stats: [['정답 칸', PADS[want].mark], ['라운드', mode === 'rev' ? '거꾸로' : mode === 'blind' ? '소리' : '보통']] });
     return;
   }
   step++; dots();
   if (step === seq.length) {
     lock = true;
-    Kit.stat('단계', seq.length);
+    Kit.stat('단계', seq.length); Kit.count('단계', seq.length, 'max'); Kit.count('성공 단계', 1); if (mode === 'rev') Kit.count('거꾸로', 1); if (mode === 'blind') Kit.count('소리', 1);
     const big = seq.length % 5 === 0;
     msg(big ? `🎉 ${seq.length}단계 돌파!` : '좋아요! 👍', '#16a34a');
     Kit.sfx(big ? 'levelup' : 'good');
@@ -97,7 +103,13 @@ async function press(i) {
 }
 Kit.setup({ game: 'memory', title: '순서 기억하기', emoji: '🧠', unit: '단계', pausable: false,
   help: '불이 켜지는 순서를 기억했다가 똑같이 누르세요. 단계마다 하나씩 늘어나요.',
-  tips: ['한 번은 틀려도 다시 보여줘요 (💚)', '5단계마다 기회가 다시 채워져요', '키보드 1·2·3·4 또는 Q·W·A·S로도 눌러요', '단계가 올라갈수록 빨라져요'],
+  tips: ['4단계마다 🔄 거꾸로 라운드, 7단계마다 🎧 소리 라운드', '한 번은 틀려도 다시 보여줘요 (💚)', '5단계마다 기회가 다시 채워져요', '키보드 1·2·3·4 또는 Q·W·A·S로도 눌러요', '단계가 올라갈수록 빨라져요'],
+  missions: [
+    { key: '단계', need: 8, text: '한 판에 8단계 넘기기' },
+    { key: '거꾸로', need: 2, sum: true, text: '🔄 거꾸로 라운드 2번 성공' },
+    { key: '소리', need: 1, sum: true, text: '🎧 소리 라운드 성공' },
+    { key: '성공 단계', need: 25, sum: true, text: '오늘 단계 25개 성공' },
+  ],
   onStart: start });
 </script>
 </body>

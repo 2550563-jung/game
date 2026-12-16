@@ -154,3 +154,4 @@ button{font:inherit}
 .kit-link{background:none;border:0;color:inherit;opacity:.7;font-size:15px;cursor:pointer;text-decoration:none;padding:6px 8px}
 .kit-link:hover{opacity:1}
 .kit-card .kit-lvup{margin:2px 0}
+.kit-mis li small{font-size:12px;opacity:.6}

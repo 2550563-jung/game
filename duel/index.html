@@ -19,11 +19,11 @@ const FOES = [
   { name: '기계 총잡이', hat: '#64748b', shirt: '#94a3b8', skin: '#cbd5e1', robot: true },
   { name: '유령 총잡이', hat: '#e0e7ff', shirt: '#c7d2fe', skin: '#eef2ff', ghost: true },
 ];
-let g, state, wins, goAt, foeMs, waitT, times, sign, signT, meDown, foeDown, tumble, fakeT, lastMs, dust;
+let lives, perk, down, g, state, wins, goAt, foeMs, waitT, times, sign, signT, meDown, foeDown, tumble, fakeT, lastMs, dust;
 function start() {
   g = Kit.canvas('서부 결투, 신호가 뜨면 누르기');
   g.cv.onpointerdown = shoot;
-  wins = 0; times = []; tumble = { x: -60, r: 0 }; dust = [];
+  wins = 0; times = []; lives = 2; perk = { quick: 0, eye: false, vest: 0 }; Kit.stat('목숨', '❤️❤️'); tumble = { x: -60, r: 0 }; dust = [];
   Kit.stat('연승', 0);
   round();
   Kit.loop(step);
@@ -32,7 +32,7 @@ addEventListener('keydown', e => { if (e.code === 'Space' && g) { e.preventDefau
 const foe = () => FOES[Math.min(FOES.length - 1, Math.floor(wins / 3))];
 function round() {
   state = 'ready'; meDown = 0; foeDown = 0; lastMs = 0;
-  foeMs = Math.max(230, 600 - wins * 26) + Math.random() * 60;
+  foeMs = Math.max(230, 600 - wins * 26) + Math.random() * 60 + perk.quick * 35;
   waitT = 1500 + Math.random() * 2500;
   fakeT = wins >= 4 && Math.random() < .45 ? waitT * (.35 + Math.random() * .4) : -1;   // 4연승부터 가짜 신호
   setSign('준비…', '#fff'); Kit.sfx('whoosh');
@@ -44,6 +44,7 @@ function shoot() {
   if (state === 'ready') { lose('신호 전에 쏘면 반칙이에요!'); return; }
   if (state === 'go') {
     const ms = Math.round(performance.now() - goAt); times.push(ms); lastMs = ms;
+    Kit.count('승리', 1); if (ms < 250) Kit.count('번개', 1); Kit.count('연승', wins + 1, 'max');
     state = 'won'; wins++; bang();
     const fx = g.W * .78, fy = g.H * .62;
     g.fx.burst(fx, fy - 40, { n: 18, color: ['#fde047', '#fff'], speed: 6, gravity: .05 });
@@ -52,10 +53,29 @@ function shoot() {
     if (wins % 3 === 0 && wins / 3 < FOES.length) Kit.wait(700, () => g.fx.text(g.W / 2, g.H * .3, `새 상대: ${foe().name}`, { color: '#ff4fd8', size: 26, decay: .01 }));
     return;
   }
-  if (state === 'won') round();
+  if (state === 'won') { if (wins % 3 === 0) shop(); else round(); }
+  if (state === 'down') round();
 }
+const PERKS = [
+  ['❤️', '행운의 모자', '목숨 +1', () => { lives++; }],
+  ['🔫', '기름칠한 권총', '상대가 35ms 늦게 쏴요', () => { perk.quick++; }],
+  ['👀', '매의 눈', '가짜 신호가 회색으로 보여요', () => { perk.eye = true; }, () => !perk.eye],
+  ['🦺', '두꺼운 조끼', '반칙 한 번 봐줘요', () => { perk.vest++; }],
+];
+function shop() {
+  state = 'shop'; Kit.sfx('levelup');
+  const ch = Kit.shuffle(PERKS.filter(p => !p[4] || p[4]())).slice(0, 3);
+  const box = document.createElement('div'); box.className = 'kit-over'; box.id = 'perk';
+  box.innerHTML = `<div class="kit-card kit-pop"><div class="kit-medal">🎁</div><h2>${wins}연승 보상</h2><p class="kit-sub">하나를 골라요</p><div class="kit-col">${ch.map((p, i) => `<button class="kit-btn sub" data-i="${i}" style="justify-content:flex-start;gap:12px;text-align:left"><span style="font-size:30px">${p[0]}</span><span>${p[1]}<br><small style="opacity:.7">${p[2]}</small></span></button>`).join('')}</div></div>`;
+  document.body.append(box);
+  box.onclick = e => { const b = e.target.closest('button'); if (!b) return; ch[+b.dataset.i][3](); Kit.sfx('power'); Kit.count('보상', 1); hearts(); box.remove(); round(); };
+}
+const hearts = () => Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives)) || '💀');
 function lose(why) {
-  if (state === 'lost') return;
+  if (state === 'lost' || state === 'down') return;
+  if (perk.vest && why.includes('반칙')) { perk.vest--; setSign('🦺 조끼 덕분에 봐줬어요', '#fde047'); Kit.sfx('clang'); state = 'down'; loseWhy = '눌러서 다시 결투'; return; }
+  lives--; hearts();
+  if (lives > 0) { state = 'down'; bang(); meDown = 0; setSign('으윽! 목숨 −1', '#ef4444'); Kit.sfx('bad'); loseWhy = why + ' · 눌러서 다시'; return; }
   state = 'lost'; bang(); setSign('패배…', '#ef4444'); Kit.sfx('lose');
   const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
   Kit.wait(1100, () => Kit.over(wins, why, { stats: [['평균 반응', avg ? avg + 'ms' : '-'], ['최고 반응', times.length ? Math.min(...times) + 'ms' : '-']] }));
@@ -67,11 +87,12 @@ function step(dt, t) {
   signT += dt;
   if (state === 'ready') {
     waitT -= ms;
-    if (fakeT > 0 && (fakeT -= ms) <= 0) { setSign('쏘… 지 마!', '#a5b4fc'); Kit.sfx('tick'); }
+    if (fakeT > 0 && (fakeT -= ms) <= 0) { setSign(perk.eye ? '👀 가짜 신호!' : '쏘… 지 마!', perk.eye ? '#94a3b8' : '#a5b4fc'); Kit.sfx('tick'); }
     if (waitT <= 0) { state = 'go'; goAt = performance.now(); setSign('쏴!', '#ef4444'); Kit.sfx('go'); }
   } else if (state === 'go' && performance.now() - goAt > foeMs) lose(`상대가 ${Math.round(foeMs)}ms 만에 먼저 쐈어요!`);
   if (state === 'won') foeDown = Math.min(1, foeDown + .08 * dt);
   if (state === 'lost') meDown = Math.min(1, meDown + .08 * dt);
+  if (state === 'down') meDown = Math.min(.35, meDown + .05 * dt);
   // 하늘·사막
   const gy = H * .66;
   ctx.fillStyle = D.vgrad(ctx, 0, gy, Kit.dark() ? ['#1e1b4b', '#7c2d92', '#f97316'] : ['#fb923c', '#fdba74', '#fef3c7']); ctx.fillRect(0, 0, W, gy);
@@ -95,7 +116,7 @@ function step(dt, t) {
   D.text(ctx, sign.s, 0, 0, sz, sign.c, { stroke: '#3b0d0d', lw: 8 }); ctx.restore();
   D.text(ctx, `${wins + (state === 'won' ? 0 : 1)}번째 상대 · ${foe().name}`, W / 2, H * .36, 18, '#fff', { stroke: '#0008' });
   if (state === 'won') D.text(ctx, '눌러서 다음 결투', W / 2, H * .92 + Math.sin(t / 200) * 4, 20, '#fff', { stroke: '#0008' });
-  if (state === 'lost') D.text(ctx, loseWhy, W / 2, H * .92, 17, '#fff', { stroke: '#0008' });
+  if (state === 'lost' || state === 'down') D.text(ctx, loseWhy, W / 2, H * .92, 17, '#fff', { stroke: '#0008' });
   if (state === 'ready' || state === 'go') D.text(ctx, '"쏴!"가 뜨면 바로 누르세요', W / 2, H * .92, 17, '#fff', { stroke: '#0008' });
 }
 function cactus(x, y, s) {
@@ -126,7 +147,13 @@ function cowboy(x, y, s, f, dir, down, firing) {
 }
 Kit.setup({ game: 'duel', title: '서부 결투', emoji: '🤠', unit: '연승',
   help: '"쏴!" 신호가 뜨는 순간 화면이나 스페이스를 눌러 상대보다 먼저 쏘세요!',
-  tips: ['신호 전에 쏘면 반칙패', '4연승부터는 "쏘… 지 마!" 가짜 신호가 나와요. 속지 마세요', '3연승마다 더 빠른 상대가 나와요'], onStart: start });
+  missions: [
+    { key: '연승', need: 6, text: '한 판에 6연승' },
+    { key: '번개', need: 3, sum: true, text: '250ms 안쪽으로 3번 이기기' },
+    { key: '승리', need: 15, sum: true, text: '오늘 결투 15번 이기기' },
+    { key: '보상', need: 2, sum: true, text: '연승 보상 2번 받기' },
+  ],
+  tips: ['목숨 2개, 신호 전에 쏘거나 늦으면 하나씩 잃어요', '3연승마다 보상: 목숨·빠른 총·매의 눈·조끼 중 하나', '4연승부터는 "쏘… 지 마!" 가짜 신호가 나와요. 속지 마세요', '3연승마다 더 빠른 상대가 나와요'], onStart: start });
 </script>
 </body>
 </html>
