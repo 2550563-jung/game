@@ -19,7 +19,7 @@
 #board{width:min(96vw,66vh,560px);aspect-ratio:1;touch-action:manipulation;cursor:pointer;border-radius:12px;box-shadow:0 10px 28px #0004,0 0 0 4px #8a5a2b}
 #tools{display:flex;gap:8px}
 #tools button{border:0;border-radius:12px;padding:8px 14px;font:15px Jua,sans-serif;background:var(--card);color:inherit;box-shadow:0 3px 0 #0002}
-#tools button:disabled{opacity:.4}
+#tools button:disabled{opacity:.4}#tools button.on{background:#f59e0b;color:#fff}
 .modes{display:grid;gap:14px;justify-items:center;text-align:center;padding:30px 16px}
 .modes .big{font-size:56px;filter:drop-shadow(0 6px 10px #0003)}
 .modes .kit-btn{width:min(320px,86vw)}
@@ -32,32 +32,38 @@
 <script src="../kit.js"></script>
 <script>
 const N = 15, DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]], WV = [0, 2, 20, 200, 3000, 1e6];
-let b, turn, vsAI, wins, alive, last, cv, ctx, S, thinking, hover, drops, winLine, moves, undos, pending;
+let b, turn, vsAI, wins, alive, last, cv, ctx, S, thinking, hover, drops, winLine, moves, undos, pending, skills = { bomb: 1, dbl: 0 }, mode = null, extra = false;
 const $ = id => document.getElementById(id);
 function start() {
   $('stage').innerHTML = `<div class="modes"><div class="big">⚫⚪</div><p style="font-size:20px">어떻게 둘까요?</p>
     <button class="kit-btn" id="m1">🤖 컴퓨터와 대결 (연승 랭킹)</button><button class="kit-btn sub" id="m2">👥 둘이서 번갈아 두기</button>
     <p style="opacity:.65;font-size:14px">휴대폰은 한 번 눌러 위치를 고르고, 한 번 더 눌러 두어요</p></div>`;
-  $('m1').onclick = () => { Kit.sfx('click'); vsAI = true; wins = 0; Kit.stat('연승', 0); game(); };
+  $('m1').onclick = () => { Kit.sfx('click'); vsAI = true; wins = 0; skills = { bomb: 1, dbl: 0 }; Kit.stat('연승', 0); game(); };
   $('m2').onclick = () => { Kit.sfx('click'); vsAI = false; game(); };
 }
 function game() {
   $('stage').innerHTML = `<div id="wrap"><div id="info"><div class="pl" id="p1"><i class="bk"></i><div>${vsAI ? '나' : '흑'}<small id="s1"></small></div></div><div class="pl" id="p2"><i class="wt"></i><div>${vsAI ? '컴퓨터' : '백'}<small id="s2"></small></div></div></div>
-    <div id="say"></div><canvas id="board" aria-label="오목판"></canvas><div id="tools"><button id="undo">↩️ 무르기</button><button id="again" hidden>▶ 다음 판</button></div></div>`;
+    <div id="say"></div><canvas id="board" aria-label="오목판"></canvas><div id="tools"><button id="undo">↩️ 무르기</button>${vsAI ? '<button id="sk1"></button><button id="sk2"></button>' : ''}<button id="again" hidden>▶ 다음 판</button></div></div>`;
   cv = $('board'); ctx = cv.getContext('2d');
   const px = cv.getBoundingClientRect().width, d = Math.min(2, devicePixelRatio || 1);
   cv.width = cv.height = px * d; ctx.setTransform(d, 0, 0, d, 0, 0); S = px / N;
-  b = Array(N * N).fill(0); turn = 1; alive = true; last = -1; thinking = false; hover = -1; pending = -1; drops = {}; winLine = null; moves = []; undos = vsAI ? (Kit.boost('plus') ? 3 : 1) : 99;
+  b = Array(N * N).fill(0); turn = 1; alive = true; last = -1; thinking = false; hover = -1; pending = -1; drops = {}; winLine = null; moves = []; mode = null; extra = false; undos = vsAI ? (Kit.boost('plus') ? 3 : 1) : 99;
   const cell = e => { const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / S), y = Math.floor((e.clientY - r.top) / S); return x < 0 || y < 0 || x >= N || y >= N ? -1 : y * N + x; };
   cv.onpointermove = e => { if (e.pointerType === 'mouse') hover = cell(e); };
   cv.onpointerleave = () => hover = -1;
   cv.onpointerdown = e => {
     const i = cell(e);
-    if (!alive || thinking || i < 0 || b[i] || (vsAI && turn !== 1) || !Kit.playing) return;
+    if (!alive || thinking || i < 0 || (vsAI && turn !== 1) || !Kit.playing) return;
+    if (mode === 'bomb') { if (b[i] !== 2) return say('💣 없앨 하얀 돌을 누르세요 (다시 누르면 취소)'); b[i] = 0; moves.splice(moves.lastIndexOf(i), 1); skills.bomb--; mode = null; Kit.sfx('boom'); Kit.shake(cv); Kit.count('기술', 1); last = -1; turn = 2; thinking = true; say(); Kit.wait(500, () => { thinking = false; if (alive) put(ai()); }); return; }
+    if (b[i]) return;
     if (e.pointerType !== 'mouse' && pending !== i) { pending = i; Kit.sfx('tap'); return; }  // 터치는 두 번 눌러 확정
     pending = -1; put(i);
   };
   $('undo').onclick = undo;
+  if (vsAI) {
+    $('sk1').onclick = () => { if (!alive || thinking || turn !== 1 || !skills.bomb || extra) return; mode = mode === 'bomb' ? null : 'bomb'; Kit.sfx('click'); say(mode ? '💣 없앨 하얀 돌을 누르세요' : ''); };
+    $('sk2').onclick = () => { if (!alive || thinking || turn !== 1 || !skills.dbl || extra) return; skills.dbl--; extra = true; mode = null; Kit.sfx('power'); Kit.count('기술', 1); say('✌️ 이번 차례는 두 번 둬요!'); };
+  }
   $('again').onclick = () => { Kit.sfx('click'); game(); };
   say(); Kit.loop(draw);
 }
@@ -65,6 +71,7 @@ function say(t) {
   $('say').textContent = t || (vsAI ? `${wins + 1}번째 판 · 컴퓨터 레벨 ${Math.min(6, wins + 1)}` : `${turn === 1 ? '⚫ 흑' : '⚪ 백'} 차례`);
   $('p1').classList.toggle('on', alive && turn === 1); $('p2').classList.toggle('on', alive && turn === 2);
   $('s1').textContent = vsAI ? `${wins}연승` : ''; $('s2').textContent = thinking ? '생각 중…' : vsAI ? `레벨 ${Math.min(6, wins + 1)}` : '';
+  if (vsAI && $('sk1')) { $('sk1').textContent = `💣 ${skills.bomb}`; $('sk2').textContent = `✌️ ${skills.dbl}`; $('sk1').disabled = !alive || !skills.bomb || extra; $('sk2').disabled = !alive || !skills.dbl || extra; $('sk1').title = '하얀 돌 하나 없애기 (내 차례를 써요)'; $('sk2').title = '이번 차례에 두 번 두기'; $('sk1').classList.toggle('on', mode === 'bomb'); }
   $('undo').disabled = !alive || !undos || !moves.length || thinking; $('undo').textContent = vsAI ? `↩️ 무르기 ${undos}` : '↩️ 무르기';
 }
 function line(i, p, dx, dy) {
@@ -80,6 +87,7 @@ function put(i) {
   Kit.sfx('clang', { vol: .5 }); Kit.vibrate(15);
   for (const [dx, dy] of DIRS) { const [n, , cells] = line(i, turn, dx, dy); if (n >= 5) { winLine = cells; return end(turn); } }
   if (!b.includes(0)) return end(0);
+  if (extra && turn === 1) { extra = false; say('✌️ 한 번 더 두세요!'); return; }
   turn = 3 - turn;
   if (vsAI && turn === 2) { thinking = true; say(); Kit.wait(380 + Math.random() * 300, () => { thinking = false; if (alive) put(ai()); }); }
   say();
@@ -134,9 +142,9 @@ function end(w) {
     Kit.wait(1600, () => Kit.over(null, w ? `${w === 1 ? '흑' : '백'}이 이겼어요. (둘이서 모드는 랭킹이 없어요)` : '무승부예요.', { stats: [['수', moves.length + '수']] })); return;
   }
   if (w === 1 || w === 0) {
-    if (w === 1) { wins++; Kit.stat('연승', wins); Kit.count('승리', 1); Kit.count('연승', wins, 'max'); if (moves.length <= 30) Kit.count('빠른 승리', 1); Kit.sfx('win'); Kit.confetti(70); const p = xy(last), r = cv.getBoundingClientRect(); Kit.pop(`${wins}연승!`, r.left + p.x, r.top + p.y, '#f59e0b', 30); }
+    if (w === 1) { wins++; Kit.stat('연승', wins); Kit.count('승리', 1); Kit.count('연승', wins, 'max'); if (moves.length <= 30) Kit.count('빠른 승리', 1); if (wins % 2 === 0) { const k = Math.random() < .5 ? 'bomb' : 'dbl'; skills[k]++; Kit.pop(k === 'bomb' ? '💣 카드 +1' : '✌️ 카드 +1', innerWidth / 2, innerHeight * .3, '#7c3aed', 26); } Kit.sfx('win'); Kit.confetti(70); const p = xy(last), r = cv.getBoundingClientRect(); Kit.pop(`${wins}연승!`, r.left + p.x, r.top + p.y, '#f59e0b', 30); }
     say(w ? `🎉 이겼어요! ${wins}연승` : '무승부! 연승은 이어져요');
-    $('again').hidden = false; $('undo').hidden = true;
+    $('again').hidden = false; $('undo').hidden = true; if ($('sk1')) $('sk1').hidden = $('sk2').hidden = true;
   } else {
     Kit.sfx('lose'); Kit.shake(cv); say('컴퓨터가 이겼어요…');
     Kit.wait(1800, () => Kit.over(wins, `${wins}연승으로 끝났어요.`, { stats: [['마지막 판', moves.length + '수']] }));
@@ -192,7 +200,7 @@ Kit.setup({ maps: [
     { id: 'sakura', name: '벚꽃 판', icon: '🌸', color: '#f9a8d4', desc: '분홍 벚꽃 판', wood: ['#fce7f3', '#fbcfe8'], grain: '190,24,93', line: '#9d174d' },
   ], game: 'gomoku', title: '오목', emoji: '⚫', unit: '연승', pausable: false,
   help: '가로·세로·대각선으로 내 돌 5개를 먼저 이으면 이겨요. 컴퓨터를 이길 때마다 연승이 쌓이고, 컴퓨터는 점점 강해져요.',
-  tips: ['컴퓨터 레벨은 1부터 6까지 올라가요', '무르기는 한 판에 한 번', '무승부면 연승이 끊기지 않아요', '둘이서 모드는 랭킹 없이 친구와 한 화면에서'],
+  tips: ['컴퓨터 레벨은 1부터 6까지 올라가요', '무르기는 한 판에 한 번', '기술 카드: 💣 하얀 돌 하나 없애기(내 차례 사용) · ✌️ 한 차례에 두 번 두기 · 2연승마다 카드 1장',  '무승부면 연승이 끊기지 않아요', '둘이서 모드는 랭킹 없이 친구와 한 화면에서'],
   missions: [
     { key: '승리', need: 3, sum: true, text: '오늘 컴퓨터 3번 이기기' },
     { key: '연승', need: 3, text: '3연승 (레벨 3까지)' },
