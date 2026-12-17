@@ -6,6 +6,12 @@
 <title>탑 쌓기</title>
 <link rel="icon" href="../favicon-32.png">
 <link rel="stylesheet" href="../kit.css">
+<style>
+#sbar{position:absolute;left:0;right:0;bottom:10px;display:flex;gap:10px;justify-content:center;z-index:3;pointer-events:none}
+#sbar button{pointer-events:auto;border:0;border-radius:16px;padding:8px 14px;font:16px Jua,sans-serif;background:#ffffffe6;color:#1e293b;box-shadow:0 4px 0 #0003;min-height:48px}
+#sbar button:disabled{opacity:.45}
+#sbar button.on{background:#fde047}
+</style>
 </head>
 <body>
 <main id="stage"></main>
@@ -15,6 +21,9 @@
 <script>
 const BH = 26, DEP = 14;           // 블록 높이, 옆면 깊이(입체감)
 const { vgrad, text } = Kit.draw;
+const KIND = { gold: { e: '⭐', name: '황금 블록', c: '#facc15' }, ice: { e: '🧊', name: '얼음 블록', c: '#7dd3fc' }, wind: { e: '🌀', name: '바람 블록', c: '#a78bfa' }, gem: { e: '💎', name: '보석 블록', c: '#22d3ee' } };
+const STAGES = [['🏘️', '마을'], ['☁️', '구름 위'], ['🌅', '노을 하늘'], ['🌙', '밤하늘'], ['🛰️', '성층권'], ['🚀', '우주'], ['🌌', '은하']];
+let gems, slowN, kind, windT, stageN, near;
 let M, g, tower, cur, dir, speed, cam, alive, cuts, perfect, bestPerfect, stars, scoreTxt;
 const hue = (i, l) => `hsl(${(i * (M && M.hs || 9) + (M && M.h0 || 190)) % 360} ${M && M.sat || 70}% ${l || 58}%)`;
 function start() {
@@ -24,14 +33,34 @@ function start() {
   tower = [{ x: (g.W - w0) / 2, w: w0, t: 1 }];
   cuts = []; speed = 2.3 * M.spK; cam = 0; alive = true; perfect = 0; bestPerfect = 0;
   stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.6 + .4 }));
-  newBlock(); Kit.stat('층', 0); Kit.stat('연속', 0);
+  gems = 0; slowN = 0; kind = null; windT = 0; stageN = 0; near = 0;
+  document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="sbar"><button id="fix">🔧 보수 <b>3💎</b></button><button id="slow">🐢 느리게 <b>2💎</b></button></div>');
+  document.getElementById('fix').onclick = fix; document.getElementById('slow').onclick = slow;
+  newBlock(); Kit.stat('층', 0); Kit.stat('💎', 0); ui();
   g.cv.onpointerdown = drop;
   Kit.loop(step);
 }
 addEventListener('keydown', e => { if ((e.code === 'Space' || e.key === 'Enter') && g && Kit.playing) { e.preventDefault(); drop(); } });
+function ui() {
+  const f = document.getElementById('fix'), sl = document.getElementById('slow'); if (!f) return;
+  f.disabled = gems < 3 || !alive || tower[tower.length - 1].w >= tower[0].w - 2; sl.disabled = gems < 2 || !alive || slowN > 0;
+  sl.classList.toggle('on', slowN > 0); sl.innerHTML = slowN > 0 ? `🐢 느리게 ${slowN}` : '🐢 느리게 <b>2💎</b>';
+  Kit.stat('💎', gems);
+}
+// 💎 3개: 맨 위 블록을 넓혀요 (처음 폭의 30%만큼)
+function fix() {
+  if (!alive || gems < 3) return; const top = tower[tower.length - 1], grow = Math.min(tower[0].w * .3, tower[0].w - top.w); if (grow < 2) return;
+  gems -= 3; top.x -= grow / 2; top.w += grow; top.t = 0; cur.w = top.w; Kit.sfx('power'); Kit.count('보수', 1);
+  g.fx.text(top.x + top.w / 2, yOf(tower.length - 1) - 10, '🔧 넓어졌어요!', { color: '#4ade80', size: 22 }); ui();
+}
+// 💎 2개: 다음 3블록이 천천히 움직여요
+function slow() { if (!alive || gems < 2 || slowN > 0) return; gems -= 2; slowN = 3; Kit.sfx('power'); ui(); }
 function newBlock() {
-  const top = tower[tower.length - 1];
-  dir = tower.length % 2 ? 1 : -1;
+  const top = tower[tower.length - 1], n = tower.length;
+  dir = n % 2 ? 1 : -1;
+  // 특수 블록: 6층부터 가끔 나와요
+  const r = Math.random();
+  kind = n < 6 ? null : r < .1 ? 'gold' : r < .2 ? 'gem' : r < .3 && n > 12 ? 'ice' : r < .4 && n > 18 ? 'wind' : null;
   cur = { x: dir > 0 ? -top.w : g.W, w: top.w };
 }
 const yOf = i => g.H - 90 - (i + 1) * BH + cam;
@@ -41,8 +70,8 @@ function drop() {
   const l = Math.max(cur.x, top.x), r = Math.min(cur.x + cur.w, top.x + top.w);
   if (r - l <= 0) {
     alive = false; cuts.push({ x: cur.x, w: cur.w, i, vy: 0, fall: 0, rot: 0, vr: (cur.x < top.x ? -1 : 1) * .05 });
-    Kit.sfx('lose'); g.fx.shake(10);
-    Kit.wait(1100, () => Kit.over(tower.length - 1, `${tower.length - 1}층 탑을 쌓았어요`, { stats: [['최고 연속 완벽', bestPerfect], ['남은 폭', Math.round(top.w / tower[0].w * 100) + '%']] }));
+    Kit.sfx('lose'); g.fx.shake(10); ui();
+    Kit.wait(1100, () => Kit.over(tower.length - 1, `${STAGES[stageN][0]} ${STAGES[stageN][1]}까지 · ${tower.length - 1}층 탑을 쌓았어요`, { stats: [['최고 연속 완벽', bestPerfect], ['아슬아슬', near + '번'], ['남은 💎', gems]] }));
     return;
   }
   let nx = l, nw = r - l;
@@ -50,6 +79,8 @@ function drop() {
   if (Math.abs(cur.x - top.x) < 5) {
     nx = top.x; nw = top.w; perfect++; bestPerfect = Math.max(bestPerfect, perfect); Kit.count('완벽', 1); Kit.count('연속 완벽', perfect, 'max');
     if (perfect >= 3) { const grow = Math.min(14, tower[0].w - nw); nx -= grow / 2; nw += grow; }   // 3연속 완벽부터 블록이 조금씩 다시 커져요
+    if (kind === 'gold') { const grow = Math.min(tower[0].w * .35, tower[0].w - nw); nx -= grow / 2; nw += grow; g.fx.text(g.W / 2, g.H * .3, '⭐ 황금 완벽! 폭 회복', { color: '#facc15', size: 28 }); Kit.sfx('levelup'); }
+    if (perfect % 3 === 0) { gems++; g.fx.text(nx + nw / 2, y - 40, '+1💎', { color: '#22d3ee', size: 20 }); }
     Kit.tone(440 * Math.pow(2, Math.min(perfect, 12) / 12), 160, 'triangle', .25);
     g.fx.ring(nx + nw / 2, y + BH / 2, { color: '#fff', max: nw * .7, width: 5 });
     g.fx.text(nx + nw / 2, y - 14, perfect >= 3 ? `완벽! ×${perfect} 🔼` : `완벽! ×${perfect}`, { color: '#fde047', size: 22 });
@@ -58,28 +89,39 @@ function drop() {
   } else {
     perfect = 0;
     Kit.sfx('pop'); Kit.vibrate(10);
+    if (nw < top.w * .2) { near++; Kit.count('아슬아슬', 1); g.fx.text(g.W / 2, g.H * .34, '😱 아슬아슬!', { color: '#fb7185', size: 26 }); }
     const cx = cur.x < top.x ? cur.x : r, cw = cur.w - nw;
     cuts.push({ x: cx, w: cw, i, vy: -1, fall: 0, rot: 0, vr: (cur.x < top.x ? -1 : 1) * (.02 + Math.random() * .03) });
     g.fx.burst(cur.x < top.x ? l : r, y + BH / 2, { n: 6, color: hue(i), speed: 2 });
   }
-  tower.push({ x: nx, w: nw, t: 0 });
-  Kit.stat('층', tower.length - 1); Kit.stat('연속', perfect); Kit.count('층', tower.length - 1, 'max'); Kit.count('쌓은 층', 1);
-  if ((tower.length - 1) % 25 === 0) { Kit.sfx('levelup'); g.fx.text(g.W / 2, g.H * .3, `${tower.length - 1}층 돌파!`, { color: '#fff', size: 34, decay: .012 }); }
+  if (kind === 'gem') { gems += 2; g.fx.text(nx + nw / 2, y - 26, '+2💎', { color: '#22d3ee', size: 22 }); Kit.sfx('coin'); }
+  if (slowN > 0) slowN--;
+  tower.push({ x: nx, w: nw, t: 0, k: kind });
+  Kit.stat('층', tower.length - 1); Kit.count('층', tower.length - 1, 'max'); Kit.count('쌓은 층', 1);
+  if ((tower.length - 1) % 15 === 0) {
+    // 새 구간: 이름이 뜨고 맨 위 블록이 조금 넓어져요
+    stageN = Math.min(STAGES.length - 1, stageN + 1); const st = STAGES[stageN], t2 = tower[tower.length - 1], grow = Math.min(tower[0].w * .2, tower[0].w - t2.w);
+    t2.x -= grow / 2; t2.w += grow; gems++;
+    Kit.sfx('levelup'); g.fx.flash('#fff', .3); g.fx.text(g.W / 2, g.H * .3, `${st[0]} ${st[1]} 도착! (${tower.length - 1}층)`, { color: '#fff', size: 30, decay: .01 }); g.fx.text(g.W / 2, g.H * .36, '폭 회복 +1💎', { color: '#4ade80', size: 20, decay: .01 });
+  }
   speed = Math.min(2.3 + tower.length * .085, 7.5) * M.spK;
-  newBlock();
+  newBlock(); ui();
 }
-function block(c, x, y, w, i, a) {
+function block(c, x, y, w, i, a, k) {
   c.globalAlpha = a === undefined ? 1 : a;
   c.fillStyle = hue(i, 44); c.beginPath(); c.moveTo(x + w, y); c.lineTo(x + w + DEP * .6, y - DEP * .5); c.lineTo(x + w + DEP * .6, y + BH - DEP * .5); c.lineTo(x + w, y + BH); c.fill();
   c.fillStyle = hue(i, 70); c.beginPath(); c.moveTo(x, y); c.lineTo(x + DEP * .6, y - DEP * .5); c.lineTo(x + w + DEP * .6, y - DEP * .5); c.lineTo(x + w, y); c.fill();
   c.fillStyle = vgrad(c, y, y + BH, [hue(i, 62), hue(i, 52)]); c.fillRect(x, y, w, BH);
   c.fillStyle = '#ffffff22'; c.fillRect(x, y, w, 3);
+  if (k && KIND[k]) { c.strokeStyle = KIND[k].c; c.lineWidth = 3; c.strokeRect(x + 1.5, y + 1.5, w - 3, BH - 3); if (w > 30) { c.font = '16px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(KIND[k].e, x + w / 2, y + BH / 2 + 1); } if (k === 'gold') { c.fillStyle = `rgba(255,255,255,${.25 + .25 * Math.sin(performance.now() / 120)})`; c.fillRect(x, y, w, BH); } }
   c.globalAlpha = 1;
 }
 function step(dt) {
   const { ctx, W, H } = g;
   if (alive) {
-    cur.x += dir * speed * dt;
+    windT += dt * .06;
+    const k = (kind === 'ice' ? 1.45 : kind === 'wind' ? .55 + Math.abs(Math.sin(windT)) * 1.3 : 1) * (slowN > 0 ? .5 : 1);
+    cur.x += dir * speed * k * dt;
     if (cur.x > W - cur.w * .15 && dir > 0) dir = -1;
     if (cur.x < -cur.w * .85 && dir < 0) dir = 1;
   }
@@ -97,12 +139,15 @@ function step(dt) {
   const from = Math.max(0, Math.floor(cam / BH) - 2);
   for (let i = from; i < tower.length; i++) {
     const b = tower[i]; b.t = Math.min(1, b.t + .15 * (dt || 1));
-    const y = yOf(i) - (1 - b.t) * 10; block(ctx, b.x, y, b.w, i);
+    const sway = Math.sin(performance.now() / 500) * Math.max(0, 1 - tower[tower.length - 1].w / tower[0].w - .5) * (i / tower.length) * 6;
+    const y = yOf(i) - (1 - b.t) * 10; block(ctx, b.x + sway, y, b.w, i, 1, b.k);
   }
   if (alive) {
     const top = tower[tower.length - 1], y = yOf(tower.length);
     ctx.fillStyle = '#ffffff22'; ctx.fillRect(top.x, y, top.w, BH);  // 놓일 자리 가이드
-    block(ctx, cur.x, y, cur.w, tower.length);
+    block(ctx, cur.x, y, cur.w, tower.length, 1, kind);
+    if (kind) text(ctx, KIND[kind].e + ' ' + KIND[kind].name, cur.x + cur.w / 2, y - 18, 14, KIND[kind].c, { stroke: '#0008' });
+    if (slowN > 0) text(ctx, '🐢', cur.x - 14, y + BH / 2, 18, '#fff');
   }
   for (const c of cuts) { c.vy += .45 * (dt || 0); c.fall += c.vy * (dt || 0); c.rot += c.vr * (dt || 0); ctx.save(); ctx.translate(c.x + c.w / 2, yOf(c.i) + c.fall + BH / 2); ctx.rotate(c.rot); block(ctx, -c.w / 2, -BH / 2, c.w, c.i, .85); ctx.restore(); }
   cuts = cuts.filter(c => yOf(c.i) + c.fall < H + 80);
@@ -117,7 +162,7 @@ Kit.setup({ maps: [
     { id: 'neon', name: '네온 도시', icon: '🌃', color: '#a855f7', desc: '밤 도시 · 빠르고 좁게', sky: ['#1e1b4b', '#581c87'], top: ['#020617', '#1e1b4b'], g1: '#334155', g2: '#a855f7', h0: 280, hs: 14, sat: 95, spK: 1.3, wK: .85 },
   ], game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
   help: '움직이는 블록을 눌러(스페이스) 떨어뜨려요. 아래 블록에서 벗어난 부분은 잘려 나가요. 얼마나 높이 쌓을 수 있을까요?',
-  tips: ['딱 맞추면 "완벽!" — 잘리지 않아요', '완벽을 3번 이어가면 블록이 다시 조금씩 커져요', '올라갈수록 빨라지고 하늘이 바뀌어요'],
+  tips: ['딱 맞추면 "완벽!" — 잘리지 않아요 · 완벽 3번마다 +1💎', '⭐ 황금 블록을 완벽하게 놓으면 폭이 크게 회복돼요', '💎 보석 블록 +2💎 · 🧊 얼음은 빠르고 · 🌀 바람은 속도가 들쭉날쭉', '🔧 보수(3💎) 폭 넓히기 · 🐢 느리게(2💎) 다음 3블록 천천히', '15층마다 새 구간 · 폭 회복 +1💎'],
   missions: [
     { key: '층', need: 30, text: '한 판에 30층' },
     { key: '연속 완벽', need: 5, text: '완벽 5연속' },
