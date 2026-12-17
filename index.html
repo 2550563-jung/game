@@ -156,7 +156,9 @@ const GAMES = [
 const CAT = { action: ['runner', 'breakout', 'snake', 'space', 'juggle', 'racing', 'balloon', 'mole', 'stack'], gun: ['shooting', 'duel', 'zombie', 'forge', 'smith', 'hunt'], puzzle: ['merge', 'mines', 'pipes', 'maze', 'spot', 'gomoku', 'blocks', 'memory', 'reaction', 'circle', 'hue', 'one50', 'pairs', 'pitch', 'voice', 'fruit', 'park'], word: ['chosung', 'typing', 'flags', 'fishing', 'cook', 'chain', 'math'], build: ['build', 'city'] };
 const CATN = [['all', '전체'], ['big', '⭐ 대표작'], ['action', '🏃 액션'], ['gun', '⚔️ 총·검'], ['puzzle', '🧩 퍼즐'], ['word', '🔤 퀴즈·캐주얼'], ['build', '🏗️ 건축']];
 const key = g => g.path.startsWith('game/') ? g.path.slice(5) : null;
-const catOf = g => { const k = key(g); if (!k) return 'big'; for (const c in CAT) if (CAT[c].includes(k)) return c; return 'all'; };
+// 대표작에서 뺀 게임은 알맞은 분류로 보내요
+const MOVED = { puzzle: 'puzzle', teris: 'puzzle', poop: 'action' };
+const catOf = g => { const k = key(g); if (!k) return MOVED[g.path] || 'big'; for (const c in CAT) if (CAT[c].includes(k)) return c; return 'all'; };
 const meta = k => { try { return JSON.parse(localStorage.getItem('meta:' + k)) || null; } catch { return null; } };
 const TI = ['🥉', '🥈', '🥇', '💎'];
 const list = document.getElementById('list');
