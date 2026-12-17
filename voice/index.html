@@ -24,6 +24,10 @@ const nameOf = m => { const r = Math.round(m), o = Math.floor(r / 12) - 1; retur
 const f2m = f => 69 + 12 * Math.log2(f / 440);
 let M, g, ac, an, stream, buf, alive, phase, base, calib, t0, cur, hist, sayEl;
 let walls, passed, score, lives, inv, dist, nextAt, lastC, trail, parts, perfect, voiced;
+let rnd = Math.random, wallN = 0, combo = 0, bestCombo = 0, zoom = 1, foe = null, sendT = 0, spdNow = 0, chips = [];
+// 대결 때 두 사람이 똑같은 벽을 만나도록, 같은 씨앗(seed)으로 만드는 난수
+const mul32 = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const mult = () => combo >= 10 ? 3 : combo >= 5 ? 2 : 1;
 
 // YIN 방식 음높이 찾기: 옥타브를 잘못 잡는 일이 적고, 소리가 고르지 않으면(잡음) 버려요
 let noise = .004, yd;
@@ -67,7 +71,9 @@ async function start() {
   document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="vsay"></div>');
   sayEl = document.getElementById('vsay');
   alive = true; phase = 'mic'; cur = null; hist = []; walls = []; trail = []; parts = []; passed = 0; score = 0; perfect = 0; voiced = 0;
-  lives = 3 + (Kit.boost('plus') ? 1 : 0); inv = 0; dist = 0;
+  lives = 3 + (Kit.boost('plus') ? 1 : 0); inv = 0; dist = 0; wallN = 0; combo = 0; bestCombo = 0; zoom = 1; chips = []; lastC = undefined; sendT = 0;
+  const V = Kit.vs(); rnd = V ? mul32(V.seed) : Math.random;
+  foe = V ? { name: V.foe, pz: 0, d: 0, l: 3, c: 0, t: 0, seen: false } : null;
   Kit.stat('점수', 0); hearts();
   say('🎤 마이크 사용을 허용해 주세요');
   Kit.loop(step);
@@ -95,20 +101,25 @@ let pz = 0, camY = 2.6, camX = 8, ptrail = [];
 const YAW = -.78, CY = Math.cos(YAW), SY = Math.sin(YAW);   // 플레이어 높이(반음, 기준음 = 0)
 // 3인칭: 카메라가 캐릭터 뒤쪽 위(z = 0)에서 따라가요
 // 옆에서 비스듬히: 카메라를 왼쪽으로 빼고 캐릭터 쪽으로 몸을 돌려요
-const proj = (x, y, z) => { const f = g.H * .36 * ZP / (M.span / 2 + 2.5), dx = x - camX, xr = dx * CY - z * SY, zr = Math.max(.05, dx * SY + z * CY); return [g.W * .5 + xr * f / zr, g.H * .5 - (y - camY) * f / zr, f / zr, zr]; };
+const proj = (x, y, z) => { const f = g.H * .36 * zoom * ZP / (M.span / 2 + 2.5), dx = x - camX, xr = dx * CY - z * SY, zr = Math.max(.05, dx * SY + z * CY); return [g.W * .5 + xr * f / zr, g.H * .5 - (y - camY) * f / zr, f / zr, zr]; };
 function wall() {
   const half = M.gap / 2, lim = M.span / 2 - half - .3;
-  let c = lastC === undefined ? 0 : lastC + (Math.random() * 2 - 1) * Math.min(M.span * .45, 2 + passed * .15);
+  let c = lastC === undefined ? 0 : lastC + (rnd() * 2 - 1) * Math.min(M.span * .45, 2 + wallN * .15);
   c = Math.max(-lim, Math.min(lim, c)); lastC = c;
-  const gap = Math.max(M.gap * .7, M.gap - passed * .03);
-  walls.push({ z: ZFAR, c, gap, done: false, hit: false, tone: (passed * 7) % 10 - 5 });
+  const gap = Math.max(M.gap * .7, M.gap - wallN * .03);
+  walls.push({ z: ZFAR, c, gap, done: false, hit: false, tone: (wallN * 7) % 10 - 5 }); wallN++;
 }
 function hurt() {
-  lives--; hearts(); inv = 90; Kit.sfx('hit'); Kit.vibrate(80); g.fx.shake(10); g.fx.flash('#ef4444', .3);
-  const [x, y] = proj(0, pz, ZP); g.fx.burst(x, y, { n: 22, color: ['#f472b6', '#fff'], speed: 6 });
+  lives--; hearts(); inv = 90; Kit.sfx('hit'); Kit.vibrate(80); g.fx.shake(12); g.fx.flash('#ef4444', .3);
+  if (combo >= 5) g.fx.text(g.W / 2, g.H * .3, `콤보 ${combo} 끊김…`, { color: '#fca5a5', size: 24 });
+  combo = 0; zoom = .94;
+  const [x, y] = proj(0, pz, ZP); g.fx.burst(x, y, { n: 18, color: ['#f472b6', '#fff'], speed: 6 });
+  // 부서진 나무 조각이 튀어요
+  for (let i = 0; i < 16; i++) chips.push({ x, y, vx: (Math.random() - .3) * 9, vy: -Math.random() * 8 - 2, r: Math.random() * 6, w: 6 + Math.random() * 10, life: 1 });
+  Kit.vsSend({ z: +pz.toFixed(2), d: +dist.toFixed(2), l: lives, c: 0 });
   if (lives <= 0) {
     alive = false; phase = 'done'; Kit.sfx('lose'); stopMic();
-    Kit.wait(900, () => Kit.over(score, `벽 ${passed}개를 통과했어요`, { stats: [['통과한 벽', passed + '개'], ['한가운데 통과', perfect + '번'], ['내 기준음', nameOf(base)]] }));
+    Kit.wait(900, () => Kit.over(score, `벽 ${passed}개를 통과했어요`, { stats: [['통과한 벽', passed + '개'], ['최고 콤보', bestCombo + '연속'], ['한가운데 통과', perfect + '번'], ['내 기준음', nameOf(base)]] }));
   }
 }
 function step(dt) {
@@ -118,8 +129,9 @@ function step(dt) {
   if (an && (phase === 'calib' || phase === 'play')) {
     cur = readPitch();
   }
-  const spd = phase === 'play' ? M.spd * .055 * (1 + Math.min(.6, passed * .012)) : .04;
-  dist += spd * dt;
+  const spd = phase === 'play' ? M.spd * .055 * (1 + Math.min(.6, wallN * .012)) : 0;
+  dist += spd * dt; if (spd) spdNow = spd;
+  zoom += (1 - zoom) * Math.min(1, .08 * dt);
   drawBg(ctx, W, H);
   if (phase === 'mic' || phase === 'calib') {
     if (phase === 'calib') {
@@ -128,7 +140,8 @@ function step(dt) {
         calib.sort((a, b) => a - b); base = Math.max(45, Math.min(76, Math.round(calib[calib.length >> 1])));
         phase = 'ready'; pz = 0; ptrail = []; camY = 2.6; Kit.sfx('levelup');
         say(`기준음 ${nameOf(base)} · 높게 내면 위로, 낮게 내면 아래로! 🎵`);
-        Kit.wait(1800, () => { if (!alive) return; phase = 'play'; nextAt = dist; say(''); });
+        [3, 2, 1].forEach((n, i) => Kit.wait(900 + i * 650, () => { if (!alive) return; Kit.sfx('count'); g.fx.text(g.W / 2, g.H * .4, String(n), { color: '#fff', size: 72, decay: .03, vy: 0 }); }));
+        Kit.wait(900 + 3 * 650, () => { if (!alive) return; phase = 'play'; nextAt = dist; say(''); Kit.sfx('go'); g.fx.text(g.W / 2, g.H * .4, 'GO!', { color: '#fde047', size: 80, decay: .025, vy: 0 }); zoom = 1.08; });
       } else if (now - t0 > 12000 && calib.length < 10) { t0 = now; say('소리가 잘 안 들려요. 마이크에 조금 더 가까이 "아~"'); }
       const p = Math.min(1, calib.length / 45);
       ctx.fillStyle = '#ffffff22'; Kit.draw.rr(ctx, W * .15, H * .52, W * .7, 18, 9); ctx.fill();
@@ -149,8 +162,11 @@ function step(dt) {
         const off = Math.abs(pz - w.c), r = w.gap / 2;
         if (inv <= 0 && off > r - .45) { w.hit = true; hurt(); }
         else if (!w.hit) {
-          passed++; const center = off < r * .3;
-          const pts = Math.round((10 + (center ? 5 : 0)) * M.mul); score += pts; Kit.stat('점수', score);
+          passed++; combo++; bestCombo = Math.max(bestCombo, combo); Kit.count('최고 콤보', combo, 'max'); const center = off < r * .3;
+          const pts = Math.round((10 + (center ? 5 : 0)) * M.mul * mult()); score += pts; Kit.stat('점수', score);
+          if (center) zoom = 1.06;
+          if (combo === 5) { g.fx.text(W / 2, H * .22, '콤보 ×2!', { color: '#38bdf8', size: 34 }); Kit.sfx('power'); }
+          if (combo === 10) { g.fx.text(W / 2, H * .22, '🔥 피버 ×3!', { color: '#fb923c', size: 38 }); Kit.sfx('levelup'); g.fx.flash('#fde047', .25); }
           Kit.count('통과', 1); Kit.count('최고 통과', passed, 'max'); if (center) { perfect++; Kit.count('한가운데', 1); }
           const [x, y] = proj(0, pz, ZP);
           Kit.sfx(center ? 'combo' : 'coin', Math.min(10, passed % 10)); g.fx.text(x, y - 40, center ? `한가운데! +${pts}` : `+${pts}`, { color: center ? '#fde047' : '#fff', size: center ? 24 : 19 });
@@ -163,6 +179,7 @@ function step(dt) {
     camY += (pz * .55 + 2.6 - camY) * Math.min(1, .06 * dt); 
     ptrail.unshift(pz); if (ptrail.length > 14) ptrail.pop();
     if (inv > 0) inv -= dt;
+    if ((sendT -= dt) <= 0) { sendT = 6; Kit.vsSend({ z: +pz.toFixed(2), d: +dist.toFixed(2), l: lives, c: combo }); }
   }
   // 벽 (먼 것부터) · 캐릭터 앞의 벽 먼저, 지나간 벽은 캐릭터 위에 그려요
   let WX;
@@ -196,28 +213,60 @@ function step(dt) {
     if (w.z > ZP && w.z < 30) { ctx.fillStyle = '#fff'; ctx.font = `${Math.max(10, Math.min(28, sc * .7))}px Jua, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(nameOf(base + w.c), hx, hy); }
     ctx.globalAlpha = 1;
   } };
-  const sorted = walls.slice().sort((a, b) => b.z - a.z);
-  drawWalls(sorted.filter(w => w.z >= ZP));
-  // 플레이어
-  const [px, py, ps] = proj(0, pz, ZP), pr = .65 * ps;
+  const fev = combo >= 10;
+  if (fev) { // 피버: 노란 빛과 속도선
+    ctx.fillStyle = 'rgba(253,224,71,.1)'; ctx.fillRect(0, 0, W, H);
+    const [vx, vy] = proj(0, 0, ZFAR); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28 + now / 900, r1 = ((now / 3 + i * 97) % 400) + 120; ctx.beginPath(); ctx.moveTo(vx + Math.cos(a) * r1, vy + Math.sin(a) * r1); ctx.lineTo(vx + Math.cos(a) * (r1 + 60), vy + Math.sin(a) * (r1 + 60)); ctx.stroke(); }
+  }
+  // 상대(대결): 나보다 앞서면 앞쪽, 뒤처지면 뒤쪽에 반투명 파란 공으로 보여요
+  let fz = null;
+  if (foe && foe.seen) { fz = ZP + (foe.d + (foe.l > 0 ? spdNow * (now - foe.t) / 16.7 : 0) - dist); if (fz < 2.2 || fz > ZFAR - 2) fz = null; }
+  const [px, py, ps] = proj(0, pz, ZP), pr = .65 * ps, pc = fev ? '#facc15' : '#f472b6', pc2 = fev ? '#b45309' : '#9d174d';
+  const items = walls.map(w => ({ z: w.z, f: () => drawWalls([w]) }));
+  items.push({ z: ZP, f: () => drawMe() });
+  if (fz !== null) items.push({ z: fz, f: () => drawFoe(fz) });
+  items.sort((a, b) => b.z - a.z).forEach(it => it.f());
+  // 나무 조각
+  for (const c of chips) { c.vy += .45 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.r += .2 * dt; c.life -= .02 * dt; ctx.save(); ctx.globalAlpha = Math.max(0, c.life); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.fillStyle = '#a16207'; ctx.fillRect(-c.w / 2, -2.5, c.w, 5); ctx.restore(); }
+  chips = chips.filter(c => c.life > 0);
+  function drawFoe(z) {
+    const [fx, fy, fs] = proj(-1, foe.pz, z), fr = .6 * fs;   // 살짝 옆 줄에서 날아요
+    ctx.globalAlpha = foe.l > 0 ? .75 : .4;
+    Kit.draw.shadow(ctx, 20, '#38bdf8');
+    ctx.fillStyle = Kit.draw.rgrad(ctx, fx - fr * .35, fy - fr * .35, fr * .1, fr * 1.1, ['#fff', '#38bdf8', '#1e3a8a']);
+    ctx.beginPath(); ctx.arc(fx, fy, fr, 0, 7); ctx.fill(); Kit.draw.noShadow(ctx);
+    ctx.font = fr * 1.1 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(foe.l > 0 ? '🎶' : '💀', fx, fy + 1);
+    ctx.globalAlpha = 1;
+    Kit.draw.text(ctx, `${foe.name} ${'❤️'.repeat(Math.max(0, foe.l))}`, fx, fy - fr - 12, Math.max(11, Math.min(16, fs * .45)), '#fff', { stroke: '#1e3a8a' });
+  }
+  function drawMe() {
   ctx.fillStyle = 'rgba(0,0,0,.25)'; const [, gy] = proj(0, -M.span / 2 - 1.5, ZP); ctx.beginPath(); ctx.ellipse(px, gy, pr * 1.1, pr * .3, 0, 0, 7); ctx.fill();
-  for (let i = ptrail.length - 1; i >= 1; i--) { const [tx, ty, ts] = proj(0, ptrail[i], ZP - i * .35); ctx.fillStyle = `rgba(244,114,182,${.35 * (1 - i / ptrail.length)})`; ctx.beginPath(); ctx.arc(tx, ty, .3 * ts * (1 - i / ptrail.length * .5), 0, 7); ctx.fill(); }
+  for (let i = ptrail.length - 1; i >= 1; i--) { const [tx, ty, ts] = proj(0, ptrail[i], ZP - i * .35); ctx.fillStyle = fev ? `rgba(250,204,21,${.5 * (1 - i / ptrail.length)})` : `rgba(244,114,182,${.35 * (1 - i / ptrail.length)})`; ctx.beginPath(); ctx.arc(tx, ty, .3 * ts * (1 - i / ptrail.length * .5), 0, 7); ctx.fill(); }
   if (!(inv > 0 && Math.floor(inv / 6) % 2)) {
     for (let i = 1; i <= 5; i++) { ctx.fillStyle = `rgba(244,114,182,${.25 - i * .04})`; ctx.beginPath(); ctx.arc(px, py + i * pr * .25 * (cur === null ? 1 : 0), pr * (1 + i * .18), 0, 7); ctx.fill(); }
-    Kit.draw.shadow(ctx, 26, cur !== null ? '#f472b6' : '#94a3b8');
-    ctx.fillStyle = Kit.draw.rgrad(ctx, px - pr * .35, py - pr * .35, pr * .1, pr * 1.1, ['#fff', cur !== null ? '#f472b6' : '#94a3b8', cur !== null ? '#9d174d' : '#334155']);
+    Kit.draw.shadow(ctx, fev ? 40 : 26, cur !== null ? pc : '#94a3b8');
+    ctx.fillStyle = Kit.draw.rgrad(ctx, px - pr * .35, py - pr * .35, pr * .1, pr * 1.1, ['#fff', cur !== null ? pc : '#94a3b8', cur !== null ? pc2 : '#334155']);
     ctx.beginPath(); ctx.arc(px, py, pr, 0, 7); ctx.fill(); Kit.draw.noShadow(ctx);
     ctx.font = pr * 1.1 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🎵', px, py + 1);
   }
-  drawWalls(sorted.filter(w => w.z < ZP));
+  }
   // 옆 눈금 (플레이어 깊이)
   for (let k = Math.ceil(-M.span / 2); k <= Math.floor(M.span / 2); k++) {
     const m = base + k; if (!SCALE.includes(((m % 12) + 12) % 12)) continue;
     const [, y] = proj(0, k, ZP); ctx.font = '13px Jua, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#0006'; ctx.strokeText(nameOf(m), 6, y); ctx.fillStyle = k === 0 ? '#fde047' : '#fff'; ctx.fillText(nameOf(m), 6, y);
   }
   ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.moveTo(40, py); ctx.lineTo(30, py - 6); ctx.lineTo(30, py + 6); ctx.fill();
+  if (combo >= 2 && phase === 'play') {
+    const m = mult(), col = m === 3 ? '#fb923c' : m === 2 ? '#38bdf8' : '#fff', sz = 22 + Math.min(10, combo * .6) + (zoom > 1.01 ? 6 : 0);
+    Kit.draw.text(ctx, `${combo} 콤보${m > 1 ? ' ×' + m : ''}`, W / 2, 30, sz, col, { stroke: '#0008' });
+  }
+  if (foe && phase === 'play') {
+    const ahead = foe.seen ? foe.d - dist : 0, txt = !foe.seen ? `🆚 ${foe.name} 연결 중…` : foe.l <= 0 ? `🆚 ${foe.name} 탈락!` : Math.abs(ahead) < 1 ? `🆚 ${foe.name}와 나란히` : ahead > 0 ? `🆚 ${foe.name}가 앞서요` : `🆚 ${foe.name}보다 앞서요!`;
+    Kit.draw.text(ctx, txt, W / 2, 58, 15, foe.l <= 0 || ahead < -1 ? '#4ade80' : '#bae6fd', { stroke: '#0008' });
+  }
   if (phase === 'play') {
-    Kit.draw.text(ctx, cur !== null ? '🎤 ' + nameOf(cur) : '🎤 소리를 내세요', W - 70, 24, 16, cur !== null ? '#fff' : '#ffffff99', { stroke: '#0006' });
+    Kit.draw.text(ctx, cur !== null ? '🎤 ' + nameOf(cur) : '🎤 소리를 내세요', W - 70, 84, 16, cur !== null ? '#fff' : '#ffffff99', { stroke: '#0006' });
     const nx = walls.find(w => !w.done);
     if (passed < 2 && nx) Kit.draw.text(ctx, `구멍 높이 ${nameOf(base + nx.c)} 로 소리 내세요`, W / 2, H - 18, 15, '#fde047', { stroke: '#0008' });
   }
@@ -253,7 +302,8 @@ function drawBg(ctx, W, H) {
   }
   ctx.globalAlpha = 1;
 }
-Kit.setup({ game: 'voice', title: '목소리 음정 맞추기', emoji: '🎤', unit: '점', pausable: false, bgm: false, versus: false,
+Kit.setup({ game: 'voice', title: '목소리 음정 맞추기', emoji: '🎤', unit: '점', pausable: false, bgm: false,
+  onVs: d => { if (!foe) return; foe.pz = +d.z || 0; foe.d = +d.d || 0; foe.l = d.l === undefined ? foe.l : +d.l; foe.c = +d.c || 0; foe.t = performance.now(); foe.seen = true; },
   maps: [
     { id: 'easy', name: '맑은 들판', icon: '🌱', color: '#22c55e', desc: '구멍이 5반음 · 천천히' },
     { id: 'normal', name: '저녁 노을 들판', icon: '🌇', color: '#f97316', desc: '구멍 4반음 · 조금 빠름 · ×1.3', gap: 4, spd: 2.6, mul: 1.3, sky: ['#f97316', '#fde68a'], sun: 'rgba(254,215,170,1)', grass: ['#a3e635', '#3f6212'], tuft: '#365314' },
@@ -261,7 +311,7 @@ Kit.setup({ game: 'voice', title: '목소리 음정 맞추기', emoji: '🎤', u
     { id: 'pro', name: '달밤 들판', icon: '🌙', color: '#6366f1', desc: '구멍 3반음 · 빠르고 촘촘 · ×2.2', gap: 3, spd: 3, every: .55, mul: 2.2, sky: ['#1e1b4b', '#4338ca'], sun: 'rgba(254,249,195,.9)', night: true, grass: ['#166534', '#052e16'], tuft: '#14532d' },
   ],
   help: '🎤 목소리 높이로 🎵를 움직여요. 높은 소리를 내면 위로, 낮은 소리를 내면 아래로! 소리를 멈추면 천천히 내려가요. 다가오는 벽의 구멍을 통과하세요.',
-  tips: ['처음에 "아~" 소리로 내 목소리 기준음을 맞춰요 (기준음이 화면 가운데)', '구멍 안에 적힌 음 이름으로 소리 내면 딱 맞아요', '통과 10점 · 한가운데로 통과하면 +5점', '벽에 부딪히면 목숨 −1 (❤️ 3개, 상점 +1)', '이어폰을 쓰면 더 정확해요 · 소리는 저장되지 않아요'],
+  tips: ['처음에 "아~" 소리로 내 목소리 기준음을 맞춰요 (기준음이 화면 가운데)', '구멍 안에 적힌 음 이름으로 소리 내면 딱 맞아요', '통과 10점 · 한가운데로 통과하면 +5점', '연속 5번 통과하면 점수 ×2, 10번이면 🔥피버 ×3', '⚔️ 대결: 상대의 🎶가 같은 들판에서 보여요 (같은 벽이 나와요)', '벽에 부딪히면 목숨 −1 (❤️ 3개, 상점 +1)', '이어폰을 쓰면 더 정확해요 · 소리는 저장되지 않아요'],
   missions: [
     { key: '통과', need: 40, sum: true, text: '오늘 벽 40개 통과' },
     { key: '최고 통과', need: 15, text: '한 판에 벽 15개 통과' },

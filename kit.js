@@ -780,13 +780,14 @@
     for (const k in joins) { const mt = (joins[k].metas || [])[0] || {}; v.people[k] = { name: String(mt.name || '?').slice(0, 12), t: mt.t || 0, busy: mt.busy }; }
     if (v.state === 'wait') {
       const free = Object.entries(v.people).filter(([, p]) => !p.busy).sort((a, b) => a[1].t - b[1].t || (a[0] < b[0] ? -1 : 1));
-      if (v.people[v.me.id] && free.length >= 2 && free[0][0] === v.me.id) { const [gk, gp] = free[1]; v.cast('m', { a: v.me.id, b: gk, an: v.me.name }); vsGo({ id: gk, name: gp.name }); return; }
+      if (v.people[v.me.id] && free.length >= 2 && free[0][0] === v.me.id) { const [gk, gp] = free[1]; const seed = 1 + Math.random() * 2e9 | 0; v.cast('m', { a: v.me.id, b: gk, an: v.me.name, seed }); vsGo({ id: gk, name: gp.name }, seed); return; }
       vsPaint();
     } else if (v.foe && !v.foe.done && !v.people[v.foe.id]) { v.foe.left = true; vsFoe(); }
   }
   function vsMsg(ev, p) {
     const v = vs; if (!v) return;
-    if (ev === 'm' && p.b === v.me.id && v.state === 'wait') vsGo({ id: p.a, name: String(p.an || '?').slice(0, 12) });
+    if (ev === 'm' && p.b === v.me.id && v.state === 'wait') vsGo({ id: p.a, name: String(p.an || '?').slice(0, 12) }, p.seed);
+    else if (ev === 'g' && v.foe && p.id === v.foe.id) { if (opt.onVs) try { opt.onVs(p.d || {}); } catch (e) {} }
     else if (v.foe && p.id === v.foe.id && (ev === 's' || ev === 'd')) {
       const s = p.s === null || p.s === undefined || isNaN(p.s) ? null : Number(p.s);
       if (ev === 's' && !v.foe.done) v.foe.s = s;
@@ -807,8 +808,8 @@
     }
     document.getElementById('kit-vsx').onclick = () => { sfx('click'); vsClose(); vsBox(); };
   }
-  function vsGo(foe) {
-    const v = vs; v.foe = Object.assign(foe, { s: null, done: false }); v.state = 'ready'; v.track(true);
+  function vsGo(foe, seed) {
+    const v = vs; v.seed = Number(seed) || 1; v.foe = Object.assign(foe, { s: null, done: false }); v.state = 'ready'; v.track(true);
     vsBox(`<div class="kit-medal">🆚</div><h2>${esc(foe.name)} 님과 대결!</h2><p>곧 시작해요. 점수가 더 ${opt.lowBetter ? '낮은' : '높은'} 사람이 이겨요.</p>`); sfx('power');
     setTimeout(() => {
       if (vs !== v) return;
@@ -841,6 +842,9 @@
 
   window.Kit = {
     count, boost, link, perk, sword, map: () => mapCur() || {},
+    // 대결 중이면 { seed, foe, me } (두 사람이 같은 seed로 같은 판을 만들 수 있어요), 아니면 null
+    vs: () => vsLive() && vs.foe ? { seed: vs.seed, foe: vs.foe.name, me: vs.me.name } : null,
+    vsSend: d => { if (vsLive() && vs.foe) vs.cast('g', { id: vs.me.id, d }); },
     setup, stat, over, beep, sfx, tone, noise, vibrate, fmt: v => fmt(v), best, canvas, loop, wait, dark, keys, esc,
     pop, confetti, shake, flash, draw, rand, pick, clamp, lerp, shuffle,
     get paused() { return paused; }, get playing() { return playing; }, pause, restart: () => begin(),
