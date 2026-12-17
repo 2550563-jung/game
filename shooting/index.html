@@ -14,11 +14,11 @@
 <script src="../kit.js"></script>
 <script>
 const D = Kit.draw, LEN = 45000, MAG = 6;
-let M, g, targets, holes, score, ammo, reloadT, left, nextAt, aim, alive, shots, hits, combo, best, recoil, slowT, shells;
+let M, g, targets, holes, score, ammo, reloadT, left, nextAt, aim, alive, shots, hits, combo, best, recoil, slowT, shells, flock, nextFlock, multis;
 function start() {
   M = Object.assign({ spd: 1, mul: 1, rK: 1, friendK: 1 }, Kit.map());
   g = Kit.canvas('사격장');
-  targets = []; holes = []; shells = []; score = 0; ammo = MAG; reloadT = 0; shots = 0; hits = 0; alive = true; combo = 0; best = 0; recoil = 0; slowT = 0;
+  targets = []; holes = []; shells = []; score = 0; ammo = MAG; reloadT = 0; shots = 0; hits = 0; alive = true; combo = 0; best = 0; recoil = 0; slowT = 0; flock = null; nextFlock = 12000; multis = 0;
   aim = { x: g.W / 2, y: g.H / 2 }; left = LEN + (Kit.boost('plus') ? 10000 : 0); nextAt = 0;
   g.cv.onpointermove = e => { aim = g.pos(e); };
   g.cv.onpointerdown = e => { aim = g.pos(e); if (e.button === 2) reload(); else fire(); };
@@ -49,6 +49,7 @@ function fire() {
   ammo--; shots++; recoil = 1; if (ammo === 0) Kit.wait(120, reload); Kit.sfx('gun'); g.fx.shake(3);
   shells.push({ x: g.W - 60, y: g.H - 70, vx: 3 + Math.random() * 2, vy: -6, r: 0 });
   g.fx.burst(aim.x, aim.y, { n: 6, color: ['#fde047', '#fff'], speed: 3, gravity: 0, shape: 'spark', size: 3 });
+  let got = 0, sum = 0; const tn0 = targets.length;
   for (let i = targets.length - 1; i >= 0; i--) {
     const t = targets[i], d = Math.hypot(aim.x - t.x, aim.y - t.y);
     if (d > t.r || t.up < .5) continue;
@@ -57,6 +58,7 @@ function fire() {
     if (t.kind === 'friend') gain = -20;
     else if (t.kind === 'gold') gain = 30;
     else if (t.kind === 'clock') { gain = 5; left += 5000; g.fx.text(t.x, t.y - 30, '+5초', { color: '#4cc9f0', size: 22 }); }
+    else if (t.kind === 'duck') { gain = 8; if (flock) { flock.hit++; if (flock.hit === flock.n) { gain += 50; Kit.sfx('win'); g.fx.text(g.W / 2, g.H * .12, '🦆 오리 떼 전멸! +50', { color: '#fde047', size: 26 }); flock = null; } } }
     else gain = d < t.r * .22 ? 10 : d < t.r * .6 ? 5 : 2;
     if (t.kind === 'pop') gain += 5;
     if (gain > 0) { hits++; combo++; best = Math.max(best, combo); Kit.count('명중', 1); Kit.count('콤보', combo, 'max'); if (gain >= 10 && t.kind !== 'gold') Kit.count('정중앙', 1); if (combo >= 3) gain = Math.round(gain * (1 + Math.min(1, (combo - 2) * .1))); }
@@ -67,22 +69,27 @@ function fire() {
     g.fx.burst(t.x, t.y, { n: bull || t.kind === 'gold' ? 26 : 14, color: t.kind === 'gold' ? ['#facc15', '#fff'] : t.kind === 'friend' ? ['#fff', '#fda4af'] : ['#ef4444', '#fff', '#fca5a5'], speed: 5, shape: 'square' });
     g.fx.text(t.x, t.y - t.r, (gain > 0 ? '+' : '') + gain + (bull ? ' 명중!' : ''), { color: gain < 0 ? '#ef4444' : bull ? '#ffd166' : '#fff', size: bull ? 28 : 20 });
     if (combo >= 5 && combo % 5 === 0) g.fx.text(g.W / 2, g.H * .15, `${combo} 연속 명중!`, { color: '#ff4fd8', size: 28 });
-    return;
+    if (gain > 0) { got++; sum += gain; }
   }
+  if (got >= 2) { const bonus = sum * (got - 1); score += bonus; multis++; Kit.count('관통', 1); Kit.stat('점수', score); Kit.sfx('combo', got * 3); g.fx.text(aim.x, aim.y - 60, `관통 ${got}개! +${bonus}`, { color: '#38bdf8', size: 26 }); g.fx.shake(6); }
+  if (got || targets.length !== tn0) return;
   combo = 0; holes.push({ x: aim.x, y: aim.y, l: 1 });
 }
 function step(dt, now) {
   const { ctx, W, H } = g, ms = dt * 16.67;
   if (alive) {
     left -= ms; Kit.stat('⏱', Math.ceil(Math.max(0, left) / 1000) + '초');
-    if (left <= 0) { alive = false; Kit.over(score, `${shots}발 중 ${hits}발 명중`, { stats: [['명중률', (shots ? Math.round(hits / shots * 100) : 0) + '%'], ['최대 연속', best]] }); }
+    if (left <= 0) { alive = false; Kit.over(score, `${shots}발 중 ${hits}발 명중`, { stats: [['명중률', (shots ? Math.round(hits / shots * 100) : 0) + '%'], ['최대 연속', best], ['관통 사격', multis]] }); }
     if (reloadT > 0 && (reloadT -= ms) <= 0) { reloadT = 0; ammo = MAG; Kit.sfx('clang'); }
     if ((nextAt -= ms) <= 0) spawn();
+    if ((nextFlock -= ms) <= 0) { nextFlock = 15000; const dir = Math.random() < .5 ? 1 : -1, r = Math.max(14, Math.min(W, H) * .045); flock = { n: 5, hit: 0, t: 0 }; Kit.sfx('whoosh'); g.fx.text(W / 2, H * .12, '🦆 오리 떼! 다 맞히면 +50', { color: '#fde047', size: 22 });
+      for (let i = 0; i < 5; i++) targets.push({ kind: 'duck', r, x: dir > 0 ? -r - i * r * 3 : W + r + i * r * 3, y: H * .12, base: H * .12, vx: dir * 4.2 * (W / 500) * M.spd, up: 1, ph: i }); }
     for (const t of targets) {
       if (t.kind === 'pop') { t.life -= ms; t.up = Kit.clamp(t.life > 200 ? t.up + .12 * dt : t.up - .12 * dt, 0, 1); t.y = t.base + (1 - t.up) * t.r * 2; }
-      else { t.x += t.vx * dt; t.ph += .05 * dt; if (t.kind === 'gold') t.y = t.base + Math.sin(t.ph) * 18; }
+      else { t.x += t.vx * dt; t.ph += .05 * dt; if (t.kind === 'gold' || t.kind === 'duck') t.y = t.base + Math.sin(t.ph) * (t.kind === 'duck' ? 10 : 18); }
     }
-    targets = targets.filter(t => (t.kind === 'pop' ? t.life > 0 : t.x > -t.r * 2 && t.x < W + t.r * 2));
+    targets = targets.filter(t => (t.kind === 'pop' ? t.life > 0 : t.kind === 'duck' ? (t.vx > 0 ? t.x < W + t.r * 2 : t.x > -t.r * 2) : t.x > -t.r * 2 && t.x < W + t.r * 2));
+    if (flock && !targets.some(t => t.kind === 'duck')) flock = null;
   }
   recoil *= Math.pow(.8, dt);
   const dark = Kit.dark();
@@ -99,9 +106,10 @@ function step(dt, now) {
   // 과녁
   for (const t of targets) {
     ctx.save(); ctx.translate(t.x, t.y); ctx.scale(1, t.up);
-    ctx.fillStyle = '#5b3a1e'; ctx.fillRect(-3, t.r * .8, 6, t.r * 1.4);
+    if (t.kind !== 'duck') { ctx.fillStyle = '#5b3a1e'; ctx.fillRect(-3, t.r * .8, 6, t.r * 1.4); }
     D.shadow(ctx, 10, '#0007', 4);
-    if (t.kind === 'friend') {
+    if (t.kind === 'duck') { D.noShadow(ctx); ctx.scale(t.vx > 0 ? -1 : 1, 1); ctx.font = t.r * 2 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🦆', 0, 0); }
+    else if (t.kind === 'friend') {
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(-t.r * .35, -t.r * .9, t.r * .2, t.r * .55, -.15, 0, 7); ctx.ellipse(t.r * .35, -t.r * .9, t.r * .2, t.r * .55, .15, 0, 7); ctx.fill();
       ctx.beginPath(); ctx.arc(0, 0, t.r * .8, 0, 7); ctx.fill(); D.noShadow(ctx);
       ctx.fillStyle = '#fda4af'; ctx.beginPath(); ctx.ellipse(-t.r * .35, -t.r * .9, t.r * .08, t.r * .35, -.15, 0, 7); ctx.ellipse(t.r * .35, -t.r * .9, t.r * .08, t.r * .35, .15, 0, 7); ctx.fill();
@@ -150,7 +158,7 @@ Kit.setup({ maps: [
     { id: 'pro', name: '특수부대 훈련장', icon: '🎖️', color: '#ef4444', desc: '작고 빠르고 토끼가 많아요 · ×2.5', wall: ['#3f3f46', '#18181b'], rail: '#09090b', rail2: '#ef4444', rK: .75, spd: 1.35, friendK: 1.6, mul: 2.5 },
   ], countdown: true, game: 'shooting', title: '사격장', emoji: '🎯', unit: '점',
   help: '45초 동안 과녁을 최대한 많이 맞히세요!',
-  tips: ['과녁 한가운데 10점, 가장자리 2점 · 금빛 과녁 30점', '🐰 토끼를 쏘면 −20점! · 하늘색 시계는 +5초', '3발 이상 연속 명중하면 점수 보너스', '6발을 다 쏘면 자동 재장전, R 키·우클릭으로 미리 재장전'], missions: [
+  tips: ['과녁 한가운데 10점, 가장자리 2점 · 금빛 과녁 30점', '🐰 토끼를 쏘면 −20점! · 하늘색 시계는 +5초', '3발 이상 연속 명중하면 점수 보너스', '겹친 과녁을 한 발로 맞히면 관통 보너스 · 15초마다 🦆 오리 떼(다 맞히면 +50)', '6발을 다 쏘면 자동 재장전, R 키·우클릭으로 미리 재장전'], missions: [
     { key: '명중', need: 80, sum: true, text: '오늘 80발 명중' },
     { key: '콤보', need: 12, text: '12연속 명중' },
     { key: '정중앙', need: 15, sum: true, text: '정중앙 15발' },
