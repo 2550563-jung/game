@@ -24,7 +24,7 @@ const D = Kit.draw, LEN = 90000;
 const MONS = [
   ['달팽이', '#a3e635', 0], ['쥐', '#a8a29e', 1], ['박쥐', '#7c3aed', 2], ['뱀', '#16a34a', 0], ['늑대', '#64748b', 1],
   ['전갈', '#b45309', 3], ['멧돼지', '#92400e', 1], ['트롤', '#65a30d', 3], ['도깨비', '#dc2626', 3], ['드래곤', '#0ea5e9', 4]];
-let M, g, st, hp, maxHp, L, gold, left, alive, cleared, pet, critLv, hitT, mon, coins, petT, dmgDone, bossT;
+let M, g, st, hp, maxHp, L, gold, left, alive, cleared, pet, critLv, hitT, mon, coins, petT, dmgDone, bossT, weak = null, weakT = 0, guard = 0, guardT = 3000, weaks = 0;
 const atk = l => Math.round(2 * Math.pow(1.5, l));
 const upCost = l => Math.round(15 * Math.pow(1.4, l));
 const upOk = l => Math.max(30, 95 - l * 5);
@@ -43,7 +43,7 @@ function start() {
   g.fx = fxLite(g);
   cv.onpointerdown = hit;
   document.getElementById('up').onclick = up; document.getElementById('pet').onclick = buyPet; document.getElementById('crit').onclick = buyCrit;
-  st = 1; L = Math.min(8, Math.floor(Kit.sword() / 3)); gold = Kit.link('steel') * 20; cleared = 0; alive = true; pet = 0; critLv = 0; hitT = 0; coins = []; petT = 0; dmgDone = 0; left = LEN;
+  st = 1; L = Math.min(8, Math.floor(Kit.sword() / 3)); gold = Kit.link('steel') * 20; cleared = 0; alive = true; pet = 0; critLv = 0; hitT = 0; coins = []; petT = 0; dmgDone = 0; left = LEN; weak = null; weakT = 800; guard = 0; guardT = 4000; weaks = 0;
   spawn(); ui();
   Kit.loop(step);
 }
@@ -89,7 +89,12 @@ function kill() {
 function hit(e) {
   if (!alive || Kit.paused) return;
   const r = g.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  const crit = Math.random() < critLv * .08, d = atk(L) * (crit ? 4 : 1);
+  if (guard > 0) { Kit.sfx('clang'); g.fx.text(x, y - 20, '🛡️ 막힘!', { color: '#94a3b8', size: 20 }); g.fx.shake(3); return; }
+  const sz = Math.min(g.W, g.H) * (mon.big ? .3 : .22) * (.5 + mon.born * .5);
+  const onWeak = weak && Math.hypot(x - (g.W / 2 + weak.x * sz), y - (g.H * .5 + weak.y * sz)) < sz * .3;
+  if (onWeak) { weaks++; Kit.count('약점', 1); weak = null; weakT = 900 + Math.random() * 900; }
+  const crit = Math.random() < critLv * .08, d = atk(L) * (crit ? 4 : 1) * (onWeak ? 3 : 1);
+  if (onWeak) { Kit.sfx('combo', 6); g.fx.text(x, y - 50, '🎯 약점! ×3', { color: '#f472b6', size: 24 }); g.fx.shake(6); }
   hitT = 1; Kit.sfx(crit ? 'gun' : 'hit'); Kit.vibrate(8);
   g.fx.burst(x, y, { n: crit ? 14 : 6, color: crit ? ['#facc15', '#fff'] : ['#fff', mon.c], speed: crit ? 6 : 3 }); if (crit) g.fx.shake(5);
   damage(d, x, y, crit);
@@ -107,8 +112,11 @@ function step(dt, t) {
   const { ctx, W, H } = g, ms = dt * 16.67;
   if (alive) {
     left -= ms;
-    if (left <= 0) { alive = false; ui(); Kit.over(cleared, `+${L} 검으로 스테이지 ${cleared}까지`, { stats: [['펫', pet + '마리'], ['총 피해', dmgDone.toLocaleString()]] }); }
+    if (left <= 0) { alive = false; ui(); Kit.over(cleared, `+${L} 검으로 스테이지 ${cleared}까지`, { stats: [['펫', pet + '마리'], ['총 피해', dmgDone.toLocaleString()], ['약점 공격', weaks]] }); }
     if (pet && (petT -= ms) <= 0) { petT = 1000; const d = Math.max(1, Math.round(atk(L) * .6 * pet)); Kit.sfx('laser'); damage(d, W / 2 + 60, H * .4, false); }
+    if ((weakT -= ms) <= 0) { if (weak) { weak = null; weakT = 500 + Math.random() * 900; } else { const a = Math.random() * 7, rr = Math.random() * .55; weak = { x: Math.cos(a) * rr, y: Math.sin(a) * rr * .8 }; weakT = Math.max(700, 1500 - st * 15); } }
+    if (guard > 0) guard -= ms;
+    else if (st >= 6 && (guardT -= ms) <= 0) { guard = boss(st) ? 1500 : 1000; guardT = 3000 + Math.random() * 3000; Kit.sfx('clang'); }
     if (bossT > 0 && (bossT -= ms) <= 0 && boss(st)) { g.fx.text(W / 2, H * .25, '보스가 도망갔어요… 다시 도전!', { color: '#ef4444', size: 22 }); Kit.sfx('bad'); hp = maxHp; bossT = 15000; }
   }
   hitT *= Math.pow(.7, dt); mon.wob *= Math.pow(.85, dt); mon.born = Math.min(1, mon.born + .08 * dt);
@@ -131,6 +139,8 @@ function step(dt, t) {
   ctx.fillStyle = mon.big ? '#dc2626' : '#111'; for (const ex of [-.35, .35]) { ctx.beginPath(); ctx.arc(ex * s + Math.sin(t / 700) * s * .05, -s * .12, s * .1, 0, 7); ctx.fill(); }
   ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.ellipse(0, s * .35, s * .32, s * (hitT > .3 ? .2 : .1), 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#fff'; for (const tx of [-.15, .15]) { ctx.beginPath(); ctx.moveTo(tx * s - s * .06, s * .27); ctx.lineTo(tx * s, s * .4); ctx.lineTo(tx * s + s * .06, s * .27); ctx.fill(); }
+  if (weak && guard <= 0) { const k = .7 + .3 * Math.sin(t / 90); ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(weak.x * s, weak.y * s, s * .22 * k, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(weak.x * s, weak.y * s, s * .07, 0, 7); ctx.fillStyle = '#f472b6'; ctx.fill(); }
+  if (guard > 0) { ctx.fillStyle = 'rgba(148,163,184,.55)'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, s * 1.15, 0, 7); ctx.fill(); ctx.stroke(); ctx.font = s * .6 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🛡️', 0, 0); }
   ctx.restore();
   // 체력
   const bw = Math.min(W * .7, 320); ctx.fillStyle = 'rgba(0,0,0,.5)'; D.rr(ctx, W / 2 - bw / 2, H * .82, bw, 16, 8); ctx.fill();
@@ -156,7 +166,7 @@ Kit.setup({ maps: [
     { id: 'abyss', name: '심연의 탑', icon: '🗼', color: '#be123c', desc: '체력 ×2 · 골드 ×3', h0: 340, hpK: 2, gK: 3 },
   ], game: 'hunt', title: '강화 몬스터 사냥', emoji: '🐉', unit: '스테이지',
   help: '90초 동안 몬스터를 눌러 잡고, 번 골드로 강해지세요!',
-  tips: ['몬스터를 빠르게 눌러 공격 · 떨어진 동전이 저절로 모여요', '🔨 검 강화(확률) · 🐲 펫(1초마다 자동 공격) · 🎯 치명타(4배)', '10스테이지마다 보스, 15초 안에 못 잡으면 체력이 다시 차요', '기록 = 깬 스테이지 수'], missions: [
+  tips: ['몬스터를 빠르게 눌러 공격 · 떨어진 동전이 저절로 모여요', '🔨 검 강화(확률) · 🐲 펫(1초마다 자동 공격) · 🎯 치명타(4배)', '🎯 분홍 과녁(약점)을 누르면 3배 · 6스테이지부터 🛡️ 방패 자세일 땐 안 들어가요', '10스테이지마다 보스, 15초 안에 못 잡으면 체력이 다시 차요', '기록 = 깬 스테이지 수'], missions: [
     { key: '처치', need: 15, sum: true, text: '오늘 몬스터 15마리' },
     { key: '스테이지', need: 10, text: '한 판에 10스테이지' },
     { key: '보스', need: 1, sum: true, text: '보스 1마리 잡기' },
