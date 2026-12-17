@@ -13,13 +13,13 @@
 <script src="../kit.js"></script>
 <script>
 const D = Kit.draw;
-let wx, M, g, p, obs, coins, dist, speed, nextAt, alive, jumps, layers, coinN, shieldT, magnetT, dust, runT, deadT;
+let stompN = 0, stompChain = 0, bonus = 0, fev = 0, rocketT = 0, wx, M, g, p, obs, coins, dist, speed, nextAt, alive, jumps, layers, coinN, shieldT, magnetT, dust, runT, deadT;
 const GY = () => g.H * .8;
 function start() {
   M = Object.assign({ grav: 1, spd: 1, coin: 1, spikeK: 1 }, Kit.map()); wx = [];
   g = Kit.canvas('점프 러너, 누르면 점프');
   p = { y: 0, vy: 0, sq: 0 };
-  obs = []; coins = []; dist = 0; speed = 6; nextAt = 30; alive = true; jumps = 0; coinN = 0; shieldT = Kit.boost('plus') ? 99999 : 0; magnetT = 0; dust = []; runT = 0; deadT = 0;
+  obs = []; coins = []; dist = 0; speed = 6; nextAt = 30; alive = true; jumps = 0; coinN = 0; shieldT = Kit.boost('plus') ? 99999 : 0; magnetT = 0; dust = []; runT = 0; deadT = 0; stompN = 0; stompChain = 0; bonus = 0; fev = 0; rocketT = 0;
   layers = [0, 1, 2].map(i => Array.from({ length: 8 }, (_, k) => ({ x: k * 140 + Math.random() * 80, h: 60 + Math.random() * 120 * (1 + i * .3), w: 90 + Math.random() * 80 })));
   g.cv.onpointerdown = jump;
   Kit.stat('거리', '0m'); Kit.stat('🪙', 0);
@@ -43,20 +43,27 @@ function spawn() {
   else if (pat < .6) coins.push({ x: x + 160, y: GY() - 150, item: Math.random() < .5 ? 'shield' : 'magnet' });
   nextAt = dist + (24 + Math.random() * 26) * (1 + speed / 14);
 }
+function stomp(o) {
+  o.dead = true; p.vy = -12; jumps = 1; stompN++; stompChain++; const pts = 15 * stompChain; bonus += pts; Kit.count('밟기', 1);
+  Kit.sfx('combo', stompChain); Kit.vibrate(25); g.fx.burst(o.x + o.w / 2, o.y, { n: 16, color: o.kind === 'bird' ? ['#9a3412', '#fbbf24'] : ['#d97706', '#fde68a'], speed: 5 });
+  g.fx.text(o.x + o.w / 2, o.y - 20, stompChain > 1 ? `밟기 ×${stompChain}! +${pts}` : `밟기! +${pts}`, { color: '#fde047', size: 20 + stompChain * 2 });
+}
 function hit(o) {
+  if (rocketT > 0) { o.dead = true; Kit.sfx('hit'); g.fx.burst(o.x + o.w / 2, o.y + o.h / 2, { n: 14, color: ['#f97316', '#fde047'], speed: 6 }); bonus += 5; return; }
   if (shieldT > 0) { shieldT = 0; o.dead = true; Kit.sfx('break'); g.fx.burst(o.x + o.w / 2, o.y + o.h / 2, { n: 18, color: ['#4cc9f0', '#fff'], speed: 6 }); g.fx.shake(6); return; }
   alive = false; deadT = 1; p.vy = -10; Kit.sfx('boom'); Kit.vibrate(200); g.fx.shake(14); g.fx.flash('#ff3b3b', .35);
-  const cv = Math.round(10 * M.coin); Kit.wait(1200, () => Kit.over(Math.floor(dist) + coinN * cv, `${M.icon || ''} ${M.name || ''} · ${Math.floor(dist)}m 달리고 🪙 ${coinN}개`, { stats: [['거리', Math.floor(dist) + 'm'], ['동전', `${coinN}개 (×${cv})`], ['맵', M.name || '-']] }));
+  const cv = Math.round(10 * M.coin); Kit.wait(1200, () => Kit.over(Math.floor(dist) + coinN * cv + bonus, `${M.icon || ''} ${M.name || ''} · ${Math.floor(dist)}m 달리고 🪙 ${coinN}개`, { stats: [['거리', Math.floor(dist) + 'm'], ['동전', `${coinN}개 (×${cv})`], ['밟기·보너스', `${stompN}번 · +${bonus}`]] }));
 }
 function step(dt, t) {
   const ms = dt * 16.67, gy = GY(), px = 70;
   if (alive) {
     speed = Math.min(17 * M.spd, (6.5 + dist / 350) * M.spd);
     dist += speed * dt / 10; runT += speed * dt;
-    shieldT -= ms; magnetT -= ms;
+    shieldT -= ms; magnetT -= ms; rocketT -= ms;
+    if (rocketT > 0) { p.y += (-150 - p.y) * .12 * dt; p.vy = 0; jumps = 2; if (Math.random() < .5 * dt) coins.push({ x: g.W + 20, y: gy - 150 - 40 + Math.random() * 80 }); if (Math.random() < .8 * dt) dust.push({ x: 62, y: gy + p.y - 20, vx: -4, vy: Math.random() - .5, l: 1, fire: 1 }); }
     if (dist > nextAt) spawn();
-    p.vy += (Kit.keys[' '] || Kit.keys.ArrowUp ? .58 : .72) * M.grav * dt; p.y += p.vy * dt;
-    if (p.y >= 0) { if (p.vy > 4) { p.sq = 1; for (let i = 0; i < 5; i++) dust.push({ x: 75 + Math.random() * 20, y: gy, vx: -1 - Math.random() * 2, vy: -Math.random() * 1.5, l: 1 }); } p.y = 0; p.vy = 0; jumps = 0; }
+    if (rocketT <= 0) { p.vy += (Kit.keys[' '] || Kit.keys.ArrowUp ? .58 : .72) * M.grav * dt; p.y += p.vy * dt; }
+    if (p.y >= 0) { if (p.vy > 4) { p.sq = 1; for (let i = 0; i < 5; i++) dust.push({ x: 75 + Math.random() * 20, y: gy, vx: -1 - Math.random() * 2, vy: -Math.random() * 1.5, l: 1 }); } p.y = 0; p.vy = 0; jumps = 0; stompChain = 0; }
     p.sq *= .8;
     for (const o of obs) { o.x -= speed * dt * (o.kind === 'bird' ? 1.25 : 1); o.f = (o.f || 0) + dt; }
     for (const c of coins) {
@@ -64,11 +71,11 @@ function step(dt, t) {
       if (magnetT > 0 && !c.item) { const dx = px + 20 - c.x, dy = gy + p.y - 30 - c.y, d = Math.hypot(dx, dy); if (d < 220) { c.x += dx / d * 9 * dt; c.y += dy / d * 9 * dt; } }
     }
     const py = gy + p.y - 48;
-    for (const o of obs) if (!o.dead && px + 34 > o.x + 5 && px + 8 < o.x + o.w - 5 && py + 46 > o.y + 4 && py + 8 < o.y + o.h) { hit(o); break; }
+    for (const o of obs) if (!o.dead && px + 34 > o.x + 5 && px + 8 < o.x + o.w - 5 && py + 46 > o.y + 4 && py + 8 < o.y + o.h) { if (o.kind !== 'spike' && p.vy > 1 && py + 46 - o.y < 22 && rocketT <= 0) stomp(o); else hit(o); break; }
     for (const c of coins) if (!c.got && Math.abs(c.x - (px + 20)) < 28 && Math.abs(c.y - (py + 24)) < 34) {
       c.got = true;
       if (c.item) { if (c.item === 'shield') shieldT = 99999; else magnetT = 8000; Kit.sfx('power'); g.fx.text(c.x, c.y - 20, c.item === 'shield' ? '보호막!' : '자석!', { color: '#4cc9f0', size: 24 }); }
-      else { coinN++; Kit.count('동전', 1); Kit.sfx('coin', coinN % 6); g.fx.burst(c.x, c.y, { n: 6, color: '#ffd166', speed: 3, gravity: 0 }); Kit.stat('🪙', coinN); }
+      else { coinN++; Kit.count('동전', 1); if (rocketT <= 0 && (fev += 1) >= 40) { fev = 0; rocketT = 4500; Kit.sfx('power'); g.fx.flash('#f97316', .3); g.fx.text(g.W / 2, g.H * .3, '🚀 로켓 질주!', { color: '#f97316', size: 34 }); } Kit.sfx('coin', coinN % 6); g.fx.burst(c.x, c.y, { n: 6, color: '#ffd166', speed: 3, gravity: 0 }); Kit.stat('🪙', coinN); }
     }
     obs = obs.filter(o => o.x > -90 && !o.dead); coins = coins.filter(c => c.x > -40 && !c.got);
     if (Math.floor(dist / 500) > Math.floor((dist - speed * dt / 10) / 500)) { Kit.sfx('levelup'); g.fx.text(g.W / 2, g.H * .3, `${Math.floor(dist / 500) * 500}m 돌파!`, { color: '#ffd166', size: 30, decay: .012 }); }
@@ -125,7 +132,7 @@ function draw(t, dt) {
     }
   }
   // 먼지
-  for (let i = dust.length - 1; i >= 0; i--) { const d = dust[i]; d.x += d.vx * dt; d.y += d.vy * dt; d.l -= .04 * dt; if (d.l <= 0) { dust.splice(i, 1); continue; } ctx.globalAlpha = d.l * .6; ctx.fillStyle = '#e7e5e4'; ctx.beginPath(); ctx.arc(d.x, d.y - 3, 6 * (1.5 - d.l), 0, 7); ctx.fill(); }
+  for (let i = dust.length - 1; i >= 0; i--) { const d = dust[i]; d.x += d.vx * dt; d.y += d.vy * dt; d.l -= .04 * dt; if (d.l <= 0) { dust.splice(i, 1); continue; } ctx.globalAlpha = d.l * .6; ctx.fillStyle = d.fire ? '#fb923c' : '#e7e5e4'; ctx.beginPath(); ctx.arc(d.x, d.y - 3, 6 * (1.5 - d.l), 0, 7); ctx.fill(); }
   ctx.globalAlpha = 1;
   if (alive && p.y === 0 && Math.random() < .3 * dt) dust.push({ x: 72, y: gy, vx: -2, vy: -.5, l: .7 });
   // 강아지
@@ -146,6 +153,10 @@ function draw(t, dt) {
   if (alive && p.y === 0) { ctx.fillStyle = '#f43f5e'; D.rr(ctx, 28, -33, 5, 7 + leg * 2, 2); ctx.fill(); }
   ctx.restore();
   if (magnetT > 0) D.text(ctx, `🧲 ${Math.ceil(magnetT / 1000)}`, W - 12, 24, 18, '#fff', { align: 'right', stroke: '#0008' });
+  const bw = Math.min(180, W * .42); ctx.fillStyle = 'rgba(0,0,0,.4)'; D.rr(ctx, 12, 12, bw, 14, 7); ctx.fill();
+  ctx.fillStyle = rocketT > 0 ? '#f97316' : '#fde047'; D.rr(ctx, 12, 12, bw * (rocketT > 0 ? rocketT / 4500 : fev / 40), 14, 7); ctx.fill();
+  D.text(ctx, rocketT > 0 ? '🚀 로켓!' : `🚀 동전 ${fev}/40`, 12 + bw / 2, 38, 12, '#fff', { stroke: '#0008' });
+  if (rocketT > 0 && alive) { ctx.font = '30px serif'; ctx.textAlign = 'center'; ctx.fillText('🚀', 70, gy + p.y - 4); }
 }
 Kit.setup({ maps: [
     { id: 'meadow', name: '햇살 초원', icon: '🌳', color: '#84cc16', desc: '기본 맵 · 낮과 밤이 바뀌어요' },
@@ -156,8 +167,9 @@ Kit.setup({ maps: [
     { id: 'moon', name: '달 기지', icon: '🌙', color: '#94a3b8', desc: '중력이 약해요 · 가장 빨라요 · 동전 ×25', sky: ['#020617', '#0f172a', '#334155'], hills: ['#1e293b', '#334155', '#475569'], ground: ['#94a3b8', '#475569'], top: '#cbd5e1', stripe: '#64748b', box: ['#64748b', '#334155'], boxLine: '#22d3ee', spike: '#22d3ee', grav: .6, spd: 1.3, coin: 2.5, night: true, fx: 'star' },
   ], countdown: true, game: 'runner', title: '점프 러너', emoji: '🐕', unit: '점',
   help: '강아지가 자동으로 달려요. 장애물을 뛰어넘고 동전을 모으세요!',
-  tips: ['화면·스페이스로 점프, 공중에서 한 번 더 누르면 2단 점프', '오래 누르고 있으면 더 높이 떠요', '점수 = 달린 거리 + 동전 × 10', '🛡 한 번 막아 주는 보호막 · 🧲 동전 끌어오기'], missions: [
+  tips: ['화면·스페이스로 점프, 공중에서 한 번 더 누르면 2단 점프', '오래 누르고 있으면 더 높이 떠요', '점수 = 달린 거리 + 동전 × 10', '🛡 한 번 막아 주는 보호막 · 🧲 동전 끌어오기', '상자·새를 위에서 밟으면 +15, 착지 전에 연속으로 밟으면 ×2 ×3…', '동전 40개를 모으면 🚀 로켓 질주: 하늘을 날며 장애물을 부숴요'], missions: [
     { key: '동전', need: 60, sum: true, text: '오늘 동전 60개' },
+    { key: '밟기', need: 10, sum: true, text: '장애물 10번 밟기' },
   ],
   onStart: start });
 </script>
