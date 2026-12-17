@@ -49,12 +49,12 @@ const THEMES = [
   { name: '정글', sky: ['#4ade80', '#bbf7d0'], ground: ['#166534', '#14532d'], things: ['🐒', '🦍', '🐅', '🐆', '🦜', '🐊', '🐍', '🦎', '🌿', '🍌', '🥭', '🌺', '🦋', '🐸', '🦥', '🌴', '🍃', '🐘', '🦏', '🪵'] },
   { name: '도시 거리', sky: ['#a5b4fc', '#e0e7ff'], ground: ['#9ca3af', '#6b7280'], things: ['🚗', '🚕', '🚌', '🚲', '🛴', '🚦', '🏢', '🏪', '🏥', '🚓', '🚒', '🛵', '☕', '🌭', '📮', '🚏', '🐕', '🧑‍💼', '🛍️', '🏙️'] },
 ];
-let items, alt, diffs, found, total, left, alive, cvs, W, H, scene, theme, marks, hints, combo, lastHit, lowTick, deco, busy;
+let items, alt, diffs, found, total, left, alive, cvs, W, H, scene, theme, marks, hints, combo, lastHit, lowTick, deco, busy, star, dark, light = { x: .5, y: .5 }, sceneT = 0, stars = 0;
 const $ = id => document.getElementById(id);
 function start() {
   $('stage').innerHTML = '<div id="wrap"><div id="bar"><div id="time"><i></i></div><div id="dots"></div><button id="hint">🔍 힌트 3</button></div><div id="say"></div><div id="pics"><div class="pic"><canvas id="a" aria-label="원래 그림"></canvas><span class="lab">원래 그림</span></div><div class="pic"><canvas id="b" aria-label="달라진 그림"></canvas><span class="lab">달라진 그림</span></div></div></div>';
   cvs = [$('a'), $('b')]; total = 0; scene = 0; alive = true; left = LEN; hints = Kit.boost('plus') ? 5 : 3; combo = 0; lastHit = 0; lowTick = 99;
-  cvs.forEach(c => c.onpointerdown = tap);
+  cvs.forEach(c => { c.onpointerdown = e => { lightAt(e); tap(e); }; c.onpointermove = lightAt; }); stars = 0;
   $('hint').onclick = useHint; $('hint').textContent = '🔍 힌트 ' + hints;
   Kit.stat('찾음', 0); Kit.stat('그림', 1);
   size(); make();
@@ -67,6 +67,7 @@ function size() {
   const d = Math.min(2, devicePixelRatio || 1);
   cvs.forEach(c => { c.width = W * d; c.height = H * d; c.style.width = W + 'px'; c.style.height = H + 'px'; c.getContext('2d').setTransform(d, 0, 0, d, 0, 0); });
 }
+function lightAt(e) { const r = e.currentTarget.getBoundingClientRect(); light = { x: (e.clientX - r.left) / W, y: (e.clientY - r.top) / H }; }
 const rnd = (a, b) => a + Math.random() * (b - a);
 function make() {
   scene++; Kit.stat('그림', scene);
@@ -94,7 +95,9 @@ function make() {
     diffs.push({ x: items[k].x, y: items[k].y, r: Math.max(.07, items[k].s * .95) });
   });
   $('dots').innerHTML = '<b></b>'.repeat(DIFFS);
-  say(`${scene}번째 · ${theme.name} — 다른 곳 ${DIFFS}개를 찾으세요`);
+  dark = scene % 4 === 0; sceneT = 0; light = { x: .5, y: .5 };
+  star = Math.random() < .7 ? { x: rnd(.1, .9), y: rnd(.2, .9), on: false } : null;
+  say(dark ? `${scene}번째 · 🔦 깜깜한 ${theme.name} — 손전등으로 비추며 찾기!` : `${scene}번째 · ${theme.name} — 다른 곳 ${DIFFS}개를 찾으세요`, dark ? '#7c3aed' : '');
   busy = false;
   paint(); cvs.forEach(c => { c.parentNode.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: 'ease-out' }); });
 }
@@ -127,19 +130,21 @@ function paint() { paintScene(0, items); paintScene(1, alt); }
 function step(dt, t) {
   if (!cvs || !cvs[0].isConnected) return false;
   if (alive && dt && !busy) {
-    left -= dt / 60;
+    left -= dt / 60; sceneT += dt / 60;
     const s = Math.ceil(left); if (left < 10 && s !== lowTick && s > 0) { lowTick = s; Kit.sfx('tick'); }
     if (left <= 0) {
       left = 0; alive = false; Kit.sfx('lose');
       diffs.forEach((d, i) => { if (!found.includes(i)) marks.push({ d, t: 0, miss: true }); });
       say('⏰ 시간 끝! 못 찾은 곳은 파란 원이에요', '#2563eb');
-      Kit.wait(1600, () => Kit.over(total, `다른 곳 ${total}개를 찾았어요.`, { stats: [['완성한 그림', (scene - 1) + '장'], ['남은 힌트', hints + '개']] }));
+      Kit.wait(1600, () => Kit.over(total, `다른 곳 ${total}개를 찾았어요.`, { stats: [['완성한 그림', (scene - 1) + '장'], ['남은 힌트', hints + '개'], ['숨은 별', stars + '개']] }));
     }
   }
   $('time').firstChild.style.width = Math.min(100, left / LEN * 100) + '%';
   $('time').classList.toggle('low', left < 10);
   cvs.forEach((c, i) => {
     const ctx = c.getContext('2d'); if (bufs[i]) ctx.drawImage(bufs[i], 0, 0, W, H);
+    if (star) { const k = Math.sin(t / 500); star.on = k > .75; if (star.on) { ctx.globalAlpha = (k - .75) * 4; ctx.font = W * .045 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('⭐', star.x * W, star.y * H); ctx.globalAlpha = 1; } }
+    if (dark && alive && !busy) { const lr = W * .2, gx = light.x * W, gy = light.y * H, gr = ctx.createRadialGradient(gx, gy, lr * .5, gx, gy, lr); gr.addColorStop(0, 'rgba(5,5,20,0)'); gr.addColorStop(1, 'rgba(5,5,20,.96)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }
     for (const m of marks) {
       m.t = Math.min(1, m.t + .06 * (dt || 1));
       const e = 1 - Math.pow(1 - m.t, 3), r = m.d.r * W * (m.hint ? 1.6 - .6 * e : e * 1.05);
@@ -159,6 +164,10 @@ function useHint() {
 function tap(e) {
   if (!alive || busy || !Kit.playing) return;
   const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / W, y = (e.clientY - r.top) / H;
+  if (star && star.on && Math.hypot(star.x - x, (star.y - y) * H / W) < .06) {
+    star = null; stars++; left += 5; hints++; $('hint').textContent = '🔍 힌트 ' + hints; $('hint').disabled = false; Kit.count('별', 1);
+    Kit.sfx('coin'); Kit.pop('⭐ +5초 · 힌트 +1', e.clientX, e.clientY, '#f59e0b'); say('⭐ 숨은 별을 찾았어요!', '#d97706'); return;
+  }
   const i = diffs.findIndex((d, k) => !found.includes(k) && Math.hypot(d.x - x, (d.y - y) * H / W) < d.r * 1.25);
   if (i < 0) {
     left = Math.max(0, left - 3); combo = 0; Kit.sfx('bad'); Kit.vibrate(40);
@@ -174,7 +183,7 @@ function tap(e) {
   if (combo >= 3) { left += 2; Kit.pop('+2초', e.clientX, e.clientY + 26, '#10b981', 18); }
   say(`찾았다! (${found.length}/${DIFFS})`, '#dc2626');
   if (found.length === DIFFS) {
-    const bonus = 12 + hints; left += bonus; busy = true; Kit.count('완성', 1); Kit.count('한 판 완성', scene, 'max');
+    const fast = sceneT < 20, bonus = 12 + hints + (fast ? 6 : 0) + (dark ? 4 : 0); left += bonus; if (fast) { Kit.count('번개', 1); Kit.pop('⚡ 번개 완성! +6초', innerWidth / 2, innerHeight * .3, '#7c3aed', 24); } busy = true; Kit.count('완성', 1); Kit.count('한 판 완성', scene, 'max');
     Kit.sfx('levelup'); Kit.confetti(40); say(`🎉 그림 완성! +${bonus}초`, '#16a34a');
     Kit.wait(1100, () => { if (alive) { busy = false; make(); } });
   }
@@ -188,7 +197,7 @@ Kit.setup({ maps: [
     { id: 'jungle', name: '정글부터', icon: '🐒', color: '#166534', desc: '정글 장면부터 시작', off: 10 },
   ], game: 'spot', title: '숨은 그림 찾기', emoji: '🔍', unit: '개',
   help: '두 그림에서 다른 곳 5개를 찾아 눌러요. 90초 동안 몇 개나 찾을까요?',
-  tips: ['다 찾으면 다음 그림 + 12초', '틀리게 누르면 −3초', '4초 안에 연속 3번 찾으면 +2초', '🔍 힌트는 3번, 아끼면 그림 완성 보너스 시간이 늘어나요', '그림마다 테마가 바뀌고 점점 어려워져요'],
+  tips: ['다 찾으면 다음 그림 + 12초', '틀리게 누르면 −3초', '4초 안에 연속 3번 찾으면 +2초', '🔍 힌트는 3번, 아끼면 그림 완성 보너스 시간이 늘어나요', '그림마다 테마가 바뀌고 점점 어려워져요', '⭐ 가끔 반짝이는 별을 누르면 +5초 · 힌트 +1', '20초 안에 다 찾으면 ⚡ +6초 · 4번째 그림마다 🔦 깜깜한 그림'],
   missions: [
     { key: '찾음', need: 40, sum: true, text: '오늘 다른 곳 40개 찾기' },
     { key: '한 판 완성', need: 4, text: '한 판에 그림 4장 완성' },
