@@ -35,7 +35,7 @@
 <script src="../kit.js"></script>
 <script>
 const LEN = 60;
-let word, cat, score, left, used, hints, alive, streak, best, lowTick, missed;
+let qt = 'n', word, cat, score, left, used, hints, alive, streak, best, lowTick, missed;
 const $ = id => document.getElementById(id);
 let all = [];
 function start() {
@@ -69,13 +69,18 @@ function say(t, c) { $('say').textContent = t; $('say').style.color = c || ''; }
 function next() {
   let k; do k = Kit.pick(all); while (used.has(k[1]) && used.size < all.length - 1);
   [cat, word] = k; used.add(word); hints = 0;
-  $('cat').textContent = `📂 ${cat} · ${word.length}글자`;
-  $('cho').innerHTML = [...chosung(word)].map((c, i) => `<b style="animation-delay:${i * 60}ms">${c}</b>`).join('');
+  qt = (score + 1) % 6 === 0 ? 'gold' : score >= 4 && word.length >= 3 && Math.random() < .25 ? 'mix' : 'n';
+  $('cat').textContent = `📂 ${cat} · ${word.length}글자` + (qt === 'gold' ? ' · ⭐ 황금 문제 3점' : qt === 'mix' ? ' · 🔀 초성이 섞였어요! 2점' : '');
+  $('cat').style.color = qt === 'gold' ? '#d97706' : qt === 'mix' ? '#7c3aed' : '';
+  let ch = [...chosung(word)]; if (qt === 'mix') { let t; do t = Kit.shuffle(ch.slice()); while (t.join('') === ch.join('') && new Set(ch).size > 1); ch = t; }
+  $('cho').innerHTML = ch.map((c, i) => `<b style="animation-delay:${i * 60}ms">${c}</b>`).join('');
+  if (qt === 'gold') Kit.sfx('power');
   $('ans').value = '';
   $('streak').textContent = streak >= 2 ? `🔥 ${streak}연속 정답 중` : '';
 }
 function hint() {
   if (!alive || hints >= word.length - 1) return Kit.sfx('error');
+  if (qt === 'mix') { qt = 'n'; $('cho').innerHTML = [...chosung(word)].map(c => `<b>${c}</b>`).join(''); $('cat').textContent = `📂 ${cat} · ${word.length}글자 · 순서를 바로잡았어요`; left -= 2; Kit.sfx('power'); $('ans').focus(); return; }
   const b = $('cho').children[hints]; b.textContent = word[hints]; b.classList.add('open');
   hints++; left -= 2; Kit.sfx('power'); $('ans').focus();
 }
@@ -84,13 +89,13 @@ function check(enter) {
   const a = $('ans').value.trim();
   if (!a) return;
   if (a === word) {
-    score++; streak++; best = Math.max(best, streak); Kit.stat('정답', score); Kit.count('정답', 1); Kit.count('연속', streak, 'max'); if (!hints) Kit.count('힌트 없이', 1);
+    const pts = qt === 'gold' ? 3 : qt === 'mix' ? 2 : 1; score += pts; streak++; best = Math.max(best, streak); Kit.stat('정답', score); Kit.count('정답', 1); Kit.count('연속', streak, 'max'); if (!hints) Kit.count('힌트 없이', 1);
     const bonus = 3 + (streak % 5 === 0 ? 3 : 0); left += bonus;
     Kit.sfx(streak >= 3 ? 'combo' : 'good', { n: streak });
     [...$('cho').children].forEach((b, i) => { b.textContent = word[i]; b.classList.add('done'); });
     const r = $('cho').getBoundingClientRect(); Kit.pop(`+${bonus}초`, r.left + r.width / 2, r.top, '#16a34a', 24);
     if (streak % 5 === 0) Kit.confetti(30);
-    say(`⭕ 정답! ${word}`, '#16a34a');
+    say(`⭕ 정답! ${word}` + (pts > 1 ? ` (+${pts}점)` : ''), '#16a34a');
     $('ans').value = ''; alive = false;
     Kit.wait(450, () => { alive = left > 0; if (alive) { next(); $('ans').focus(); } });
   } else if (enter || a.length >= word.length) {
@@ -112,7 +117,7 @@ Kit.setup({ maps: [
     { id: '몸', name: '우리 몸', icon: '🖐️', color: '#ec4899', desc: '우리 몸 낱말만 나와요', lv: 10, cat: '몸' },
   ], game: 'chosung', title: '초성 퀴즈', emoji: '🔤', unit: '개',
   help: '초성(예: ㅅㄱ → 사과)을 보고 낱말을 맞혀요. 60초 동안 몇 개나 맞힐까요?',
-  tips: ['맞히면 +3초, 5연속마다 +3초 더', '💡 힌트는 한 글자씩 열어 줘요 (−2초)', '⏭️ 넘기기는 −3초', '다 치면 엔터 없이도 정답 처리돼요'],
+  tips: ['맞히면 +3초, 5연속마다 +3초 더', '6문제마다 ⭐ 황금 문제(3점), 가끔 🔀 초성 순서가 섞인 문제(2점)', '섞인 문제에서 💡 힌트를 쓰면 먼저 순서를 바로잡아 줘요', '💡 힌트는 한 글자씩 열어 줘요 (−2초)', '⏭️ 넘기기는 −3초', '다 치면 엔터 없이도 정답 처리돼요'],
   missions: [
     { key: '정답', need: 30, sum: true, text: '오늘 30문제 맞히기' },
     { key: '연속', need: 8, text: '8연속 정답' },
