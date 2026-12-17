@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>행성 합치기</title>
+<link rel="icon" href="../favicon-32.png">
+<link rel="stylesheet" href="../kit.css">
+<style>
+#stage{background:radial-gradient(120% 90% at 50% 45%,#1e1b4b,#0b0620 55%,#02010a)}
+#side{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;color:#e0e7ff;pointer-events:none;background:#ffffff14;padding:6px 10px;border-radius:14px;backdrop-filter:blur(6px)}
+#side canvas{width:44px;height:44px}
+#tools{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:5}
+#tools button{font:15px Jua,sans-serif;border:0;border-radius:12px;padding:6px 10px;background:#ffffff1c;color:#e0e7ff;cursor:pointer;backdrop-filter:blur(6px)}
+#tools button:disabled{opacity:.4}#tools button.on{outline:3px solid #facc15}
+#evo{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;gap:4px;pointer-events:none}
+#evo i{width:clamp(14px,4vw,20px);height:clamp(14px,4vw,20px);border-radius:50%;opacity:.25;filter:grayscale(1)}
+#evo i.got{opacity:1;filter:none;box-shadow:0 0 8px currentColor}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../hub.js"></script>
+<script src="../link.js"></script>
+<script src="../kit.js"></script>
+<script>
+// 가운데로 끌어당기는 중력장에 천체를 던져요. 같은 천체 둘이 닿으면 한 단계 큰 천체로! 둥근 경계 밖으로 넘친 채 2초가 지나면 끝.
+const P = [
+  ['운석', 9, '#a8a29e'], ['명왕성', 12, '#e7d3c1'], ['수성', 15, '#9ca3af'], ['화성', 19, '#ef4444'], ['금성', 24, '#fbbf24'],
+  ['지구', 29, '#3b82f6'], ['해왕성', 35, '#2563eb'], ['천왕성', 42, '#67e8f9'], ['토성', 50, '#eab308'], ['목성', 59, '#f97316'], ['태양', 70, '#facc15'],
+];
+let ended = false, M, g, B, cur, curC, nextK, nextC, aim, cool, score, topK, overT, merges, combo, comboT, cx, cy, A, scale, stars, holes, hmode, nextHole, novas, down;
+const R = k => P[k][1] * scale;
+const rnd = () => Math.random() * 5 | 0;
+function start() {
+  M = Object.assign({ gK: 1, mul: 1 }, Kit.map());
+  g = Kit.canvas('행성 합치기, 원 둘레를 눌러 방향을 정하고 손을 떼면 던져요');
+  document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="side">다음<canvas id="nx" width="88" height="88"></canvas><span id="nxn"></span></div><div id="tools"><button id="tHole"></button></div><div id="evo"></div>');
+  ended = false; B = []; score = 0; topK = 0; overT = 0; merges = 0; combo = 0; comboT = 0; cool = 0; holes = 1; hmode = false; nextHole = 600; novas = 0; down = false;
+  layout(); aim = -Math.PI / 2;
+  stars = Array.from({ length: 120 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.6 + .3, t: Math.random() * 6 }));
+  nextK = rnd(); nextC = false; newCur();
+  const mv = e => { const p = g.pos(e); aim = Math.atan2(p.y - cy, p.x - cx); };
+  g.cv.onpointerdown = e => { if (!Kit.playing) return; if (hmode) return hole(e); down = true; mv(e); };
+  g.cv.onpointermove = e => { if (Kit.playing && !hmode) mv(e); };
+  g.cv.onpointerup = e => { if (!down) return; down = false; mv(e); launch(); };
+  document.getElementById('tHole').onclick = () => { if (!holes) return; hmode = !hmode; tools(); };
+  Kit.stat('점수', 0); tools(); evo();
+  Kit.loop(step);
+}
+addEventListener('keydown', e => { if (!g || !Kit.playing) return; if (e.key === 'ArrowLeft') aim -= .12; if (e.key === 'ArrowRight') aim += .12; if (e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); launch(); } });
+addEventListener('resize', () => g && layout());
+function layout() { A = Math.min(g.W * .46, (g.H - 130) * .46); scale = A / 260; cx = g.W / 2; cy = 70 + (g.H - 110) / 2; }
+function tools() { const h = document.getElementById('tHole'); h.textContent = hmode ? '🕳️ 없앨 천체를 누르세요' : `🕳️ 블랙홀 ${holes}`; h.disabled = !holes; h.classList.toggle('on', hmode); }
+function evo() { document.getElementById('evo').innerHTML = P.map((p, i) => `<i class="${i <= topK ? 'got' : ''}" title="${p[0]}" style="background:${p[2]};color:${p[2]}"></i>`).join(''); }
+function newCur() {
+  cur = nextK; curC = nextC; nextK = rnd(); nextC = score > 200 && Math.random() < .06;
+  const c = document.getElementById('nx'), x = c.getContext('2d'); x.clearRect(0, 0, 88, 88);
+  const sc0 = scale; scale = 30 / P[nextK][1] * (nextC ? .9 : 1); body(x, nextK, 44, 44, 0, 1, nextC, 0); scale = sc0;
+  document.getElementById('nxn').textContent = nextC ? '🌠 혜성' : P[nextK][0];
+}
+function launch() {
+  if (cool > 0 || !Kit.playing || Kit.paused) return;
+  const r = R(cur), d = A + r + 6;
+  B.push({ k: cur, c: curC, x: cx + Math.cos(aim) * d, y: cy + Math.sin(aim) * d, vx: -Math.cos(aim) * 3 * scale, vy: -Math.sin(aim) * 3 * scale, a: 0, va: (Math.random() - .5) * .02, born: 0 });
+  Kit.sfx('whoosh'); cool = 30; newCur();
+}
+function hole(e) {
+  const p = g.pos(e), t = B.find(b => Math.hypot(b.x - p.x, b.y - p.y) < R(b.k));
+  if (!t) return;
+  t.dead = true; B = B.filter(b => !b.dead); holes--; hmode = false; tools();
+  Kit.sfx('power'); g.fx.burst(t.x, t.y, { n: 30, color: ['#a78bfa', '#000', '#fff'], speed: 5, glow: true }); g.fx.ring(t.x, t.y, { color: '#a78bfa', max: R(t.k) * 2 });
+}
+function step(dt) {
+  if (!Kit.playing || ended) { draw(); return; }
+  cool -= dt; comboT -= dt; if (comboT <= 0) combo = 0;
+  const G = .3 * scale * M.gK;
+  for (let s = 0; s < 3; s++) {
+    const h = dt / 3;
+    for (const b of B) {
+      const dx = cx - b.x, dy = cy - b.y, d = Math.hypot(dx, dy) || 1;
+      b.vx += dx / d * G * h; b.vy += dy / d * G * h;
+      b.x += b.vx * h; b.y += b.vy * h; b.a += b.va * h; b.born += h;
+    }
+    for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
+      const a = B[i], c = B[j], dx = c.x - a.x, dy = c.y - a.y, rr = R(a.k) + R(c.k), d2 = dx * dx + dy * dy;
+      if (d2 >= rr * rr || d2 === 0 || a.dead || c.dead) continue;
+      if ((a.c || c.c) && !(a.c && c.c)) { const o = a.c ? c : a; if (o.k < P.length - 1) { comet(a.c ? a : c, o); continue; } }
+      if (a.k === c.k && !a.c && !c.c) { if (a.k < P.length - 1) merge(a, c); else nova(a, c); continue; }
+      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, ov = rr - d, ma = R(a.k) ** 2, mc = R(c.k) ** 2, ta = mc / (ma + mc), tc = ma / (ma + mc);
+      a.x -= nx * ov * ta; a.y -= ny * ov * ta; c.x += nx * ov * tc; c.y += ny * ov * tc;
+      const rv = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
+      if (rv < 0) { const jn = -1.1 * rv; a.vx -= jn * nx * ta; a.vy -= jn * ny * ta; c.vx += jn * nx * tc; c.vy += jn * ny * tc; }
+      const tv = (c.vx - a.vx) * -ny + (c.vy - a.vy) * nx; a.va += tv * .002; c.va -= tv * .002;
+    }
+    B = B.filter(b => !b.dead);
+  }
+  for (const b of B) { b.vx *= Math.pow(.985, dt); b.vy *= Math.pow(.985, dt); b.va *= .99; }
+  const over = B.some(b => b.born > 70 && Math.hypot(b.x - cx, b.y - cy) + R(b.k) > A + 2 && Math.hypot(b.vx, b.vy) < 1.5 * scale);
+  overT = over ? overT + dt : Math.max(0, overT - dt * 2);
+  if (overT > 120) return end();
+  draw();
+}
+function grow(o) { if (o.k > topK) { topK = o.k; evo(); if (o.k >= 5) { Kit.pop(`${P[o.k][0]} 탄생!`, innerWidth / 2, innerHeight * .22, '#facc15', 26); Kit.sfx('levelup'); } } }
+function merge(a, c) {
+  a.dead = c.dead = true;
+  const k = a.k + 1, x = (a.x + c.x) / 2, y = (a.y + c.y) / 2, o = { k, x, y, vx: (a.vx + c.vx) / 2, vy: (a.vy + c.vy) / 2, a: 0, va: (a.va + c.va) / 2, born: 99, pop: 1 };
+  B.push(o); combo++; comboT = 50; merges++;
+  const got = Math.round(k * (k + 1) / 2 * Math.max(1, combo) * M.mul); score += got; Kit.stat('점수', score);
+  Kit.sfx('pop', k); Kit.count('합치기', 1); Kit.count('최고 천체', k + 1, 'max');
+  g.fx.burst(x, y, { n: 10 + k * 3, color: [P[k][2], '#fff'], speed: 2 + k * .35, glow: true }); g.fx.ring(x, y, { r: R(k) * .6, max: R(k) * 1.8, color: P[k][2] });
+  g.fx.text(x, y - R(k), '+' + got + (combo > 1 ? ` ×${combo}` : ''), { color: '#fff', size: 18 + k });
+  if (k >= 8) { g.fx.shake(6); Kit.confetti(40); }
+  if (k === P.length - 1) { Kit.sfx('win'); Kit.confetti(120); g.fx.flash('#fde68a', .4); Kit.count('태양', 1); }
+  grow(o); bonus();
+}
+function comet(cm, o) {
+  cm.dead = o.dead = true;
+  const k = o.k + 1, n = { k, x: o.x, y: o.y, vx: o.vx, vy: o.vy, a: 0, va: o.va, born: 99, pop: 1 };
+  B.push(n); merges++; const got = Math.round(k * (k + 1) / 2 * M.mul); score += got; Kit.stat('점수', score); Kit.count('혜성', 1);
+  Kit.sfx('power'); g.fx.burst(n.x, n.y, { n: 24, color: ['#a5f3fc', '#fff'], speed: 5, glow: true }); g.fx.text(n.x, n.y - R(k), `🌠 +${got}`, { color: '#a5f3fc', size: 22 });
+  grow(n); bonus();
+}
+function nova(a, c) {
+  a.dead = c.dead = true; novas++; score += 500; Kit.stat('점수', score); Kit.count('초신성', 1);
+  const x = (a.x + c.x) / 2, y = (a.y + c.y) / 2;
+  g.fx.burst(x, y, { n: 90, color: ['#fde68a', '#f97316', '#fff', '#a78bfa'], speed: 9, glow: true }); g.fx.ring(x, y, { color: '#fde68a', max: A * 1.2, width: 8 }); g.fx.flash('#fff', .6); g.fx.shake(16);
+  for (const b of B) { const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || 1; b.vx += dx / d * 6 * scale; b.vy += dy / d * 6 * scale; }
+  Kit.sfx('win'); Kit.confetti(160); Kit.pop('💥 초신성 폭발! +500', innerWidth / 2, innerHeight * .3, '#fde68a', 28); bonus();
+}
+function bonus() { if (score >= nextHole) { nextHole += 600; holes++; tools(); Kit.pop('🕳️ 블랙홀 +1', innerWidth / 2, innerHeight * .18, '#c4b5fd', 22); } }
+function end() {
+  if (ended) return; ended = true; Kit.sfx('lose');
+  Kit.over(score, `가장 큰 천체: ${P[topK][0]}`, { stats: [['합치기', merges + '번'], ['초신성', novas + '번'], ['가장 큰 천체', P[topK][0]]] });
+}
+function draw() {
+  const c = g.ctx, t = performance.now();
+  c.clearRect(0, 0, g.W, g.H);
+  for (const s of stars) { c.globalAlpha = .35 + .35 * Math.sin(t / 700 + s.t); c.fillStyle = '#fff'; c.fillRect(s.x * g.W, s.y * g.H, s.s, s.s); }
+  c.globalAlpha = 1;
+  // 중력장과 궤도 무늬
+  const gl = c.createRadialGradient(cx, cy, 0, cx, cy, A); gl.addColorStop(0, '#7c3aed33'); gl.addColorStop(.6, '#4c1d9522'); gl.addColorStop(1, '#0000');
+  c.fillStyle = gl; c.beginPath(); c.arc(cx, cy, A, 0, 7); c.fill();
+  c.strokeStyle = '#c4b5fd18'; c.lineWidth = 1; for (let r = A * .25; r < A; r += A * .25) { c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke(); }
+  const warn = overT > 0;
+  c.setLineDash([10, 10]); c.lineDashOffset = -t / 60; c.strokeStyle = warn ? `rgba(239,68,68,${.5 + .5 * Math.sin(t / 80)})` : '#c4b5fd66'; c.lineWidth = 3;
+  c.beginPath(); c.arc(cx, cy, A, 0, 7); c.stroke(); c.setLineDash([]);
+  c.fillStyle = '#ffffff55'; c.beginPath(); c.arc(cx, cy, 3, 0, 7); c.fill();
+  // 조준
+  if (Kit.playing && cool <= 0 && !hmode) {
+    const r = R(cur), d = A + r + 6, x = cx + Math.cos(aim) * d, y = cy + Math.sin(aim) * d;
+    c.strokeStyle = '#ffffff33'; c.setLineDash([4, 8]); c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); c.lineTo(cx, cy); c.stroke(); c.setLineDash([]);
+    body(c, cur, x, y, t / 2000, 1, curC, 0);
+  }
+  for (const b of B) { if (b.pop) b.pop = Math.max(0, b.pop - .06); body(c, b.k, b.x, b.y, b.a, 1 + (b.pop || 0) * .25, b.c, t); }
+  if (warn) { c.fillStyle = '#ef4444'; c.font = '20px Jua'; c.textAlign = 'center'; c.fillText(`넘쳐요! ${Math.max(0, (120 - overT) / 60).toFixed(1)}초`, cx, cy - A - 14); }
+}
+// 천체 그림 (이모지 없이 직접 그려요)
+function body(c, k, x, y, a, s, cm, t) {
+  const r = R(k) * s, col = P[k][2];
+  c.save(); c.translate(x, y);
+  if (cm) {
+    c.rotate(Math.atan2(cy - y, cx - x) + Math.PI);
+    const tl = c.createLinearGradient(0, 0, r * 3, 0); tl.addColorStop(0, '#a5f3fccc'); tl.addColorStop(1, '#a5f3fc00');
+    c.fillStyle = tl; c.beginPath(); c.moveTo(0, -r * .8); c.lineTo(r * 3.2, 0); c.lineTo(0, r * .8); c.fill();
+    c.shadowColor = '#a5f3fc'; c.shadowBlur = 16; c.fillStyle = '#ecfeff'; c.beginPath(); c.arc(0, 0, r * .8, 0, 7); c.fill(); c.shadowBlur = 0;
+    c.restore(); return;
+  }
+  if (k === 10) { const cr = c.createRadialGradient(0, 0, r * .6, 0, 0, r * 1.7); cr.addColorStop(0, '#fde68aaa'); cr.addColorStop(1, '#f9731600'); c.fillStyle = cr; c.beginPath(); c.arc(0, 0, r * 1.7, 0, 7); c.fill(); }
+  if (k === 8) { c.save(); c.rotate(-.35); c.strokeStyle = '#fde68a'; c.lineWidth = r * .14; c.globalAlpha = .85; c.beginPath(); c.ellipse(0, 0, r * 1.75, r * .45, 0, Math.PI, 0); c.stroke(); c.restore(); }
+  c.rotate(a);
+  const gr = c.createRadialGradient(-r * .35, -r * .35, r * .1, 0, 0, r); gr.addColorStop(0, '#ffffffaa'); gr.addColorStop(.3, col); gr.addColorStop(1, shade(col));
+  c.fillStyle = gr; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
+  c.save(); c.beginPath(); c.arc(0, 0, r, 0, 7); c.clip();
+  if (k === 0 || k === 2) { c.fillStyle = '#0003'; [[-.3, -.2, .25], [.35, .1, .18], [-.05, .45, .15], [.2, -.45, .12]].forEach(([u, v, w]) => { c.beginPath(); c.arc(u * r, v * r, w * r, 0, 7); c.fill(); }); }
+  if (k === 1) { c.fillStyle = '#fff7ed'; c.beginPath(); c.arc(-.1 * r, .2 * r, .32 * r, 0, 7); c.arc(.25 * r, .2 * r, .3 * r, 0, 7); c.fill(); }
+  if (k === 3) { c.fillStyle = '#7f1d1d55'; c.beginPath(); c.ellipse(-.2 * r, .1 * r, .5 * r, .2 * r, .4, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, -.88 * r, .35 * r, .14 * r, 0, 0, 7); c.fill(); }
+  if (k === 4) { c.strokeStyle = '#fffbeb55'; c.lineWidth = r * .07; for (let i = -1; i <= 1; i++) { c.beginPath(); c.ellipse(0, i * .35 * r, r, .12 * r, 0, 0, 7); c.stroke(); } }
+  if (k === 5) { c.fillStyle = '#22c55e'; [[-.35, -.15, .35, .25], [.3, .25, .3, .35], [.1, -.5, .25, .15]].forEach(([u, v, w, h]) => { c.beginPath(); c.ellipse(u * r, v * r, w * r, h * r, .5, 0, 7); c.fill(); }); c.fillStyle = '#ffffff55'; c.beginPath(); c.ellipse(.1 * r, .05 * r, .6 * r, .08 * r, -.3, 0, 7); c.fill(); }
+  if (k === 6) { c.fillStyle = '#1e3a8a66'; c.fillRect(-r, -.1 * r, 2 * r, .2 * r); c.fillStyle = '#93c5fd66'; c.beginPath(); c.ellipse(.3 * r, .4 * r, .2 * r, .1 * r, 0, 0, 7); c.fill(); }
+  if (k === 7) { c.fillStyle = '#ffffff22'; c.fillRect(-r, -.3 * r, 2 * r, .12 * r); }
+  if (k === 8 || k === 9) { const bands = k === 9 ? ['#fed7aa', '#c2410c', '#fdba74', '#9a3412', '#ffedd5'] : ['#fef3c7', '#ca8a04', '#fde68a', '#a16207']; bands.forEach((b, i) => { c.fillStyle = b + '99'; c.fillRect(-r, (-.75 + i * .35) * r, 2 * r, .16 * r); }); if (k === 9) { c.fillStyle = '#b91c1c'; c.beginPath(); c.ellipse(.3 * r, .3 * r, .22 * r, .13 * r, 0, 0, 7); c.fill(); } }
+  if (k === 10) { for (let i = 0; i < 6; i++) { c.fillStyle = '#f9731655'; c.beginPath(); c.arc(Math.cos(i * 1.7 + (t || 0) / 900) * r * .5, Math.sin(i * 2.3) * r * .5, r * .18, 0, 7); c.fill(); } }
+  c.restore();
+  c.rotate(-a);
+  if (k === 8) { c.save(); c.rotate(-.35); c.strokeStyle = '#fde68a'; c.lineWidth = r * .14; c.globalAlpha = .9; c.beginPath(); c.ellipse(0, 0, r * 1.75, r * .45, 0, 0, Math.PI); c.stroke(); c.restore(); }
+  if (k === 7) { c.save(); c.rotate(1.3); c.strokeStyle = '#a5f3fc88'; c.lineWidth = r * .06; c.beginPath(); c.ellipse(0, 0, r * 1.4, r * .3, 0, 0, Math.PI); c.stroke(); c.restore(); }
+  c.restore();
+}
+function shade(hex) { const n = parseInt(hex.slice(1), 16), f = v => Math.round(v * .45).toString(16).padStart(2, '0'); return '#' + f(n >> 16) + f((n >> 8) & 255) + f(n & 255); }
+Kit.setup({ maps: [
+    { id: 'sol', name: '태양계', icon: '☀️', color: '#7c3aed', desc: '기본 맵' },
+    { id: 'weak', name: '약한 중력', icon: '🌙', color: '#475569', desc: '천천히 끌려가요 · 점수 ×0.9', gK: .6, mul: .9 },
+    { id: 'strong', name: '강한 중력', icon: '🕳️', color: '#be185d', desc: '세게 끌려가 튀어요 · ×1.3', gK: 1.6, mul: 1.3 },
+  ], game: 'planet', title: '행성 합치기', emoji: '🪐', unit: '점', countdown: false,
+  help: '가운데로 끌어당기는 중력장에 천체를 던져요. 같은 천체 둘이 닿으면 더 큰 천체가 돼요. 운석 → 명왕성 → 수성 → 화성 → 금성 → 지구 → 해왕성 → 천왕성 → 토성 → 목성 → 태양! 천체가 점선 원 밖으로 2초 넘게 넘치면 끝.',
+  tips: ['원 둘레 어디든 누르고 움직여 방향을 정하고, 손을 떼면 던져요 (← → 와 스페이스)', '🌠 혜성은 닿은 천체를 한 단계 키워요', '태양 두 개가 만나면 💥 초신성: +500, 주변 천체가 튕겨 나가요', '🕳️ 블랙홀은 600점마다 하나: 천체 하나를 없애요', '연달아 합치면 콤보 점수!'],
+  missions: [
+    { key: '합치기', need: 40, sum: true, text: '오늘 천체 40번 합치기' },
+    { key: '최고 천체', need: 6, text: '🌍 지구 만들기' },
+    { key: '최고 천체', need: 9, text: '🪐 토성 만들기' },
+  ],
+  onStart: start });
+</script>
+</body>
+</html>
