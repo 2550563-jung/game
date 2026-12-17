@@ -20,12 +20,12 @@ const FOE = {
   boss: { hp: 120, pts: 2000, r: 52, c: '#f43f5e' },
   rock: { hp: 4, pts: 15, r: 20, c: '#a8a29e' },
 };
-let M, g, ship, shots, foes, bombs, items, stars, score, lives, power, t, fireAt, spawnAt, inv, alive, tx, wave, bossOn, bombsLeft, kills, combo, comboT;
+let M, g, ship, shots, foes, bombs, items, stars, score, lives, power, t, fireAt, spawnAt, inv, alive, tx, wave, bossOn, bombsLeft, kills, combo, comboT, graze = 0, grazes = 0;
 function start() {
   M = Object.assign({ mul: 1, fast: 1, hpK: 1, rocks: 0 }, Kit.map());
   g = Kit.canvas('우주선 슈팅, 끌어서 움직이기');
   ship = { x: g.W / 2, y: g.H - 90, tilt: 0 }; tx = null;
-  shots = []; foes = []; bombs = []; items = []; score = 0; lives = Kit.boost('plus') ? 4 : 3; power = Kit.boost('plus2') ? 2 : 1; t = 0; fireAt = 0; spawnAt = 40; inv = 90; alive = true; wave = 1; bossOn = false; bombsLeft = 2; kills = 0; combo = 0; comboT = 0;
+  shots = []; foes = []; bombs = []; items = []; score = 0; lives = Kit.boost('plus') ? 4 : 3; power = Kit.boost('plus2') ? 2 : 1; t = 0; fireAt = 0; spawnAt = 40; inv = 90; alive = true; wave = 1; bossOn = false; bombsLeft = 2; kills = 0; combo = 0; comboT = 0; graze = 0; grazes = 0;
   stars = Array.from({ length: 90 }, () => ({ x: Math.random() * g.W, y: Math.random() * g.H, s: .4 + Math.random() * 2.4 }));
   let lastTap = 0;
   g.cv.onpointerdown = e => { tx = g.pos(e); const n = performance.now(); if (n - lastTap < 300) bomb(); lastTap = n; };
@@ -55,7 +55,7 @@ function hit() {
   if (inv > 0) return;
   lives--; hud(); inv = 120; power = Math.max(1, power - 1);
   Kit.sfx('bad'); Kit.vibrate(150); g.fx.shake(12); g.fx.flash('#ff3b3b', .35); g.fx.burst(ship.x, ship.y, { n: 24, color: ['#fb923c', '#fde047'], speed: 6 });
-  if (lives <= 0) { alive = false; Kit.sfx('boom'); Kit.wait(1100, () => Kit.over(score, `${M.icon || ''} ${M.name || ''} · ${wave}웨이브까지 버텼어요`, { stats: [['격추', kills], ['웨이브', wave]] })); }
+  if (lives <= 0) { alive = false; Kit.sfx('boom'); Kit.wait(1100, () => Kit.over(score, `${M.icon || ''} ${M.name || ''} · ${wave}웨이브까지 버텼어요`, { stats: [['격추', kills], ['웨이브', wave], ['스치기', grazes]] })); }
 }
 function kill(f) {
   f.dead = true; kills++; combo = comboT > 0 ? combo + 1 : 1; comboT = 90; Kit.count('격추', 1); Kit.count('콤보', combo, 'max');
@@ -100,7 +100,9 @@ function step(dt, tm) {
       if (f.hp <= 0 && !f.dead) kill(f);
       if (!f.dead && Math.hypot(f.x - ship.x, f.y - ship.y) < k.r + 12) { if (f.kind !== 'boss') f.dead = true; hit(); }
     }
-    for (const b of bombs) { b.x += b.vx * dt; b.y += b.vy * dt; if (Math.hypot(b.x - ship.x, b.y - ship.y) < 9) { b.dead = true; hit(); } }
+    for (const b of bombs) { b.x += b.vx * dt; b.y += b.vy * dt; const dd = Math.hypot(b.x - ship.x, b.y - ship.y); if (dd < 9) { b.dead = true; hit(); }
+      else if (dd < 30 && !b.gz && inv <= 0) { b.gz = true; grazes++; graze++; score += 5 * wave; Kit.sfx('tick'); g.fx.burst(b.x, b.y, { n: 4, color: '#a5f3fc', speed: 2 });
+        if (graze >= 25) { graze = 0; if (bombsLeft < 3) { bombsLeft++; hud(); } Kit.sfx('power'); g.fx.text(ship.x, ship.y - 40, '스치기 25번! 💣 +1', { color: '#a5f3fc', size: 20 }); } } }
     for (const i of items) {
       const d = Math.hypot(i.x - ship.x, i.y - ship.y); i.y += 1.8 * dt; if (d < 120) { i.x += (ship.x - i.x) * .08 * dt; i.y += (ship.y - i.y) * .08 * dt; }
       if (d < 26) { i.dead = true; Kit.sfx('power'); const txt = { power: '파워 업!', life: '+목숨', bomb: '+폭탄' }[i.kind]; g.fx.text(ship.x, ship.y - 40, txt, { color: '#4cc9f0', size: 22 });
@@ -142,6 +144,7 @@ function step(dt, tm) {
     if (f.max > 2) { const w = f.kind === 'boss' ? W - 40 : r * 2, x = f.kind === 'boss' ? 20 : f.x - r, y = f.kind === 'boss' ? 10 : f.y - r - 10; ctx.fillStyle = '#0008'; D.rr(ctx, x, y, w, f.kind === 'boss' ? 10 : 4, 3); ctx.fill(); ctx.fillStyle = f.kind === 'boss' ? '#f43f5e' : '#22c55e'; D.rr(ctx, x, y, w * Math.max(0, f.hp / f.max), f.kind === 'boss' ? 10 : 4, 3); ctx.fill(); }
   }
   // 적 총알
+  if (alive) { ctx.strokeStyle = 'rgba(165,243,252,.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ship.x, ship.y, 30, -Math.PI / 2, -Math.PI / 2 + graze / 25 * Math.PI * 2); ctx.stroke(); }
   for (const b of bombs) { ctx.fillStyle = D.rgrad(ctx, b.x, b.y, 0, 7, ['#fff', '#f472b6', 'rgba(244,114,182,0)']); ctx.beginPath(); ctx.arc(b.x, b.y, 7, 0, 7); ctx.fill(); }
   // 아이템
   for (const i of items) { const c = { power: '#facc15', life: '#ff4fd8', bomb: '#fb923c' }[i.kind]; D.shadow(ctx, 14, c); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(i.x, i.y, 13, 0, 7); ctx.fill(); D.noShadow(ctx); D.text(ctx, { power: 'P', life: '♥', bomb: 'B' }[i.kind], i.x, i.y + 1, 16, '#fff'); }
@@ -166,7 +169,7 @@ Kit.setup({ maps: [
     { id: 'void', name: '블랙홀 끝', icon: '🕳️', color: '#111827', desc: '최고 난이도 · 점수 ×3', fast: 1.5, hpK: 1.6, rocks: .25, mul: 3, bg: ['#000', '#000'], neb: ['99,102,241', '20,184,166'] },
   ], countdown: true, game: 'space', title: '우주선 슈팅', emoji: '🚀', unit: '점',
   help: '우주선을 움직여 적을 물리치고 보스를 무찌르세요! 총알은 자동으로 나가요.',
-  tips: ['화면을 끌거나 방향키로 움직이기', '두 번 빠르게 누르거나 B 키 = 💣 폭탄 (화면의 적 총알 모두 지우기)', '30초마다 보스 등장, 이기면 다음 웨이브', 'P 파워 업 · ♥ 목숨 · B 폭탄 아이템', '빠르게 연속으로 잡으면 점수가 최대 4배'], missions: [
+  tips: ['화면을 끌거나 방향키로 움직이기', '두 번 빠르게 누르거나 B 키 = 💣 폭탄 (화면의 적 총알 모두 지우기)', '30초마다 보스 등장, 이기면 다음 웨이브', 'P 파워 업 · ♥ 목숨 · B 폭탄 아이템', '빠르게 연속으로 잡으면 점수가 최대 4배', '적 총알을 아슬아슬하게 스치면 점수 · 25번 스치면 💣 +1 (배 주위 원이 차요)'], missions: [
     { key: '격추', need: 100, sum: true, text: '오늘 적 100대 격추' },
     { key: '보스', need: 1, sum: true, text: '보스 1번 물리치기' },
     { key: '콤보', need: 20, text: '20콤보' },
