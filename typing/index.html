@@ -26,7 +26,7 @@
 <script>
 let pool = [];
 const { vgrad, rr, text } = Kit.draw;
-let g, words, score, lives, alive, spawnAt, time, typed, lasers, stars, combo, best, freeze, kills;
+let g, words, score, lives, alive, spawnAt, time, typed, lasers, stars, combo, best, freeze, kills, boss, nextBoss, bossKills;
 const $ = id => document.getElementById(id);
 function start() {
   const MC = Kit.map().cat; pool = Object.entries(WORDS).filter(([c]) => !MC || c === MC).flatMap(([, ws]) => ws);
@@ -37,10 +37,10 @@ function start() {
   g = { cv, ctx }; g.fit = () => { const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); g.W = r.width; g.H = r.height; cv.width = r.width * d; cv.height = r.height * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
   g.fit(); onresize = () => g.fit();
   g.fx = Kit.canvas.fx ? Kit.canvas.fx(g) : fxLite();
-  words = []; score = 0; lives = 5; alive = true; time = 0; spawnAt = 0; typed = 0; lasers = []; combo = 0; best = 0; freeze = Kit.boost('plus') ? 6 : 0; kills = 0;
+  words = []; score = 0; lives = 5; alive = true; time = 0; spawnAt = 0; typed = 0; lasers = []; combo = 0; best = 0; freeze = Kit.boost('plus') ? 6 : 0; kills = 0; boss = null; nextBoss = 40; bossKills = 0;
   stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.5 + .3 }));
   $('f').onsubmit = e => { e.preventDefault(); fire(true); };
-  $('in').oninput = () => { const v = $('in').value.trim(); if (words.some(w => w.text === v)) fire(); };
+  $('in').oninput = () => { const v = $('in').value.trim(); if (words.some(w => w.text === v) || (boss && boss.parts[boss.i] === v)) fire(); };
   Kit.stat('점수', 0); hearts();
   $('in').focus();
   Kit.loop(step);
@@ -62,12 +62,17 @@ const hearts = () => Kit.stat('기지', '🏠'.repeat(Math.max(0, lives)) || '�
 function spawn() {
   const lv = time, t = Kit.pick(pool);
   if (words.some(w => w.text === t)) return;
-  const k = Math.random(), type = k < .07 ? 'gold' : k < .11 ? 'ice' : k < .14 && lives < 5 ? 'heal' : 'n';
+  const k = Math.random(), type = k < .07 ? 'gold' : k < .11 ? 'ice' : k < .14 && lives < 5 ? 'heal' : k < .17 && time > 15 ? 'bomb' : 'n';
   words.push({ text: t, x: .18 + Math.random() * .64, y: -20, v: (.32 + lv * .005 + Math.random() * .15) * (type === 'gold' ? 1.4 : 1), type, wob: Math.random() * 6 });
   spawnAt = time + Math.max(.75, 2.6 - lv * .022);
 }
 function fire(enter) {
   const v = $('in').value.trim(); if (!v || !alive || !Kit.playing) return;
+  if (boss && boss.parts[boss.i] === v) {
+    boss.i++; combo++; best = Math.max(best, combo); $('in').value = ''; lasers.push({ x: boss.x * g.W, y: boss.y, l: 1 }); Kit.sfx('laser'); Kit.sfx('hit'); g.fx.burst(boss.x * g.W, boss.y, { n: 24, color: ['#f472b6', '#fff'], speed: 6 }); boss.y = Math.max(-10, boss.y - 30);
+    if (boss.i >= boss.parts.length) { const pts = 300 + boss.lv * 100; score += pts; bossKills++; Kit.stat('점수', score); Kit.count('보스', 1); g.fx.text(boss.x * g.W, boss.y, `🛸 격추! +${pts}`, { color: '#f472b6', size: 26 }); Kit.sfx('win'); Kit.shake && Kit.shake(); boss = null; }
+    return;
+  }
   const i = words.findIndex(w => w.text === v);
   if (i < 0) { if (enter) { Kit.sfx('error'); combo = 0; const el = $('in'); el.classList.remove('bad'); void el.offsetWidth; el.classList.add('bad'); el.select(); } return; }
   const w = words[i]; words.splice(i, 1);
@@ -81,6 +86,7 @@ function fire(enter) {
   g.fx.burst(x, y, { n: 20, color: w.type === 'gold' ? ['#facc15', '#fff'] : ['#a5b4fc', '#f0abfc', '#fff'], speed: 5 });
   g.fx.text(x, y - 18, '+' + pts + (mult > 1 ? ` ×${mult}` : ''), { color: w.type === 'gold' ? '#facc15' : '#fff', size: 20 });
   if (w.type === 'ice') { freeze = 4; Kit.sfx('splash'); g.fx.text(g.W / 2, g.H * .4, '❄️ 4초 동안 느려져요', { color: '#7dd3fc', size: 24 }); }
+  if (w.type === 'bomb') { let n = 0; for (const o of words) { score += o.text.length * 5; n++; g.fx.burst(o.x * g.W, o.y, { n: 16, color: ['#f97316', '#facc15'], speed: 5 }); } words = []; Kit.stat('점수', score); Kit.sfx('boom'); g.fx.text(g.W / 2, g.H * .35, `💣 펑! ${n}개 한꺼번에`, { color: '#fb923c', size: 24 }); }
   if (w.type === 'heal') { lives = Math.min(5, lives + 1); hearts(); Kit.sfx('levelup'); g.fx.text(x, y - 40, '🏠 복구!', { color: '#86efac', size: 22 }); }
   $('in').value = '';
 }
@@ -90,6 +96,9 @@ function step(dt) {
   if (alive && dt) {
     time += dt / 60; if (freeze > 0) freeze -= dt / 60;
     if (time > spawnAt) spawn();
+    if (!boss && time > nextBoss) { const lv = Math.floor(time / 40); boss = { parts: Array.from({ length: Math.min(6, 3 + lv) }, () => Kit.pick(pool)), i: 0, x: .5, y: -40, lv, t: 0 }; nextBoss = time + 45; spawnAt = time + 3; Kit.sfx('levelup'); g.fx.text(g.W / 2, g.H * .3, '🛸 우주선이 온다! 차례로 입력!', { color: '#f472b6', size: 24 }); }
+    if (boss) { boss.t += dt; boss.y += .18 * dt * (freeze > 0 ? .35 : 1); boss.x = .5 + Math.sin(boss.t / 70) * .25;
+      if (boss.y > H - 60) { lives -= 2; combo = 0; hearts(); Kit.sfx('boom'); Kit.vibrate(200); Kit.shake(); g.fx.burst(boss.x * W, H - 40, { n: 40, color: ['#f472b6', '#ef4444', '#facc15'], speed: 8 }); boss = null; } }
     const sp = freeze > 0 ? .35 : 1;
     for (const w of words) {
       w.y += w.v * dt * sp; w.wob += .03 * dt;
@@ -99,7 +108,7 @@ function step(dt) {
       }
     }
     words = words.filter(w => !w.dead);
-    if (lives <= 0) { alive = false; $('in').blur(); Kit.sfx('lose'); Kit.wait(800, () => Kit.over(score, `${Math.round(time)}초 버텼어요`, { stats: [['맞힌 낱말', kills + '개'], ['친 글자', typed + '자'], ['최고 연속', best]] })); }
+    if (lives <= 0) { alive = false; $('in').blur(); Kit.sfx('lose'); Kit.wait(800, () => Kit.over(score, `${Math.round(time)}초 버텼어요`, { stats: [['맞힌 낱말', kills + '개'], ['친 글자', typed + '자'], ['최고 연속', best], ['우주선 격추', bossKills]] })); }
   }
   // 배경: 밤하늘 + 별 + 도시
   ctx.fillStyle = vgrad(ctx, 0, H, freeze > 0 ? ['#0c4a6e', '#164e63'] : ['#0b1340', '#2b1d5c', '#4c1d95']); ctx.fillRect(0, 0, W, H);
@@ -118,12 +127,18 @@ function step(dt) {
     ctx.fillStyle = vgrad(ctx, y - 40, y, ['#f9731600', w.type === 'gold' ? '#facc15aa' : '#f97316aa']);
     ctx.beginPath(); ctx.moveTo(x - tw * .3, y); ctx.lineTo(x, y - 46); ctx.lineTo(x + tw * .3, y); ctx.fill();
     rr(ctx, x - tw / 2, y - 16, tw, 32, 12);
-    ctx.fillStyle = w.type === 'gold' ? '#facc15' : w.type === 'ice' ? '#bae6fd' : w.type === 'heal' ? '#bbf7d0' : '#fff'; ctx.fill();
+    ctx.fillStyle = w.type === 'bomb' ? '#fdba74' : w.type === 'gold' ? '#facc15' : w.type === 'ice' ? '#bae6fd' : w.type === 'heal' ? '#bbf7d0' : '#fff'; ctx.fill();
     if (hot) { ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3; ctx.stroke(); }
-    const icon = { ice: '❄️ ', heal: '🏠 ', gold: '⭐ ' }[w.type] || '';
+    const icon = { ice: '❄️ ', heal: '🏠 ', gold: '⭐ ', bomb: '💣 ' }[w.type] || '';
     text(ctx, icon + w.text, x, y + 1, Math.max(16, Math.min(22, W * .045)), '#1e1b4b');
     if (hot) { ctx.save(); rr(ctx, x - tw / 2, y - 16, tw, 32, 12); ctx.clip(); ctx.fillStyle = '#22c55e44'; ctx.fillRect(x - tw / 2, y - 16, tw * Math.min(1, v.length / w.text.length), 32); ctx.restore(); }
   }
+  if (boss) { const x = boss.x * W, y = boss.y, nx = boss.parts[boss.i];
+    ctx.font = '60px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🛸', x, y - 20);
+    ctx.font = `${Math.max(18, Math.min(24, W * .05))}px Jua, sans-serif`; const tw = ctx.measureText(nx).width + 26, hot = v && nx.startsWith(v);
+    rr(ctx, x - tw / 2, y + 14, tw, 34, 12); ctx.fillStyle = '#f9a8d4'; ctx.fill(); if (hot) { ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3; ctx.stroke(); }
+    text(ctx, nx, x, y + 31, Math.max(18, Math.min(24, W * .05)), '#500724');
+    text(ctx, '●'.repeat(boss.parts.length - boss.i) + '○'.repeat(boss.i), x, y + 62, 12, '#f9a8d4', { stroke: '#0008' }); }
   // 레이저
   for (const l of lasers) { l.l -= .08 * (dt || 1); ctx.strokeStyle = `rgba(167,139,250,${l.l})`; ctx.lineWidth = 6 * l.l; ctx.shadowColor = '#a78bfa'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.moveTo(W / 2, H); ctx.lineTo(l.x, l.y); ctx.stroke(); ctx.shadowBlur = 0; }
   lasers = lasers.filter(l => l.l > 0);
@@ -144,7 +159,7 @@ Kit.setup({ maps: [
     { id: '몸', name: '우리 몸', icon: '🖐️', color: '#ec4899', desc: '우리 몸 낱말만 나와요', lv: 10, cat: '몸' },
   ], game: 'typing', title: '타자 방어전', emoji: '⌨️', unit: '점',
   help: '하늘에서 떨어지는 낱말을 땅에 닿기 전에 똑같이 입력하세요. 긴 낱말일수록 점수가 높아요. 집 5채가 다 무너지면 끝나요.',
-  tips: ['⭐ 노란 낱말은 3배 점수', '❄️ 얼음 낱말은 4초 동안 모두 느리게', '🏠 초록 낱말은 무너진 집을 복구', '5연속 ×1.5, 10연속 ×2 점수'],
+  tips: ['⭐ 노란 낱말은 3배 점수', '❄️ 얼음 낱말은 4초 동안 모두 느리게', '🏠 초록 낱말은 무너진 집을 복구', '💣 폭탄 낱말은 화면의 낱말을 모두 터뜨려요', '🛸 45초마다 우주선: 낱말 여러 개를 차례로 입력 · 땅에 닿으면 집 2채', '5연속 ×1.5, 10연속 ×2 점수'],
   missions: [
     { key: '낱말', need: 60, sum: true, text: '오늘 낱말 60개 격추' },
     { key: '연속', need: 12, text: '12연속 격추' },
