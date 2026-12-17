@@ -33,7 +33,7 @@ function start() {
   M = Object.assign({ spK: 1, hpK: 1, mul: 1, runK: 1 }, Kit.map());
   g = Kit.canvas('좀비 방어선');
   document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="pick" hidden></div>');
-  zs = []; shots = []; goo = []; blood = []; wave = 0; score = 0; kills = 0; dmg = 1; crit = Kit.link('ammo') * .04; spread = 0; slowT = 0; slowCD = 0;
+  zs = []; shots = []; goo = []; blood = []; wave = 0; score = 0; kills = 0; heads = 0; dmg = 1; crit = Kit.link('ammo') * .04; spread = 0; slowT = 0; slowCD = 0;
   wallMax = Kit.boost('plus') ? 150 : 100; wall = wallMax; turrets = Kit.perk('turret') ? 1 : 0; turretAt = 0; alive = true; pausedPick = false; aimA = -Math.PI / 2; flashT = 0;
   g.cv.onpointerdown = shoot;
   nextWave();
@@ -56,6 +56,7 @@ function spawn() {
   left--;
   spawnAt = Math.max(250, 1100 - wave * 70) * (.5 + Math.random());
 }
+let heads = 0;
 function hurtZ(z, d, crit) {
   z.hp -= d; z.hit = 1; z.y -= 3;
   g.fx.burst(z.x, z.y, { n: crit ? 12 : 5, color: ['#65a30d', '#3f6212'], speed: crit ? 5 : 3 });
@@ -83,7 +84,9 @@ function shoot(e) {
     let best = null;
     if (!off) { for (const z of zs) if (!z.dead && Math.hypot(z.x - p.x, z.y - p.y) < z.r * 1.3 && (!best || z.y > best.y)) best = z; }
     else { for (const z of zs) { if (z.dead) continue; const t = (z.x - gx) * Math.cos(a) + (z.y - gy) * Math.sin(a), dx = gx + Math.cos(a) * t - z.x, dy = gy + Math.sin(a) * t - z.y; if (t > 0 && Math.hypot(dx, dy) < z.r && (!best || z.y > best.y)) best = z; } }
-    if (best) { const c = Math.random() < crit; hurtZ(best, c ? dmg * 3 : dmg, c); }
+    if (best) { const c = Math.random() < crit, head = !off && p.y < best.y - best.r * .3;
+      if (head) { heads++; Kit.count('헤드샷', 1); g.fx.text(best.x, best.y - best.r - 30, '🎯 헤드샷!', { color: '#f472b6', size: 20 }); Kit.sfx('combo', 4); }
+      hurtZ(best, (c ? dmg * 3 : dmg) * (head ? 2 : 1), c); }
   }
   zs = zs.filter(z => !z.dead);
 }
@@ -125,7 +128,7 @@ function step(dt, t) {
       shots.push({ x1: W / 2 + 70, y1: wy + 20, x2: z.x, y2: z.y, l: 1, auto: true }); Kit.sfx('laser');
       hurtZ(z, dmg); zs = zs.filter(z => !z.dead);
     }
-    if (wall <= 0) { alive = false; wall = 0; Kit.sfx('boom'); g.fx.shake(20); g.fx.flash('#ef4444', .5); Kit.wait(900, () => Kit.over(score, `웨이브 ${wave}에서 무너졌어요`, { stats: [['처치', kills + '마리'], ['웨이브', wave]] })); }
+    if (wall <= 0) { alive = false; wall = 0; Kit.sfx('boom'); g.fx.shake(20); g.fx.flash('#ef4444', .5); Kit.wait(900, () => Kit.over(score, `웨이브 ${wave}에서 무너졌어요`, { stats: [['처치', kills + '마리'], ['웨이브', wave], ['헤드샷', heads]] })); }
     else if (left <= 0 && !zs.length) { score += wave * 100; hud(); pick(); }
   }
   flashT *= Math.pow(.7, dt);
@@ -204,7 +207,7 @@ Kit.setup({ maps: [
     { id: 'night', name: '피의 달밤', icon: '🌕', color: '#991b1b', desc: '어둡고 빨라요 · ×2.3', ground: ['#1c0a0a', '#450a0a'], stone: '#3f3f46', tint: 'rgba(220,38,38,.1)', dark: true, spK: 1.25, runK: 1.4, mul: 2.3 },
   ], countdown: true, game: 'zombie', title: '좀비 방어선', emoji: '🧟', unit: '점',
   help: '몰려오는 좀비를 눌러서 쏘고 바리케이드를 지키세요!',
-  tips: ['좀비를 누르면 그쪽으로 발사', '웨이브를 막을 때마다 강화를 하나 골라요 (총·수리·포탑·치명타·산탄)', '파란 좀비는 산성 침을 뱉어요 · 5웨이브마다 거대 좀비', '바리케이드 아래쪽을 누르면 ❄ 얼음 수류탄 (20초마다)'], missions: [
+  tips: ['좀비를 누르면 그쪽으로 발사', '🎯 좀비 머리(윗부분)를 맞히면 헤드샷 2배', '웨이브를 막을 때마다 강화를 하나 골라요 (총·수리·포탑·치명타·산탄)', '파란 좀비는 산성 침을 뱉어요 · 5웨이브마다 거대 좀비', '바리케이드 아래쪽을 누르면 ❄ 얼음 수류탄 (20초마다)'], missions: [
     { key: '좀비', need: 150, sum: true, text: '오늘 좀비 150마리' },
     { key: '웨이브', need: 6, text: '웨이브 6 버티기' },
     { key: '보스', need: 1, sum: true, text: '거대 좀비 쓰러뜨리기' },
