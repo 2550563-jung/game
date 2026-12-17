@@ -62,7 +62,7 @@ const LEN = 90;
 const ING = { bun: ['🍞', '빵'], meat: ['🥩', '고기'], cheese: ['🧀', '치즈'], lettuce: ['🥬', '양상추'], tomato: ['🍅', '토마토'], egg: ['🍳', '달걀'], bacon: ['🥓', '베이컨'] };
 const KEYS = Object.keys(ING);
 const GUESTS = ['🧒', '👧', '🧑', '👩', '👨', '👵', '👴', '🐻', '🐱', '🐶', '🦊', '🐼'];
-let M = {}, order, plate, score, served, left, patience, patMax, alive, guest, combo, best, lowTick, mistakes, wait;
+let vip = false, memo = false, hideT = 0, playT = 0, rushT = 0, vips = 0, M = {}, order, plate, score, served, left, patience, patMax, alive, guest, combo, best, lowTick, mistakes, wait;
 const $ = id => document.getElementById(id);
 const layer = (k, i, n, cls) => `<div class="L ${k === 'bun' ? (i === n - 1 && n > 1 ? 'bunT' : 'bunB') : k} ${cls || ''}"></div>`;
 function start() {
@@ -73,7 +73,7 @@ function start() {
     <div id="say"></div>
     <div id="pantry">${KEYS.map((k, i) => `<button data-k="${k}" aria-label="${ING[k][1]}">${ING[k][0]}<small>${ING[k][1]}</small></button>`).join('')}<button id="trash" aria-label="버리기">🗑️<small>버리기</small></button></div></div>`;
   $('pantry').onpointerdown = e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); b.id === 'trash' ? trash() : add(b.dataset.k); };
-  score = 0; served = 0; alive = true; left = LEN + (Kit.boost('plus') ? 10 : 0) + Kit.link('fish') * 2; combo = 0; best = 0; lowTick = 99; mistakes = 0; wait = false;
+  score = 0; served = 0; alive = true; left = LEN + (Kit.boost('plus') ? 10 : 0) + Kit.link('fish') * 2; combo = 0; best = 0; lowTick = 99; mistakes = 0; wait = false; playT = 0; rushT = 0; vips = 0;
   Kit.stat('돈', '0원');
   next();
   Kit.loop(step);
@@ -83,8 +83,10 @@ function next() {
   const fillings = KEYS.filter(k => k !== 'bun');
   const n = Math.min(6, 1 + M.n0 + Math.floor(served / 2) + (Math.random() < .5 ? 1 : 0));
   order = ['bun', ...Array.from({ length: n }, () => Kit.pick(fillings)), 'bun'];
-  plate = []; guest = Kit.pick(GUESTS); mistakes = 0;
-  patMax = patience = (6 + order.length * 1.4 - Math.min(3, served * .15)) * M.patK;
+  plate = []; mistakes = 0; vip = (served + 1) % 5 === 0; memo = !vip && served >= 3 && Math.random() < .3; hideT = memo ? 2.2 : 0;
+  guest = vip ? Kit.pick(['🤴', '👸', '🦁']) : Kit.pick(GUESTS);
+  patMax = patience = (6 + order.length * 1.4 - Math.min(3, served * .15)) * M.patK * (vip ? .8 : 1) + (memo ? 2 : 0);
+  if (vip) say('👑 VIP 손님! 돈 2배, 대신 성격이 급해요', '#d97706'); else if (memo) say('🧠 주문서를 2초 동안 외워요! 그다음 가려져요 (1.5배)', '#7c3aed');
   $('guest').animate([{ transform: 'translateX(-60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' });
   Kit.sfx('tap');
   draw(true);
@@ -92,7 +94,8 @@ function next() {
 function draw(fresh, added) {
   $('guest').textContent = guest;
   const n = order.length;
-  $('want').innerHTML = order.map((k, i) => layer(k, i, n, i < plate.length ? 'ghost' : i === plate.length ? 'next' : '')).join('');
+  $('want').innerHTML = memo && hideT <= 0 ? order.slice(0, plate.length).map((k, i) => layer(k, i, n, 'ghost')).join('') + `<div style="text-align:center;font-size:30px;padding:6px">❓<br><small style="font-size:13px">외워서 ${n - plate.length}개 더</small></div>` : order.map((k, i) => layer(k, i, n, i < plate.length ? 'ghost' : i === plate.length ? 'next' : '')).join('');
+  $('ticket').style.outline = vip ? '3px solid #facc15' : memo ? '3px solid #a78bfa' : rushT > 0 ? '3px solid #ef4444' : '';
   $('mine').innerHTML = plate.map((k, i) => layer(k, i, n, added && i === plate.length - 1 ? 'new' : '')).join('');
   $('combo').textContent = combo >= 2 ? `🔥 ${combo}연속` : '';
 }
@@ -101,7 +104,7 @@ function add(k) {
   const need = order[plate.length];
   if (need !== k) {
     Kit.sfx('error'); Kit.vibrate(60); left -= 1.5; mistakes++;
-    say(`❌ 지금은 ${ING[need][0]} ${ING[need][1]} 차례예요! (−1.5초)`, '#ef4444');
+    say(memo && hideT <= 0 ? '❌ 틀렸어요! (−1.5초)' : `❌ 지금은 ${ING[need][0]} ${ING[need][1]} 차례예요! (−1.5초)`, '#ef4444');
     Kit.shake($('mine').parentNode); return;
   }
   plate.push(k); Kit.sfx('pop', { n: plate.length }); draw(false, true);
@@ -110,12 +113,12 @@ function add(k) {
     if (!mistakes) combo++; else combo = 0;
     best = Math.max(best, combo);
     const bonus = combo >= 3 ? combo * 20 : 0;
-    const pay = Math.round((order.length * 100 + tip + bonus) * M.mul / 10) * 10;
+    const xm = (vip ? 2 : 1) * (memo ? 1.5 : 1) * (rushT > 0 ? 1.5 : 1), pay = Math.round((order.length * 100 + tip + bonus) * M.mul * xm / 10) * 10; if (vip) { vips++; Kit.count('VIP', 1); }
     score += pay; served++; Kit.count('손님', 1); Kit.count('완벽 연속', combo, 'max'); Kit.count('팁', tip); if (order.length >= 6) Kit.count('큰 버거', 1); Kit.stat('돈', score.toLocaleString() + '원');
     Kit.sfx('coin'); if (combo >= 3) Kit.sfx('combo', { n: combo });
     const m = $('mine').getBoundingClientRect(); Kit.pop(`+${pay}원`, m.left + m.width / 2, m.top + m.height / 2, '#16a34a', 28);
     $('mood').textContent = r > .6 ? '😍' : r > .3 ? '😋' : '🙂';
-    say(`${guest} 맛있어요! +${pay}원${tip ? ` (팁 ${tip})` : ''}${bonus ? ` 🔥+${bonus}` : ''}`, '#16a34a');
+    say(`${guest} 맛있어요! +${pay}원${tip ? ` (팁 ${tip})` : ''}${bonus ? ` 🔥+${bonus}` : ''}${xm > 1 ? ` ×${xm}` : ''}`, '#16a34a');
     left += 2; wait = true;
     $('mine').classList.add('served');
     Kit.wait(420, () => { $('mine').classList.remove('served'); wait = false; if (alive) next(); });
@@ -127,7 +130,10 @@ function step(dt) {
   if (!$('time')) return false;
   if (!alive || !dt) return;
   left -= dt / 60;
-  if (!wait) patience -= dt / 60;
+  playT += dt / 60; if (rushT > 0) rushT -= dt / 60;
+  if (playT > 30 && rushT <= 0 && Math.floor(playT / 30) !== Math.floor((playT - dt / 60) / 30)) { rushT = 8; Kit.sfx('power'); say('🔥 러시 타임! 8초 동안 손님이 급하지만 돈 1.5배', '#ef4444'); }
+  if (hideT > 0 && !wait) { hideT -= dt / 60; if (hideT <= 0) { draw(); Kit.sfx('whoosh'); } }
+  if (!wait) patience -= dt / 60 * (rushT > 0 ? 1.4 : 1);
   const s = Math.ceil(left); if (left < 10 && s !== lowTick && s > 0) { lowTick = s; Kit.sfx('tick'); }
   $('time').firstChild.style.width = Math.max(0, Math.min(100, left / LEN * 100)) + '%'; $('time').classList.toggle('low', left < 10);
   const r = Math.max(0, patience / patMax);
@@ -135,7 +141,7 @@ function step(dt) {
   $('pat').firstChild.style.background = r > .6 ? '#22c55e' : r > .3 ? '#f59e0b' : '#ef4444';
   if (!wait) $('mood').textContent = r > .6 ? '😊' : r > .3 ? '😐' : '😠';
   if (patience <= 0 && !wait) { say(`${guest} 너무 오래 기다려서 가 버렸어요… (−5초)`, '#ef4444'); left -= 5; combo = 0; Kit.sfx('bad'); next(); }
-  if (left <= 0) { alive = false; Kit.sfx('win'); Kit.over(score, `손님 ${served}명에게 음식을 팔았어요.`, { stats: [['손님', served + '명'], ['최고 연속 완벽', best]] }); }
+  if (left <= 0) { alive = false; Kit.sfx('win'); Kit.over(score, `손님 ${served}명에게 음식을 팔았어요.`, { stats: [['손님', served + '명'], ['👑 VIP', vips + '명'], ['최고 연속 완벽', best]] }); }
 }
 Kit.setup({ maps: [
     { id: 'diner', name: '동네 버거집', icon: '🍔', color: '#f59e0b', desc: '기본 맵' },
@@ -145,7 +151,7 @@ Kit.setup({ maps: [
     { id: 'space', name: '우주 정거장 식당', icon: '🛸', color: '#6366f1', desc: '아주 급하고 큰 버거 · 값 ×2.5', n0: 2, patK: .7, mul: 2.5 },
   ], game: 'cook', title: '요리 주문 맞추기', emoji: '🍔', unit: '원',
   help: '손님 주문서대로 재료를 아래부터 순서대로 쌓아 햄버거를 만들어요. 90초 동안 얼마나 벌까요?',
-  tips: ['빨리 만들수록 팁이 많아요', '실수 없이 3번 연속이면 보너스', '순서를 틀리면 −1.5초, 손님이 가 버리면 −5초', '키보드 1~7로 재료, 0으로 버리기'],
+  tips: ['5번째 손님마다 👑 VIP: 돈 2배', '🧠 보라색 주문서는 2초 뒤 가려져요. 외워서 만들면 1.5배', '30초마다 🔥 러시 타임 8초: 손님이 급해지고 돈 1.5배', '빨리 만들수록 팁이 많아요', '실수 없이 3번 연속이면 보너스', '순서를 틀리면 −1.5초, 손님이 가 버리면 −5초', '키보드 1~7로 재료, 0으로 버리기'],
   missions: [
     { key: '손님', need: 25, sum: true, text: '오늘 손님 25명' },
     { key: '완벽 연속', need: 5, text: '실수 없이 5명 연속' },
