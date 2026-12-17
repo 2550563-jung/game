@@ -32,18 +32,19 @@
 <script src="../kit.js"></script>
 <script>
 let N = 5, M = {};
-let grid, tiles, score, alive, touch, biggest, idn, undos, hist, moves, milestone;
+let chain = 0, hammers = 1, hmode = false, grid, tiles, score, alive, touch, biggest, idn, undos, hist, moves, milestone;
 const color = v => { const k = Math.log2(v); return `linear-gradient(145deg,hsl(${(k * 37 + 20) % 360} 85% ${Math.max(48, 72 - k * 2)}%),hsl(${(k * 37 + 40) % 360} 80% ${Math.max(38, 60 - k * 2)}%))`; };
 function geo() { const b = document.getElementById('board').clientWidth, gap = b * .025, cell = (b - gap * (N + 1)) / N; return { gap, cell }; }
 const at = i => { const { gap, cell } = geo(); return { x: gap + (i % N) * (cell + gap), y: gap + Math.floor(i / N) * (cell + gap), cell }; };
 function start() {
   M = Object.assign({ n: 5, mul: 1 }, Kit.map()); N = M.n;
-  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="board" aria-label="숫자 판, 밀어서 합치기"></div><div id="bar"><button class="kit-btn sub" id="undo"></button><span id="tip">밀거나 방향키로 움직여요</span></div></div>';
-  grid = Array(N * N).fill(null); tiles = []; score = 0; alive = true; biggest = 2; idn = 0; undos = Kit.boost('plus') ? 6 : 3; hist = []; moves = 0; milestone = 128;
+  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="board" aria-label="숫자 판, 밀어서 합치기"></div><div id="bar"><button class="kit-btn sub" id="undo"></button><button class="kit-btn sub" id="ham"></button><span id="tip">밀거나 방향키로 움직여요</span></div></div>';
+  grid = Array(N * N).fill(null); tiles = []; score = 0; alive = true; biggest = 2; idn = 0; undos = Kit.boost('plus') ? 6 : 3; hist = []; moves = 0; milestone = 128; chain = 0; hammers = 1; hmode = false;
   const b = document.getElementById('board');
   for (let i = 0; i < N * N; i++) { const s = document.createElement('div'), p = at(i); s.className = 'slot'; Object.assign(s.style, { left: p.x + 'px', top: p.y + 'px', width: p.cell + 'px', height: p.cell + 'px' }); b.append(s); }
   add(); add(); render();
-  b.onpointerdown = e => touch = { x: e.clientX, y: e.clientY };
+  b.onpointerdown = e => { if (hmode) { const el = e.target.closest('.t'); if (el) smash(+el.id.slice(1)); return; } touch = { x: e.clientX, y: e.clientY }; };
+  document.getElementById('ham').onclick = () => { if (!hammers || !alive) return; hmode = !hmode; document.getElementById('tip').textContent = hmode ? '🔨 부술 타일을 누르세요' : '밀거나 방향키로 움직여요'; uiUndo(); };
   b.onpointerup = e => {
     if (!touch) return; const dx = e.clientX - touch.x, dy = e.clientY - touch.y; touch = null;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
@@ -53,19 +54,24 @@ function start() {
   Kit.stat('점수', 0); Kit.stat('최대', 2); uiUndo();
 }
 addEventListener('keydown', e => { const m = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D' }[e.key]; if (m && grid) { e.preventDefault(); move(m); } if ((e.key === 'z' || e.key === 'Z') && grid) undo(); });
-function uiUndo() { const u = document.getElementById('undo'); u.textContent = `↶ 되돌리기 ${undos}`; u.disabled = !undos || !hist.length || !alive; }
-function add() { const free = grid.map((t, i) => t ? -1 : i).filter(i => i >= 0); if (!free.length) return; const i = Kit.pick(free); const t = { id: ++idn, v: Math.random() < .88 ? 2 : 4, i, isNew: true }; grid[i] = t; tiles.push(t); }
+function uiUndo() { const u = document.getElementById('undo'); u.textContent = `↶ 되돌리기 ${undos}`; u.disabled = !undos || !hist.length || !alive; const h = document.getElementById('ham'); h.textContent = `🔨 망치 ${hammers}`; h.disabled = !hammers || !alive; h.style.outline = hmode ? '3px solid #facc15' : ''; }
+function smash(id) {
+  const t = tiles.find(x => x.id === id); if (!t) return;
+  grid[t.i] = null; tiles = tiles.filter(x => x !== t); const e = document.getElementById('t' + id); e && e.animate([{ transform: 'scale(1)' }, { transform: 'scale(0) rotate(90deg)' }], { duration: 200 }).finished.then(() => e.remove());
+  hammers--; hmode = false; hist = []; Kit.sfx('break'); Kit.vibrate(60); Kit.shake(document.getElementById('board')); document.getElementById('tip').textContent = '쾅! 밀거나 방향키로 움직여요'; uiUndo();
+}
+function add() { const free = grid.map((t, i) => t ? -1 : i).filter(i => i >= 0); if (!free.length) return; const i = Kit.pick(free); const wild = moves > 15 && Math.random() < .045, t = { id: ++idn, v: wild ? 2 : Math.random() < .88 ? 2 : 4, w: wild, i, isNew: true }; grid[i] = t; tiles.push(t); }
 function line(k, dir) { return Array.from({ length: N }, (_, j) => dir === 'L' ? k * N + j : dir === 'R' ? k * N + (N - 1 - j) : dir === 'U' ? j * N + k : (N - 1 - j) * N + k); }
-function snapshot() { return { cells: grid.map(t => t && t.v), score, biggest }; }
+function snapshot() { return { cells: grid.map(t => t && t.v), wild: grid.map(t => t && t.w), score, biggest, chain }; }
 function undo() {
   if (!undos || !hist.length || !alive) return;
-  const s = hist.pop(); undos--; score = s.score; biggest = s.biggest;
-  tiles = []; grid = s.cells.map((v, i) => v ? (tiles.push({ id: ++idn, v, i }), tiles[tiles.length - 1]) : null);
+  const s = hist.pop(); undos--; score = s.score; biggest = s.biggest; chain = s.chain;
+  tiles = []; grid = s.cells.map((v, i) => v ? (tiles.push({ id: ++idn, v, w: s.wild[i], i }), tiles[tiles.length - 1]) : null);
   document.querySelectorAll('.t').forEach(e => e.remove());
   Kit.sfx('whoosh'); render(); Kit.stat('점수', score); uiUndo();
 }
 function move(dir) {
-  if (!alive || Kit.paused) return;
+  if (!alive || Kit.paused || hmode) return;
   const snap = snapshot();
   let moved = false, gained = 0, merges = 0;
   tiles.forEach(t => { t.isNew = false; t.pop = false; });
@@ -75,7 +81,8 @@ function move(dir) {
     let w = 0;
     for (let j = 0; j < ts.length; j++) {
       const t = ts[j], u = ts[j + 1], dest = idx[w];
-      if (u && u.v === t.v) {
+      if (u && (u.v === t.v || t.w || u.w) && !(t.w && u.w)) {
+        if (t.w) t.v = u.v; t.w = false; if (u.w) Kit.count('와일드', 1);
         t.i = dest; u.i = dest; dead.push(u); t.v *= 2; t.pop = true; next[dest] = t; gained += t.v; merges++; biggest = Math.max(biggest, t.v); j++;
       } else { t.i = dest; next[dest] = t; }
       w++;
@@ -84,18 +91,19 @@ function move(dir) {
   moved = merges > 0 || tiles.some(t => t.i !== old.get(t));
   if (!moved) { Kit.sfx('tick'); return; }
   hist.push(snap); if (hist.length > 10) hist.shift();
-  grid = next; gained = Math.round(gained * M.mul); score += gained; moves++; Kit.count('합치기', merges); Kit.count('최대 숫자', biggest, 'max'); if (merges >= 3) Kit.count('3연합', 1);
+  chain = merges ? chain + 1 : 0; const cm = 1 + Math.min(4, Math.max(0, chain - 1)) * .25;
+  grid = next; gained = Math.round(gained * M.mul * cm); score += gained; moves++; Kit.count('합치기', merges); Kit.count('최대 숫자', biggest, 'max'); if (merges >= 3) Kit.count('3연합', 1);
   render(dead);
   setTimeout(() => { tiles = tiles.filter(t => !dead.includes(t)); dead.forEach(t => { const e = document.getElementById('t' + t.id); e && e.remove(); }); add(); render(); check(); }, 115);
-  if (merges) { Kit.sfx('pop', Math.min(10, Math.log2(biggest) - 2)); if (merges >= 3) Kit.sfx('combo', merges); const b = document.getElementById('board').getBoundingClientRect(); Kit.pop('+' + gained, b.left + b.width / 2, b.top - 6, '#ffd166', 22 + Math.min(14, merges * 3)); }
+  if (merges) { Kit.sfx('pop', Math.min(10, Math.log2(biggest) - 2)); if (merges >= 3) Kit.sfx('combo', merges); const b = document.getElementById('board').getBoundingClientRect(); Kit.pop('+' + gained + (cm > 1 ? ` 🔥×${cm}` : ''), b.left + b.width / 2, b.top - 6, cm > 1 ? '#fb923c' : '#ffd166', 22 + Math.min(14, merges * 3)); }
   else Kit.sfx('whoosh');
-  if (biggest >= milestone) { Kit.wait(200, () => { Kit.sfx('levelup'); Kit.confetti(80); const b = document.getElementById('board').getBoundingClientRect(); Kit.pop(`${milestone} 달성!`, b.left + b.width / 2, b.top + b.height / 2, '#fff', 40); milestone *= 2; }); }
+  if (biggest >= milestone) { Kit.wait(200, () => { Kit.sfx('levelup'); Kit.confetti(80); const b = document.getElementById('board').getBoundingClientRect(); Kit.pop(`${milestone} 달성! 🔨 +1`, b.left + b.width / 2, b.top + b.height / 2, '#fff', 40); milestone *= 2; hammers++; uiUndo(); }); }
   Kit.stat('점수', score); Kit.stat('최대', biggest); uiUndo();
 }
 function check() {
   if (grid.includes(null)) return;
-  for (let i = 0; i < N * N; i++) { if (i % N < N - 1 && grid[i].v === grid[i + 1].v) return; if (i < N * (N - 1) && grid[i].v === grid[i + N].v) return; }
-  if (undos > 0) { document.getElementById('tip').textContent = '막혔어요! 되돌리기를 써 보세요'; Kit.sfx('error'); Kit.shake(document.getElementById('board')); const u = document.getElementById('undo'); u.style.animation = 'kitPulse .8s infinite'; return; }
+  for (let i = 0; i < N * N; i++) { if (grid[i].w) return; if (i % N < N - 1 && grid[i].v === grid[i + 1].v) return; if (i < N * (N - 1) && grid[i].v === grid[i + N].v) return; }
+  if (undos > 0 || hammers > 0) { document.getElementById('tip').textContent = '막혔어요! 되돌리기나 🔨 망치를 써 보세요'; Kit.sfx('error'); Kit.shake(document.getElementById('board')); const u = document.getElementById('undo'); u.style.animation = 'kitPulse .8s infinite'; return; }
   alive = false; Kit.sfx('lose'); uiUndo();
   setTimeout(() => Kit.over(score, `가장 큰 숫자 ${biggest}`, { stats: [['최대 숫자', biggest], ['움직인 수', moves]] }), 700);
 }
@@ -106,8 +114,9 @@ function render(dead) {
     const p = at(t.i), k = Math.log2(t.v), fs = p.cell * (t.v >= 1000 ? .3 : t.v >= 100 ? .38 : .46);
     if (!e) { e = document.createElement('div'); e.id = 't' + t.id; e.className = 't' + (t.isNew ? ' new' : ''); b.append(e); }
     Object.assign(e.style, { left: p.x + 'px', top: p.y + 'px', width: p.cell + 'px', height: p.cell + 'px', fontSize: fs + 'px', background: color(t.v), boxShadow: k >= 7 ? `inset 0 -5px 0 #0002,0 0 ${k * 2}px hsl(${(k * 37 + 20) % 360} 90% 60%)` : '' });
-    if (e.textContent != t.v && !(dead || []).length) e.textContent = t.v;
-    else if (!dead) e.textContent = t.v;
+    const lab = t.w ? '★' : t.v; if (t.w) { e.style.background = 'conic-gradient(#f43f5e,#facc15,#22c55e,#3b82f6,#a855f7,#f43f5e)'; e.style.fontSize = p.cell * .5 + 'px'; }
+    if (e.textContent != lab && !(dead || []).length) e.textContent = lab;
+    else if (!dead) e.textContent = lab;
     if (t.pop && !dead) { e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
   }
 }
@@ -120,7 +129,7 @@ Kit.setup({ maps: [
     { id: 'tiny', name: '좁은 판 4×4', icon: '🔥', color: '#f59e0b', desc: '칸이 16개뿐 · 점수 ×2.5', n: 4, mul: 2.5 },
   ], game: 'merge', title: '숫자 합치기', emoji: '🔢', unit: '점',
   help: '판을 밀면 숫자가 한쪽으로 미끄러지고, 같은 숫자끼리 부딪히면 합쳐져요!',
-  tips: ['밀거나 방향키로 움직이기', '합쳐진 숫자만큼 점수 · 한 번에 여러 개 합치면 더 신나요', '↶ 되돌리기 3번 (Z 키) · 막히면 되돌려서 살아나기', '128, 256, 512… 달성할 때마다 축하!'], missions: [
+  tips: ['밀거나 방향키로 움직이기', '★ 무지개 타일은 어떤 숫자와도 합쳐져서 두 배가 돼요', '쉬지 않고 연달아 합치면 🔥 점수 ×1.25 → 최대 ×2', '128·256… 달성마다 🔨 망치 +1: 타일 하나를 부숴요', '합쳐진 숫자만큼 점수 · 한 번에 여러 개 합치면 더 신나요', '↶ 되돌리기 3번 (Z 키) · 막히면 되돌려서 살아나기', '128, 256, 512… 달성할 때마다 축하!'], missions: [
     { key: '합치기', need: 150, sum: true, text: '오늘 150번 합치기' },
     { key: '최대 숫자', need: 256, text: '256 만들기' },
     { key: '3연합', need: 5, sum: true, text: '한 번에 3쌍 합치기 5번' },
