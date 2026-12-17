@@ -38,38 +38,56 @@
 const NAMES = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
 const WHITE = [0, 2, 4, 5, 7, 9, 11];
 const N = 12;
-let round, score, streak, best, target, replays, lock, res, oct;
+const KIND = ['one', 'one', 'ud', 'one', 'one', 'two', 'ud', 'one', 'one', 'two', 'ud', 'one'];
+let kind, t2, part, round, score, streak, best, target, replays, lock, res, oct;
 const freq = (n, o) => 261.63 * Math.pow(2, (n + 12 * (o || 0)) / 12);
 function note(n, o, ms) { const f = freq(n, o); ms = ms || 900; Kit.tone(f, ms, 'triangle', .32); Kit.tone(f * 2, ms * .7, 'sine', .08); Kit.tone(f * 3, ms * .4, 'sine', .03); }
 function start() {
   const st = document.getElementById('stage');
-  st.innerHTML = `<div id="wrap"><div id="q"></div><button id="play" aria-label="다시 듣기">🔊</button><div id="again"></div><div id="piano"></div><div id="prog"></div></div>`;
+  st.innerHTML = `<div id="wrap"><div id="q"></div><button id="play" aria-label="다시 듣기">🔊</button><div id="again"></div><div id="ud" style="display:none;gap:10px;justify-content:center;width:100%"><button class="kit-btn" data-u="1">⬆ 두 번째가 높아요</button><button class="kit-btn" data-u="-1">⬇ 두 번째가 낮아요</button></div><div id="piano"></div><div id="prog"></div></div>`;
   const pi = document.getElementById('piano');
   const wW = 100 / 7;
   WHITE.forEach((n, i) => pi.insertAdjacentHTML('beforeend', `<button class="wk" data-n="${n}" style="left:${i * wW}%;width:${wW}%">${NAMES[n]}</button>`));
   [[1, 1], [3, 2], [6, 4], [8, 5], [10, 6]].forEach(([n, i]) => pi.insertAdjacentHTML('beforeend', `<button class="bk" data-n="${n}" style="left:${i * wW - wW * .32}%;width:${wW * .64}%">${NAMES[n]}</button>`));
   pi.onpointerdown = e => { const k = e.target.closest('[data-n]'); if (k) answer(+k.dataset.n, k); };
+  document.getElementById('ud').onclick = e => { const b = e.target.closest('[data-u]'); if (b) ud(+b.dataset.u, b); };
   document.getElementById('play').onclick = () => { if (lock || !Kit.playing) return; if (replays <= 0) { Kit.pop('다시 듣기를 다 썼어요', innerWidth / 2, innerHeight * .3, '#f87171'); return; } replays--; ring(); };
   round = 0; score = 0; streak = 0; best = 0; res = [];
   Kit.stat('점수', 0); Kit.stat('연속', 0);
   Kit.wait(500, next);
 }
-function ring() { const p = document.getElementById('play'); p.classList.remove('ring'); void p.offsetWidth; p.classList.add('ring'); note(target, oct); paintAgain(); }
+function ring() { const p = document.getElementById('play'); p.classList.remove('ring'); void p.offsetWidth; p.classList.add('ring'); note(target, oct, kind === 'one' ? 900 : 600); if (kind !== 'one') setTimeout(() => note(t2, oct, 600), 750); paintAgain(); }
 function paintAgain() { document.getElementById('again').textContent = `🔁 다시 듣기 ${replays}번 남음 (쓰면 점수 조금 덜 받아요)`; }
 function next() {
   lock = false;
-  const white = round < 4;
+  const white = round < 4; kind = KIND[round]; part = 0;
   target = white ? Kit.pick(WHITE) : Math.random() * 12 | 0;
+  if (kind === 'ud') { const dist = [4, 2, 1][Math.min(2, round / 4 | 0)]; target = 1 + Math.random() * 10 | 0; t2 = target + (Math.random() < .5 ? dist : -dist); }
+  if (kind === 'two') { do t2 = Math.random() * 12 | 0; while (t2 === target); }
+  document.getElementById('ud').style.display = kind === 'ud' ? 'flex' : 'none'; document.getElementById('piano').style.display = kind === 'ud' ? 'none' : '';
   oct = round >= 8 ? Kit.pick([-1, 0, 1]) : 0;
   replays = Kit.boost('plus') ? 4 : 2;
   document.querySelectorAll('#piano [data-n]').forEach(k => { k.className = k.className.split(' ')[0]; if (white && k.classList.contains('bk')) k.classList.add('off'); });
-  document.getElementById('q').innerHTML = `${round + 1} / ${N} · 이 음은 뭘까요?<small>${white ? '흰 건반 음만 나와요' : round >= 8 ? '높이(옥타브)가 바뀌어요 · 음 이름만 맞히면 돼요' : '검은 건반(반음)도 나와요'}</small>`;
+  document.getElementById('q').innerHTML = kind === 'ud' ? `${round + 1} / ${N} · ⬆⬇ 두 음 중 두 번째가 높을까요, 낮을까요?<small>점점 차이가 작아져요</small>` : kind === 'two' ? `${round + 1} / ${N} · 🎶 두 음을 순서대로 눌러요<small>둘 다 맞히면 점수 1.5배</small>` : `${round + 1} / ${N} · 이 음은 뭘까요?<small>${white ? '흰 건반 음만 나와요' : round >= 8 ? '높이(옥타브)가 바뀌어요 · 음 이름만 맞히면 돼요' : '검은 건반(반음)도 나와요'}</small>`;
   document.getElementById('prog').innerHTML = Array.from({ length: N }, (_, i) => `<i class="${res[i] || (i === round ? 'c' : '')}"></i>`).join('');
   Kit.stat('라운드', `${round + 1}/${N}`);
   Kit.wait(400, ring);
 }
+function ud(u, el) {
+  if (lock || !Kit.playing || kind !== 'ud') return; lock = true;
+  const ok = Math.sign(t2 - target) === u, got = ok ? 8 + Math.min(10, streak * 2) : 0;
+  if (ok) { streak++; best = Math.max(best, streak); res[round] = 'o'; el.classList.add('ok'); Kit.sfx('good'); Kit.count('정답', 1); Kit.pop(`정답! +${got}`, innerWidth / 2, innerHeight * .35, '#22c55e', 28); }
+  else { streak = 0; res[round] = 'x'; Kit.sfx('error'); Kit.pop(t2 > target ? '두 번째가 높았어요' : '두 번째가 낮았어요', innerWidth / 2, innerHeight * .35, '#f87171', 24); }
+  done(got);
+}
 function answer(n, el) {
-  if (lock || !Kit.playing || Kit.paused) return;
+  if (lock || !Kit.playing || Kit.paused || kind === 'ud') return;
+  if (kind === 'two' && part === 0) {
+    note(n, oct, 300);
+    if (n === target) { part = 1; el.classList.add('ok'); Kit.sfx('tap'); Kit.pop('첫 음 정답! 이제 두 번째', innerWidth / 2, innerHeight * .35, '#22c55e', 22); setTimeout(() => el.classList.remove('ok'), 400); return; }
+    lock = true; streak = 0; el.classList.add('no'); document.querySelector(`#piano [data-n="${target}"]`).classList.add('ok'); res[round] = 'x'; Kit.sfx('error'); Kit.pop(`첫 음은 ${NAMES[target]}였어요`, innerWidth / 2, innerHeight * .35, '#f87171', 24); return done(0);
+  }
+  if (kind === 'two') { const t1 = target; target = t2; t2 = t1; }
   lock = true; note(n, oct, 400);
   const d = Math.min((n - target + 12) % 12, (target - n + 12) % 12);
   const right = document.querySelector(`#piano [data-n="${target}"]`);
@@ -78,6 +96,7 @@ function answer(n, el) {
     const used = (Kit.boost('plus') ? 4 : 2) - replays;
     got = Math.max(4, 10 - used * 2) + Math.min(10, streak * 2); streak++; best = Math.max(best, streak);
     el.classList.add('ok'); res[round] = 'o'; Kit.sfx('good'); Kit.confetti(18); Kit.count('정답', 1); Kit.count('연속 정답', streak, 'max');
+    if (kind === 'two') got = Math.round(got * 1.5);
     Kit.pop(`정답! +${got}`, innerWidth / 2, innerHeight * .35, '#22c55e', 28);
   } else if (d === 1) {
     got = 3; streak = 0; el.classList.add('no'); right.classList.add('ok'); res[round] = 'n'; Kit.sfx('bad');
@@ -86,6 +105,9 @@ function answer(n, el) {
     streak = 0; el.classList.add('no'); right.classList.add('ok'); res[round] = 'x'; Kit.sfx('error');
     Kit.pop(`정답은 ${NAMES[target]}`, innerWidth / 2, innerHeight * .35, '#f87171', 24);
   }
+  done(got);
+}
+function done(got) {
   score += got; Kit.stat('점수', score); Kit.stat('연속', streak);
   Kit.wait(1300, () => {
     if (++round < N) next();
@@ -99,7 +121,7 @@ function answer(n, el) {
 addEventListener('keydown', e => { const m = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11 }[e.key]; if (m !== undefined && document.getElementById('piano')) { const k = document.querySelector(`#piano [data-n="${m}"]`); if (k && !k.classList.contains('off')) answer(m, k); } else if (e.key === 'r' && document.getElementById('play')) document.getElementById('play').click(); });
 Kit.setup({ game: 'pitch', title: '절대음감 테스트', emoji: '🎹', unit: '점', pausable: false, bgm: false,
   help: '들려주는 음 하나를 듣고 건반에서 같은 음을 골라요. 기준음 없이 맞히는 진짜 절대음감 테스트예요. 소리를 켜고 하세요!',
-  tips: ['12문제: 흰 건반 → 반음 포함 → 높이가 바뀌는 음', '정답 10점 + 연속 보너스, 반음 차이는 3점', '🔊 버튼으로 다시 듣기 (2번, 쓰면 점수 감소)', '키보드: A W S E D F T G Y H U J (도~시), R 다시 듣기'],
+  tips: ['⬆⬇ 높낮이 문제(3·7·11번)와 🎶 두 음 순서 문제(6·10번)가 섞여 있어요', '12문제: 흰 건반 → 반음 포함 → 높이가 바뀌는 음', '정답 10점 + 연속 보너스, 반음 차이는 3점', '🔊 버튼으로 다시 듣기 (2번, 쓰면 점수 감소)', '키보드: A W S E D F T G Y H U J (도~시), R 다시 듣기'],
   missions: [
     { key: '정답', need: 15, sum: true, text: '오늘 정답 15개' },
     { key: '연속 정답', need: 4, text: '4문제 연속 정답' },
