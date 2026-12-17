@@ -23,7 +23,7 @@ html[data-theme=dark] #pad button{background:linear-gradient(#2c2458,#1d1740);co
 <script>
 const LEN = 90, D = { U: [0, -1, 1, 4], R: [1, 0, 2, 8], D: [0, 1, 4, 1], L: [-1, 0, 8, 2] };
 const { rr, vgrad, rgrad, text, shadow, noShadow } = Kit.draw;
-let M = {}, usedHint, g, n, open, me, goal, solved, left, alive, trail, touch, path, pos, queue, cheese, hints, hintPath, hintT, appear, lastTick, eaten, facing;
+let cat = null, catT = 0, keyC = null, hasKey = false, caught = 0, M = {}, usedHint, g, n, open, me, goal, solved, left, alive, trail, touch, path, pos, queue, cheese, hints, hintPath, hintT, appear, lastTick, eaten, facing;
 function start() {
   M = Kit.map();
   g = Kit.canvas('미로, 밀어서 움직이기');
@@ -33,7 +33,7 @@ function start() {
   document.getElementById('hint').onclick = useHint;
   g.cv.onpointerdown = e => touch = g.pos(e);
   g.cv.onpointerup = e => { if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; touch = null; if (Math.max(Math.abs(dx), Math.abs(dy)) > 18) go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); };
-  solved = 0; eaten = 0; usedHint = false; alive = true; left = LEN; hints = (Kit.boost('plus') ? 4 : 2) + (Kit.perk('map') ? 1 : 0); lastTick = 99; facing = 1;
+  solved = 0; eaten = 0; caught = 0; usedHint = false; alive = true; left = LEN; hints = (Kit.boost('plus') ? 4 : 2) + (Kit.perk('map') ? 1 : 0); lastTick = 99; facing = 1;
   Kit.stat('탈출', 0); Kit.stat('🧀', 0); document.getElementById('hint').textContent = '💡 힌트 ' + hints;
   make();
   Kit.loop(step);
@@ -58,7 +58,10 @@ function make() {
   me = 0; goal = n * n - 1; trail = new Map([[0, 1]]); pos = { x: 0, y: 0 }; path = []; queue = null; hintPath = null; appear = 0;
   // 막다른 칸에 치즈 놓기
   const ends = []; for (let c = 1; c < n * n - 1; c++) if ([1, 2, 4, 8].filter(b => open[c] & b).length === 1) ends.push(c);
-  cheese = new Set(Kit.shuffle(ends).slice(0, Math.min(4, 1 + solved)));
+  const sh = Kit.shuffle(ends);
+  cheese = new Set(sh.slice(0, Math.min(4, 1 + solved)));
+  keyC = solved >= 3 ? sh.filter(c => !cheese.has(c)).sort((a, b) => Math.abs(b % n - (b / n | 0)) - Math.abs(a % n - (a / n | 0)))[0] ?? null : null; hasKey = keyC == null;
+  cat = solved >= 2 ? { c: n * (n - 1), wait: 2.2 } : null; catT = 0;
 }
 function go(dir) {
   if (!alive || !Kit.playing) return;
@@ -69,7 +72,7 @@ function go(dir) {
   while (open[c] & a) {
     c = c + dy * n + dx; moved.push(c);
     const exits = [1, 2, 4, 8].filter(b => open[c] & b).length;
-    if (c === goal || cheese.has(c) || exits !== 2 || !(open[c] & a)) break;
+    if (c === goal || cheese.has(c) || c === keyC || exits !== 2 || !(open[c] & a)) break;
   }
   if (!moved.length) { Kit.sfx('error'); const p = cellXY(me); g.fx.shake(3); g.fx.burst(p.x + dx * L.cell / 2, p.y + dy * L.cell / 2, { n: 5, color: '#a78bfa', speed: 2, gravity: 0 }); return; }
   Kit.sfx('whoosh');
@@ -85,8 +88,20 @@ function useHint() {
 }
 let L = { cell: 10, ox: 0, oy: 0, size: 0 };
 const cellXY = c => ({ x: L.ox + (c % n + .5) * L.cell, y: L.oy + ((c / n | 0) + .5) * L.cell });
+function bfsStep(from, to) {
+  const prev = new Map([[from, -1]]), q = [from];
+  while (q.length) { const c = q.shift(); if (c === to) break; for (const [dx, dy, a] of Object.values(D)) if (open[c] & a) { const nc = c + dy * n + dx; if (!prev.has(nc)) { prev.set(nc, c); q.push(nc); } } }
+  let c = to; if (!prev.has(c)) return from; while (prev.get(c) !== from && prev.get(c) !== -1) c = prev.get(c); return c;
+}
+function catch_() {
+  caught++; left = Math.max(0, left - 6); Kit.sfx('bad'); Kit.vibrate(150); g.fx.shake(10); g.fx.flash('#ef4444', .3);
+  const p = cellXY(me); g.fx.text(p.x, p.y - 10, '🐱 잡혔다! −6초', { color: '#ef4444', size: 22 });
+  me = 0; pos = { x: 0, y: 0 }; path = []; queue = null; cat.wait = 1.5;
+}
 function arrive(c) {
   me = c; trail.set(c, 1);
+  if (c === keyC && !hasKey) { hasKey = true; Kit.sfx('power'); const p = cellXY(c); g.fx.text(p.x, p.y - 10, '🔑 열쇠! 문이 열렸어요', { color: '#facc15', size: 20 }); }
+  if (c === goal && !hasKey) { const p = cellXY(c); g.fx.text(p.x, p.y - 10, '🔒 열쇠가 필요해요!', { color: '#f87171', size: 20 }); Kit.sfx('error'); return; }
   if (cheese.has(c)) {
     cheese.delete(c); eaten++; Kit.count('치즈', 1); left += 3; Kit.stat('🧀', eaten);
     const p = cellXY(c); g.fx.burst(p.x, p.y, { n: 12, color: ['#facc15', '#fde68a'], speed: 3 }); g.fx.text(p.x, p.y - 10, '+3초', { color: '#facc15', size: 20 }); Kit.sfx('coin');
@@ -104,13 +119,15 @@ function step(dt) {
   if (alive && dt) {
     left -= dt / 60;
     const s = Math.ceil(left); if (left < 10 && s !== lastTick && s > 0) { lastTick = s; Kit.sfx('tick'); }
-    if (left <= 0) { left = 0; alive = false; Kit.sfx('lose'); Kit.over(solved, `미로 ${solved}개 탈출!`, { stats: [['먹은 치즈', eaten + '개'], ['가장 큰 미로', n + '×' + n]] }); }
+    if (left <= 0) { left = 0; alive = false; Kit.sfx('lose'); Kit.over(solved, `미로 ${solved}개 탈출!`, { stats: [['먹은 치즈', eaten + '개'], ['잡힌 횟수', caught + '번'], ['가장 큰 미로', n + '×' + n]] }); }
     if (hintPath && (hintT -= dt / 60) <= 0) hintPath = null;
+    if (cat) { if (cat.wait > 0) cat.wait -= dt / 60; else if ((catT += dt / 60) > Math.max(.32, .62 - solved * .025)) { catT = 0; cat.c = bfsStep(cat.c, me); }
+      const mc = Math.round(pos.y) * n + Math.round(pos.x); if (cat.c === mc && cat.wait <= 0) catch_(); }
     // 미끄러지듯 이동
     let sp = .34 * dt;
     while (path.length && sp > 0) {
       const tx = path[0] % n, ty = path[0] / n | 0, dx = tx - pos.x, dy = ty - pos.y, d = Math.hypot(dx, dy);
-      if (d <= sp) { pos.x = tx; pos.y = ty; sp -= d; const c = path.shift(); trail.set(c, 1); if (!path.length) { arrive(c); if (queue && alive) { const q = queue; queue = null; go(q); } } else if (cheese.has(c)) { path = []; arrive(c); } }
+      if (d <= sp) { pos.x = tx; pos.y = ty; sp -= d; const c = path.shift(); trail.set(c, 1); if (!path.length) { arrive(c); if (queue && alive) { const q = queue; queue = null; go(q); } } else if (cheese.has(c) || c === keyC) { path = []; arrive(c); } }
       else { pos.x += dx / d * sp; pos.y += dy / d * sp; sp = 0; }
     }
   }
@@ -162,7 +179,9 @@ function step(dt) {
   const em = cell * .7;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const c of cheese) { const p = cellXY(c), b = Math.sin(performance.now() / 200 + c) * cell * .06; ctx.font = em * .85 + 'px sans-serif'; ctx.fillText('🧀', p.x, p.y + b); }
-  ctx.font = em + 'px sans-serif'; ctx.fillText('🚪', gp.x, gp.y);
+  ctx.font = em + 'px sans-serif'; ctx.fillText(hasKey ? '🚪' : '🔒', gp.x, gp.y);
+  if (keyC != null && !hasKey) { const p = cellXY(keyC); ctx.fillText('🔑', p.x, p.y + Math.sin(performance.now() / 180) * cell * .08); }
+  if (cat) { const p = cellXY(cat.c); ctx.globalAlpha = cat.wait > 0 ? .5 : 1; ctx.fillText('🐱', p.x, p.y); ctx.globalAlpha = 1; }
   const mx = ox + (pos.x + .5) * cell, my = oy + (pos.y + .5) * cell, bob = path.length ? Math.sin(performance.now() / 40) * cell * .05 : 0;
   ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(mx, my + cell * .3, cell * .28, cell * .08, 0, 0, 7); ctx.fill();
   ctx.save(); ctx.translate(mx, my + bob); ctx.scale(-facing, 1); ctx.font = em + 'px sans-serif'; ctx.fillText('🐭', 0, 0); ctx.restore();
@@ -178,7 +197,7 @@ Kit.setup({ maps: [
     { id: 'cave', name: '깜깜한 동굴', icon: '🔦', color: '#1e1b4b', desc: '쥐 주변만 보여요 (어려움)', fog: true, bg: ['#1c1917', '#0c0a09'], floor: '#e7e5e4', w0: '#0008', w1: '#78350f', w2: '#d97706' },
   ], game: 'maze', title: '미로 탈출', emoji: '🐭', unit: '개', countdown: true,
   help: '밀거나 방향 버튼(방향키·WASD)으로 🐭를 움직여 🚪까지! 한 번 밀면 갈림길까지 쭉 미끄러져요. 90초 동안 몇 개나 탈출할까요?',
-  tips: ['탈출하면 +8초, 미로는 점점 커져요', '막다른 길의 🧀 치즈는 +3초', '💡 힌트(H키)는 판 전체에서 2번만 쓸 수 있어요', '움직이는 중에 다음 방향을 미리 넣어둘 수 있어요'],
+  tips: ['탈출하면 +8초, 미로는 점점 커져요', '3번째 미로부터 🐱 고양이가 쫓아와요. 잡히면 −6초, 처음 자리로', '4번째 미로부터 🔑 열쇠를 먼저 주워야 문이 열려요', '막다른 길의 🧀 치즈는 +3초', '💡 힌트(H키)는 판 전체에서 2번만 쓸 수 있어요', '움직이는 중에 다음 방향을 미리 넣어둘 수 있어요'],
   missions: [
     { key: '최대 탈출', need: 8, text: '한 판에 미로 8개 탈출' },
     { key: '치즈', need: 10, sum: true, text: '🧀 치즈 10개 먹기' },
