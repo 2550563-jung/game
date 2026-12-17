@@ -38,23 +38,32 @@
 <script src="../link.js"></script>
 <script src="../kit.js"></script>
 <script>
-const N = 9, MINES = 10, NUM = ['', '#2563eb', '#16a34a', '#dc2626', '#7c3aed', '#b45309', '#0891b2', '#111', '#666'];
+let N = 9, MINES = 10, shield = 1, radar = 1, pen = 0, rmode = false;
+const NUM = ['', '#2563eb', '#16a34a', '#dc2626', '#7c3aed', '#b45309', '#0891b2', '#111', '#666'];
 let mine, open, flag, first, alive, t0, timer, flagMode, pressT;
 const $ = id => document.getElementById(id);
 const around = i => { const x = i % N, y = i / N | 0, r = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && x + dx >= 0 && x + dx < N && y + dy >= 0 && y + dy < N) r.push((y + dy) * N + x + dx); return r; };
 const count = i => around(i).filter(j => mine[j]).length;
 function start() {
-  $('stage').innerHTML = `<div id="wrap"><div id="bar"><span id="left"></span><button class="kit-btn sub" id="mode"></button></div><div id="board"></div></div>`;
+  const M = Object.assign({ n: 9, m: 10 }, Kit.map()); N = M.n; MINES = M.m; shield = 1 + (Kit.boost('plus') ? 1 : 0); radar = 1; pen = 0; rmode = false;
+  $('stage').innerHTML = `<div id="wrap"><div id="bar"><span id="left"></span><button class="kit-btn sub" id="mode"></button><button class="kit-btn sub" id="radar"></button><span id="shield"></span></div><div id="board"></div></div>`;
   mine = Array(N * N).fill(false); open = Array(N * N).fill(false); flag = Array(N * N).fill(false);
   first = true; alive = true; flagMode = false; t0 = 0; clearInterval(timer);
+  $('board').style.gridTemplateColumns = `repeat(${N},1fr)`; $('board').style.fontSize = N > 9 ? '.8em' : '';
   $('board').innerHTML = mine.map((_, i) => `<button class="c" data-i="${i}" aria-label="칸 ${i + 1}"></button>`).join('');
   $('board').oncontextmenu = e => e.preventDefault();
   $('board').onpointerdown = e => { const b = e.target.closest('.c'); if (!b) return; if (e.button === 2) { toggle(+b.dataset.i); return; } pressT = setTimeout(() => { pressT = null; toggle(+b.dataset.i); }, 400); };
-  $('board').onpointerup = e => { const b = e.target.closest('.c'); if (!b || e.button === 2) return; if (pressT) { clearTimeout(pressT); pressT = null; const k = +b.dataset.i; open[k] ? chord(k) : flagMode ? toggle(k) : dig(k); } };
+  $('board').onpointerup = e => { const b = e.target.closest('.c'); if (!b || e.button === 2) return; if (pressT) { clearTimeout(pressT); pressT = null; const k = +b.dataset.i; rmode ? scan(k) : open[k] ? chord(k) : flagMode ? toggle(k) : dig(k); } };
   $('board').onpointerleave = () => { clearTimeout(pressT); pressT = null; };
   $('mode').onclick = () => { flagMode = !flagMode; draw(); };
+  $('radar').onclick = () => { if (!radar || !alive || first) return; rmode = !rmode; draw(); };
   Kit.stat('시간', '0초');
   draw();
+}
+function scan(i) {
+  rmode = false; radar--; pen += 5; let n = 0;
+  for (const j of [i, ...around(i)]) if (mine[j] && !flag[j]) { flag[j] = true; n++; }
+  Kit.sfx('power'); Kit.pop(n ? `🔍 지뢰 ${n}개 발견! (+5초)` : '🔍 여기는 안전해요 (+5초)', innerWidth / 2, innerHeight * .25, '#38bdf8', 24); draw();
 }
 function toggle(i) { if (!alive || open[i]) return; flag[i] = !flag[i]; Kit.sfx(flag[i] ? 'pop' : 'tick'); Kit.vibrate(20); draw(null, flag[i] ? i : -1); }
 // 이미 열린 숫자 칸을 누르면, 주변 깃발 수가 숫자와 같을 때 나머지 칸을 한꺼번에 열어요
@@ -64,8 +73,9 @@ function dig(i, from) {
   if (first) {                                   // 첫 칸과 그 주변에는 지뢰를 두지 않아요
     first = false; const safe = new Set([i, ...around(i)]); let n = 0;
     while (n < MINES) { const j = Math.random() * N * N | 0; if (!mine[j] && !safe.has(j)) { mine[j] = true; n++; } }
-    t0 = performance.now(); timer = setInterval(() => Kit.stat('시간', Math.floor((performance.now() - t0) / 1000) + '초'), 250);
+    t0 = performance.now(); timer = setInterval(() => Kit.stat('시간', Math.floor((performance.now() - t0) / 1000) + pen + '초'), 250);
   }
+  if (mine[i] && shield > 0) { shield--; pen += 10; flag[i] = true; Kit.sfx('clang'); Kit.vibrate(150); Kit.flash('#38bdf8'); Kit.shake(document.getElementById('board')); Kit.pop('🛡️ 방패가 막았어요! +10초', innerWidth / 2, innerHeight * .25, '#38bdf8', 26); draw(); return; }
   if (mine[i]) {
     alive = false; clearInterval(timer); open[i] = true; draw(i);
     Kit.sfx('boom'); Kit.vibrate(300); Kit.flash('#ef4444'); Kit.shake(document.getElementById('board'));
@@ -79,14 +89,15 @@ function dig(i, from) {
   draw(null, -1, dist);
   if (open.filter(Boolean).length === N * N - MINES) {
     alive = false; clearInterval(timer);
-    const sec = Math.max(3, Math.round((performance.now() - t0) / 1000));
+    const sec = Math.max(3, Math.round((performance.now() - t0) / 1000) + pen);
     document.querySelectorAll('.c').forEach((b, k) => { b.style.animationDelay = ((k % N) + (k / N | 0)) * 30 + 'ms'; b.classList.add('win'); if (mine[k]) b.textContent = '🚩'; });
-    Kit.sfx('levelup'); Kit.count('승리', 1); if (sec <= 60) Kit.count('1분 안', 1); setTimeout(() => Kit.over(sec, '🎉 지뢰를 모두 피했어요!', { stats: [['시간', sec + '초']] }), 1100);
+    Kit.sfx('levelup'); Kit.count('승리', 1); if (sec <= 60) Kit.count('1분 안', 1); setTimeout(() => Kit.over(sec, '🎉 지뢰를 모두 피했어요!', { stats: [['시간', sec + '초'], ['벌점', pen + '초'], ['판', `${N}×${N} · 지뢰 ${MINES}`]] }), 1100);
   }
 }
 function draw(boom, flagged, dist) {
   $('left').textContent = `💣 ${MINES - flag.filter(Boolean).length}`;
   $('mode').textContent = flagMode ? '🚩 깃발 꽂기 중' : '⛏️ 파는 중';
+  $('radar').textContent = rmode ? '🔍 볼 칸을 누르세요' : `🔍 레이더 ${radar}`; $('radar').disabled = !radar || !alive; $('shield').textContent = '🛡️'.repeat(shield);
   document.querySelectorAll('.c').forEach((b, i) => {
     const was = b.classList.contains('open');
     b.className = 'c' + (open[i] ? ' open' : '') + (i === boom ? ' boom' : open[i] && mine[i] ? ' mine' : '') + (i === flagged ? ' flag' : '') + (boom != null && flag[i] && !mine[i] ? ' wrong' : '');
@@ -98,12 +109,13 @@ function draw(boom, flagged, dist) {
 }
 Kit.setup({ maps: [
     { id: 'sea', name: '파란 바다', icon: '🌊', color: '#60a5fa', desc: '기본 맵' },
-    { id: 'grass', name: '초록 잔디밭', icon: '🌱', color: '#4ade80', desc: '잔디 테마' },
-    { id: 'snow', name: '하얀 눈밭', icon: '❄️', color: '#bae6fd', desc: '눈 테마' },
-    { id: 'desert', name: '모래 사막', icon: '🏜️', color: '#fbbf24', desc: '사막 테마' },
-    { id: 'space', name: '보라 우주', icon: '🌌', color: '#7c3aed', desc: '우주 테마' },
+    { id: 'grass', name: '초록 잔디밭', icon: '🌱', color: '#4ade80', desc: '9×9 · 지뢰 13개', m: 13 },
+    { id: 'snow', name: '하얀 눈밭', icon: '❄️', color: '#bae6fd', desc: '10×10 · 지뢰 16개', n: 10, m: 16 },
+    { id: 'desert', name: '모래 사막', icon: '🏜️', color: '#fbbf24', desc: '11×11 · 지뢰 20개', n: 11, m: 20 },
+    { id: 'space', name: '보라 우주', icon: '🌌', color: '#7c3aed', desc: '12×12 · 지뢰 28개 (최고 난이도)', n: 12, m: 28 },
   ], pausable: false, game: 'mines', title: '지뢰 찾기', emoji: '💣', unit: '초', lowBetter: true,
-  help: '9×9 판에 지뢰 10개. 숫자는 주변 8칸의 지뢰 수예요. 길게 누르거나(오른쪽 클릭) 🚩 버튼으로 깃발! 지뢰 아닌 칸을 모두 열면 성공, 빠를수록 좋아요.', missions: [
+  tips: ['🛡️ 방패: 지뢰를 한 번 밟아도 +10초 벌점만 받고 계속해요', '🔍 레이더: 누른 칸 주변 3×3의 지뢰에 깃발을 꽂아 줘요 (+5초)', '열린 숫자를 누르면 깃발 수가 맞을 때 주변을 한꺼번에 열어요', '맵마다 판 크기와 지뢰 수가 달라요'],
+  help: '기본 9×9 판에 지뢰 10개. 숫자는 주변 8칸의 지뢰 수예요. 길게 누르거나(오른쪽 클릭) 🚩 버튼으로 깃발! 지뢰 아닌 칸을 모두 열면 성공, 빠를수록 좋아요.', missions: [
     { key: '승리', need: 2, sum: true, text: '오늘 2판 이기기' },
     { key: '1분 안', need: 1, sum: true, text: '1분 안에 이기기' },
   ],
