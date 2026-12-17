@@ -19,11 +19,17 @@ const KINDS = [
   { name: 'basket', c1: '#f97316', c2: '#7c2d12', g: .38 },
 ];
 let M, g, balls, score, alive, nextBall, wind, combo, best, stars, crowd;
+let lives, ring, items, shield, slowT, dblT, birds, shots, itemAt;
+const ITEM = { shield: ['🛡️', '바닥 보호막'], slow: ['🐢', '느리게 6초'], dbl: ['✨', '점수 2배 8초'] };
+const mult = () => (combo >= 25 ? 3 : combo >= 10 ? 2 : 1) * (dblT > 0 ? 2 : 1);
+const hearts = () => Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives)) || '💔');
+function newRing() { ring = { x: g.W * (.2 + Math.random() * .6), y: g.H * (.14 + Math.random() * .2), r: Math.max(34, g.W * .09), vx: (Math.random() < .5 ? -1 : 1) * (.5 + Math.random() * .8), t: 0 }; }
 function ball(x, k) { const r = Math.max(28, Math.min(g.W, g.H) * .075); return { x, y: g.H * .25, vx: (Math.random() - .5) * 2, vy: -2, r, rot: 0, k: KINDS[k || 0], sq: 0, glow: 0 }; }
 function start() {
   M = Object.assign({ gK: 1, windK: 1, mul: 1, wind0: 0 }, Kit.map());
   g = Kit.canvas('공 튀기기, 공을 눌러 띄우기');
   balls = [ball(g.W / 2)]; score = 0; alive = true; nextBall = 20; wind = 0; combo = 0; best = 0; stars = [];
+  lives = 2 + (Kit.boost('plus') ? 1 : 0); items = []; shield = 0; slowT = 0; dblT = 0; birds = []; shots = 0; itemAt = 600; newRing(); hearts();
   crowd = Array.from({ length: 24 }, (_, i) => ({ x: i / 23, h: Math.random(), c: `hsl(${Math.random() * 360} 60% 60%)`, j: 0 }));
   g.cv.onpointerdown = tap;
   Kit.stat('점수', 0);
@@ -34,17 +40,17 @@ function tap(e) {
   const p = g.pos(e);
   let hitB = null, bd = 1e9;
   for (const b of balls) { const d = Math.hypot(p.x - b.x, p.y - b.y); if (d < b.r * 1.6 && d < bd) { bd = d; hitB = b; } }
-  if (!hitB) { combo = 0; Kit.sfx('tick'); return; }
+  if (!hitB) { if (combo >= 10) g.fx.text(p.x, p.y, '콤보 끊김', { color: '#fca5a5', size: 18 }); combo = 0; Kit.sfx('tick'); return; }
   const b = hitB, perfect = bd < b.r * .45 && p.y > b.y;
   b.vy = -(11 + Math.min(4, score * .04)) * (perfect ? 1.12 : 1);
   b.vx = Kit.clamp((b.x - p.x) / b.r * 5, -7, 7);
   b.sq = 1; b.glow = perfect ? 1 : .4;
   combo++; best = Math.max(best, combo); Kit.count('튀기기', 1); Kit.count('콤보', combo, 'max');
-  const pts = Math.round((perfect ? 2 : 1) * M.mul); score += pts; Kit.stat('점수', score);
+  const pts = Math.round((perfect ? 2 : 1) * M.mul * mult()); score += pts; Kit.stat('점수', score);
   Kit.sfx(perfect ? 'good' : 'pop', Math.min(10, combo)); Kit.vibrate(10);
   g.fx.burst(b.x, b.y + b.r, { n: perfect ? 16 : 7, color: perfect ? ['#ffd166', '#fff'] : ['#fff', '#cbd5e1'], speed: perfect ? 5 : 3, angle: Math.PI / 2, spread: 2.4 });
   g.fx.text(b.x, b.y - b.r - 10, perfect ? `퍼펙트! +${pts}` : '+' + pts, { color: perfect ? '#ffd166' : '#fff', size: perfect ? 24 : 18 });
-  if (combo % 10 === 0) { g.fx.text(g.W / 2, g.H * .3, `${combo} 연속!`, { color: '#ff4fd8', size: 32 }); Kit.sfx('levelup'); for (const c of crowd) c.j = 1; }
+  if (combo % 10 === 0) { g.fx.text(g.W / 2, g.H * .3, combo === 10 ? '10 연속! 점수 ×2' : combo === 25 ? '25 연속! 점수 ×3 🔥' : `${combo} 연속!`, { color: '#ff4fd8', size: 32 }); Kit.sfx('levelup'); for (const c of crowd) c.j = 1; }
   if (score >= nextBall && balls.length < 3) { balls.push(ball(g.W * (.25 + Math.random() * .5), balls.length)); nextBall += 30; g.fx.text(g.W / 2, g.H * .2, '공이 하나 더!', { color: '#4cc9f0', size: 28, decay: .012 }); Kit.sfx('power'); }
   if (Math.random() < .12) stars.push({ x: 40 + Math.random() * (g.W - 80), y: g.H * (.15 + Math.random() * .3), t: 0 });
 }
@@ -52,16 +58,41 @@ function step(dt, t) {
   const { ctx, W, H } = g, dark = Kit.dark(), floor = H - 30;
   if (alive) {
     wind = Math.sin(t / 3000) * (Math.min(.05, score / 2500) + M.wind0) * M.windK;
+    if (slowT > 0) slowT -= dt; if (dblT > 0) dblT -= dt;
+    // 골대 링: 좌우로 움직이고, 공이 아래에서 위로(또는 위에서 아래로) 지나가면 슛!
+    ring.x += ring.vx * dt; if (ring.x < ring.r + 10 || ring.x > W - ring.r - 10) ring.vx *= -1; ring.t += dt;
     for (const b of balls) {
-      b.vy += b.k.g * M.gK * dt; b.vx += wind * dt; b.vx *= Math.pow(.995, dt); b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx * .03 * dt; b.sq *= Math.pow(.8, dt); b.glow *= Math.pow(.93, dt);
+      const py = b.py === undefined ? b.y : b.py;
+      if (Math.abs(b.x - ring.x) < ring.r * .8 && ((py > ring.y && b.y <= ring.y) || (py < ring.y && b.y >= ring.y)) && ring.t > 20) {
+        shots++; const pts = Math.round(10 * M.mul * mult()); score += pts; Kit.stat('점수', score); Kit.count('슛', 1); Kit.sfx('win'); g.fx.burst(ring.x, ring.y, { n: 30, color: ['#f97316', '#fde047', '#fff'], speed: 6 });
+        g.fx.text(ring.x, ring.y - 30, `🏀 슛! +${pts}`, { color: '#fb923c', size: 28 }); for (const c of crowd) c.j = 1; newRing();
+      }
+      b.py = b.y;
+    }
+    // 아이템: 하늘에서 천천히 떨어지고, 공에 닿으면 얻어요
+    if ((itemAt -= dt) <= 0) { itemAt = 500 + Math.random() * 500; const k = Kit.pick(lives < 2 || !shield ? ['shield', 'slow', 'dbl', 'shield'] : ['slow', 'dbl']); items.push({ k, x: 40 + Math.random() * (W - 80), y: -20, t: 0 }); }
+    for (const it of items) { it.y += .9 * dt; it.t += dt; for (const b of balls) if (!it.got && Math.hypot(it.x - b.x, it.y - b.y) < b.r + 18) {
+      it.got = true; Kit.sfx('power'); g.fx.text(it.x, it.y - 20, ITEM[it.k].join(' '), { color: '#fff', size: 20 });
+      if (it.k === 'shield') shield = 1; else if (it.k === 'slow') slowT = 360; else dblT = 480; } }
+    items = items.filter(it => !it.got && it.y < floor);
+    // 새: 가끔 옆에서 날아와 공을 툭 쳐요
+    if (score > 30 && Math.random() < .002 * dt && birds.length < 2) { const l = Math.random() < .5; birds.push({ x: l ? -30 : W + 30, y: H * (.2 + Math.random() * .4), vx: (l ? 1 : -1) * (2 + Math.random()), hit: false }); }
+    for (const bd of birds) { bd.x += bd.vx * dt; bd.y += Math.sin(t / 120 + bd.x * .05) * .6; for (const b of balls) if (!bd.hit && Math.hypot(bd.x - b.x, bd.y - b.y) < b.r + 16) { bd.hit = true; b.vx += bd.vx * 2; b.vy = Math.min(b.vy, 0) + 1; Kit.sfx('bad'); g.fx.text(bd.x, bd.y - 20, '퍽!', { color: '#fff', size: 18 }); } }
+    birds = birds.filter(bd => bd.x > -60 && bd.x < W + 60);
+    for (const b of balls) {
+      b.vy += b.k.g * M.gK * (slowT > 0 ? .55 : 1) * dt; b.vx += wind * dt; b.vx *= Math.pow(.995, dt); b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vx * .03 * dt; b.sq *= Math.pow(.8, dt); b.glow *= Math.pow(.93, dt);
       if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .8; Kit.sfx('tick'); }
       if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .8; Kit.sfx('tick'); }
       if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * .5; }
       for (const s of stars) if (!s.got && Math.hypot(s.x - b.x, s.y - b.y) < b.r + 14) { s.got = true; score += 5; Kit.stat('점수', score); Kit.sfx('coin', 5); g.fx.burst(s.x, s.y, { n: 14, color: '#ffd166', speed: 4, gravity: 0 }); g.fx.text(s.x, s.y, '+5', { color: '#ffd166' }); }
       if (b.y > floor - b.r) {
-        alive = false; b.y = floor - b.r; Kit.sfx('lose'); Kit.vibrate(200); g.fx.shake(10);
+        if (shield) { shield = 0; b.y = floor - b.r; b.vy = -14; Kit.sfx('power'); g.fx.text(b.x, floor - 50, '🛡️ 막았다!', { color: '#38bdf8', size: 24 }); g.fx.burst(b.x, floor, { n: 20, color: ['#38bdf8', '#fff'], speed: 5, angle: -Math.PI / 2, spread: 2 }); continue; }
+        lives--; hearts(); combo = 0; Kit.vibrate(200); g.fx.shake(10);
         g.fx.burst(b.x, floor, { n: 20, color: ['#a16207', '#d6d3d1'], speed: 4, angle: -Math.PI / 2, spread: 2 });
-        Kit.wait(900, () => Kit.over(score, `최대 ${best}번 연속`, { stats: [['최대 연속', best], ['공 개수', balls.length]] }));
+        if (lives > 0) { Kit.sfx('bad'); Object.assign(b, { x: W / 2, y: H * .2, vx: 0, vy: -2 }); g.fx.text(W / 2, H * .3, `💔 남은 목숨 ${lives}`, { color: '#fca5a5', size: 28 }); continue; }
+        alive = false; b.y = floor - b.r; Kit.sfx('lose');
+        Kit.wait(900, () => Kit.over(score, `최대 ${best}번 연속 · 슛 ${shots}번`, { stats: [['최대 연속', best], ['슛', shots + '번'], ['공 개수', balls.length]] }));
+        break;
       }
     }
     for (let i = 1; i < balls.length; i++) for (let j = 0; j < i; j++) { const a = balls[i], c = balls[j], dx = a.x - c.x, dy = a.y - c.y, d = Math.hypot(dx, dy), m = a.r + c.r; if (d < m && d > 0) { const nx = dx / d, ny = dy / d, push = (m - d) / 2; a.x += nx * push; a.y += ny * push; c.x -= nx * push; c.y -= ny * push; const v = (a.vx - c.vx) * nx + (a.vy - c.vy) * ny; if (v < 0) { a.vx -= v * nx; a.vy -= v * ny; c.vx += v * nx; c.vy += v * ny; } } }
@@ -83,6 +114,13 @@ function step(dt, t) {
   D.text(ctx, score, W / 2, H * .42, Math.min(160, W * .4), dark ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.35)');
   // 별
   for (const s of stars) { const sc = 1 + Math.sin(t / 150) * .15; ctx.save(); ctx.translate(s.x, s.y); ctx.scale(sc, sc); D.shadow(ctx, 14, '#ffd166'); D.text(ctx, '★', 0, 0, 30, '#ffd166'); D.noShadow(ctx); ctx.restore(); }
+  // 골대 링
+  if (ring) { ctx.save(); ctx.translate(ring.x, ring.y); ctx.strokeStyle = '#f97316'; ctx.lineWidth = 6; D.shadow(ctx, 12, '#f97316'); ctx.beginPath(); ctx.ellipse(0, 0, ring.r, ring.r * .28, 0, 0, 7); ctx.stroke(); D.noShadow(ctx);
+    ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 1.5; for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * ring.r / 3.5, ring.r * .2); ctx.lineTo(i * ring.r / 5, ring.r * .9); ctx.stroke(); } ctx.restore(); }
+  for (const it of items) { D.text(ctx, ITEM[it.k][0], it.x, it.y + Math.sin(it.t / 10) * 3, 30, '#fff'); }
+  for (const bd of birds) { ctx.save(); ctx.translate(bd.x, bd.y); ctx.scale(bd.vx > 0 ? -1 : 1, 1); D.text(ctx, '🐦', 0, 0, 30, '#fff'); ctx.restore(); }
+  if (shield) { ctx.fillStyle = `rgba(56,189,248,${.35 + .2 * Math.sin(t / 150)})`; ctx.fillRect(0, floor - 8, W, 8); }
+  { const m = mult(), tags = [m > 1 ? `×${m}` : '', slowT > 0 ? '🐢' : '', dblT > 0 ? '✨' : '', shield ? '🛡️' : ''].filter(Boolean).join(' '); if (tags) D.text(ctx, tags, W / 2, 54, 22, '#fff', { stroke: '#0007' }); }
   // 공
   for (const b of balls) {
     const hgt = Kit.clamp((floor - b.y) / H, 0, 1);
@@ -117,7 +155,7 @@ Kit.setup({ maps: [
     { id: 'final', name: '결승전 야간', icon: '🏆', color: '#7c3aed', desc: '무겁고 바람까지 · ×2', night: true, stand: '#312e81', gK: 1.25, wind0: .02, windK: 1.3, mul: 2 },
   ], countdown: true, game: 'juggle', title: '공 튀기기', emoji: '⚽', unit: '점',
   help: '공을 눌러 위로 띄우세요. 땅에 떨어지면 끝!',
-  tips: ['공의 아랫부분 가운데를 정확히 누르면 퍼펙트 +2점', '공의 옆을 누르면 반대쪽으로 날아가요', '★ 별에 공을 맞히면 +5점', '30점마다 공이 하나씩 늘어나요 (비치볼은 천천히, 농구공은 빨리 떨어져요)'], missions: [
+  tips: ['공의 아랫부분 가운데를 정확히 누르면 퍼펙트 +2점', '공의 옆을 누르면 반대쪽으로 날아가요', '★ 별에 공을 맞히면 +5점', '30점마다 공이 하나씩 늘어나요 (비치볼은 천천히, 농구공은 빨리 떨어져요)', '🏀 움직이는 골대에 공을 통과시키면 슛 +10', '아이템: 🛡️ 바닥 보호막 · 🐢 느리게 · ✨ 점수 2배', '10연속 ×2 · 25연속 ×3 · 목숨 2개 (상점 +1)'], missions: [
     { key: '튀기기', need: 150, sum: true, text: '오늘 150번 튀기기' },
     { key: '콤보', need: 25, text: '25콤보' },
   ],
