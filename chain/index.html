@@ -47,14 +47,14 @@ function alts(ch) {
   if (L === 2 && iy) out.push(mk(11));    // ㄴ → ㅇ
   return out;
 }
-let used, need, score, words, aiTurn, deadline, full, combo, hints, lives, wins, stopT;
+let bonusCh = null, bonusN = 0, used, need, score, words, aiTurn, deadline, full, combo, hints, lives, wins, stopT;
 const $ = id => document.getElementById(id);
 function say(cls, html, sub) { const d = document.createElement('div'); d.className = 'b ' + cls; d.innerHTML = html + (sub ? '<small>' + sub + '</small>' : ''); $('log').append(d); $('log').scrollTop = 1e6; }
 const mark = w => Kit.esc(w.slice(0, -1)) + '<em>' + Kit.esc(w.slice(-1)) + '</em>';
 const canFollow = ch => alts(ch).some(a => (by[a] || []).some(w => !used.has(w)));
 function start() {
   document.getElementById('stage').innerHTML = '<div id="wrap"><div id="log"></div><div id="need"></div><div id="bar"><i></i></div><form id="form"><input id="in" autocomplete="off" placeholder="단어 입력" enterkeyhint="send"><button class="kit-btn sub" type="button" id="hint">💡</button><button class="kit-btn">보내기</button></form></div>';
-  used = new Set(); score = 0; words = 0; combo = 0; wins = 0; lives = 2; hints = (Kit.boost('plus') ? 5 : 2) + Kit.link('memo');
+  used = new Set(); bonusN = 0; score = 0; words = 0; combo = 0; wins = 0; lives = 2; hints = (Kit.boost('plus') ? 5 : 2) + Kit.link('memo');
   $('form').onsubmit = e => { e.preventDefault(); play($('in').value.trim()); };
   $('in').onkeydown = e => e.stopPropagation();
   $('hint').onclick = hint;
@@ -73,7 +73,8 @@ function aiSay(w) {
   say('ai', mark(w), '🤖 컴퓨터');
   need = w.slice(-1);
   const a = alts(need);
-  $('need').innerHTML = '<b>' + a.join('</b> 또는 <b>') + '</b> (으)로 시작하는 단어';
+  const cand = a.flatMap(x => (by[x] || []).filter(y => !used.has(y) && y.length >= 3)); bonusCh = cand.length && Math.random() < .5 ? Kit.pick([...Kit.pick(cand).slice(1)]) : null;
+  $('need').innerHTML = '<b>' + a.join('</b> 또는 <b>') + '</b> (으)로 시작하는 단어' + (bonusCh ? ` · ⭐ <b style="color:#d97706">${bonusCh}</b> 들어가면 +20` : '');
   full = Math.max(7000, 15000 - words * 400) + (Kit.perk('keys') ? 2000 : 0); deadline = performance.now() + full;
   $('in').value = ''; $('in').focus();
   Kit.sfx('pop', 2);
@@ -87,9 +88,9 @@ function play(w) {
   if (!DICT.has(w)) return bad('사전에 없는 단어예요 (자주 쓰는 명사만 돼요)');
   used.add(w); aiTurn = true; words++; combo++;
   const left = Math.max(0, deadline - performance.now()) / full;
-  const got = 10 + (w.length - 2) * 4 + Math.round(left * 8) + Math.min(10, combo);
+  const star = bonusCh && w.slice(1).includes(bonusCh), got = 10 + (w.length - 2) * 4 + Math.round(left * 8) + Math.min(10, combo) + (star ? 20 : 0); if (star) { bonusN++; Kit.count('보너스 글자', 1); Kit.sfx('coin'); }
   score += got; Kit.stat('점수', score); Kit.count('이은 단어', 1); Kit.count('긴 단어', w.length, 'max');
-  say('me', mark(w), '+' + got + '점' + (left > .7 ? ' ⚡빠름' : ''));
+  say('me', mark(w), '+' + got + '점' + (left > .7 ? ' ⚡빠름' : '') + (star ? ' ⭐보너스' : ''));
   Kit.sfx('good'); Kit.pop('+' + got, innerWidth * .7, innerHeight * .5, '#22c55e', 24);
   $('in').value = '';
   Kit.wait(500 + Math.random() * 600, () => {
@@ -129,7 +130,7 @@ function tick() {
 }
 Kit.setup({ game: 'chain', title: '끝말잇기 대결', emoji: '🔤', unit: '점', pausable: false,
   help: '컴퓨터와 끝말잇기! 컴퓨터가 말한 단어의 마지막 글자로 시작하는 단어를 시간 안에 입력해요. 컴퓨터가 막히면 +40점.',
-  tips: ['두음법칙 돼요: 라→나, 리→이, 녀→여', '긴 단어·빨리 쓴 단어일수록 점수가 커요', '시간 초과 2번이면 끝 · 갈수록 시간이 짧아져요', '사전(자주 쓰는 명사 약 800개)에 있는 단어만 인정돼요', '💡 힌트는 앞글자를 알려줘요 (연속 보너스는 초기화)'],
+  tips: ['⭐ 보너스 글자가 나오면, 그 글자가 (첫 글자 말고) 들어간 단어로 이으면 +20', '두음법칙 돼요: 라→나, 리→이, 녀→여', '긴 단어·빨리 쓴 단어일수록 점수가 커요', '시간 초과 2번이면 끝 · 갈수록 시간이 짧아져요', '사전(자주 쓰는 명사 약 800개)에 있는 단어만 인정돼요', '💡 힌트는 앞글자를 알려줘요 (연속 보너스는 초기화)'],
   missions: [
     { key: '이은 단어', need: 20, sum: true, text: '오늘 단어 20개 잇기' },
     { key: '컴퓨터 이기기', need: 1, sum: true, text: '컴퓨터 항복시키기' },
