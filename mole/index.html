@@ -28,6 +28,10 @@ html[data-theme=dark] #stage{background:linear-gradient(#1e1b4b 0 18%,#14532d 18
 #time.low i{background:#ef4444}
 #combo{position:absolute;top:28px;left:50%;transform:translateX(-50%);font:22px Jua,sans-serif;color:#fff;text-shadow:0 2px 0 #0005;transition:transform .1s}
 #ham{position:fixed;font-size:46px;pointer-events:none;z-index:40;transform-origin:80% 80%;transform:rotate(-30deg);opacity:0;transition:opacity .15s}
+#stage.fever{animation:fev .5s infinite alternate}@keyframes fev{to{filter:saturate(1.8) brightness(1.15)}}
+#tags{position:absolute;top:56px;left:50%;transform:translateX(-50%);font:18px Jua,sans-serif;color:#fff;text-shadow:0 2px 0 #0006;white-space:nowrap}
+.hole.boss span{font-size:clamp(54px,16vw,92px)}
+#ham.gold{filter:drop-shadow(0 0 8px #facc15) sepia(1) saturate(4)}
 #ham.on{opacity:1}#ham.hit{transform:rotate(25deg);transition:transform .06s}
 </style>
 </head>
@@ -38,13 +42,13 @@ html[data-theme=dark] #stage{background:linear-gradient(#1e1b4b 0 18%,#14532d 18
 <script src="../kit.js"></script>
 <script>
 const LEN = 30;
-const KIND = { mole: { e: '🐹', p: 1 }, helm: { e: '🐹', p: 2, hp: 2 }, gold: { e: '🌟', p: 3 }, bomb: { e: '💣', p: -3 }, clock: { e: '⏰', p: 0 } };
-let M, score, left, holes, nextAt, t, combo, best, hits, alive;
+const KIND = { mole: { e: '🐹', p: 1 }, helm: { e: '🐹', p: 2, hp: 2 }, gold: { e: '🌟', p: 3 }, bomb: { e: '💣', p: -3 }, clock: { e: '⏰', p: 0 }, rabbit: { e: '🐰', p: -2 }, boss: { e: '🐹', p: 10, hp: 6 }, item: { e: '🔨', p: 0 } };
+let feverT = 0, bigT = 0, bossAt = 10, bosses = 0, fevers = 0, M, score, left, holes, nextAt, t, combo, best, hits, alive;
 function start() {
   M = Object.assign({ n: 9, cols: 3, spd: 1, mul: 1, bombK: 1 }, Kit.map());
   const stage = document.getElementById('stage');
   stage.dataset.map = M.id || 'farm';
-  stage.innerHTML = '<div id="time"><i></i></div><div id="combo"></div><div id="field"></div>';
+  stage.innerHTML = '<div id="time"><i></i></div><div id="combo"></div><div id="tags"></div><div id="field"></div>';
   if (!document.getElementById('ham')) document.body.insertAdjacentHTML('beforeend', '<div id="ham">🔨</div>');
   const field = document.getElementById('field'); field.style.gridTemplateColumns = `repeat(${M.cols},1fr)`; field.style.width = M.cols > 3 ? 'min(94vw,64vh,560px)' : '';
   holes = [];
@@ -55,7 +59,7 @@ function start() {
     field.append(b); holes.push({ el: b, kind: null, until: 0, hp: 0 });
   }
   stage.onpointerdown = e => { hammer(e); if (!e.target.closest('.hole')) miss(); };
-  score = 0; combo = 0; best = 0; hits = 0; left = LEN; t = 0; nextAt = 0; alive = true;
+  feverT = bigT = 0; bossAt = 10; bosses = fevers = 0; score = 0; combo = 0; best = 0; hits = 0; left = LEN; t = 0; nextAt = 0; alive = true;
   Kit.stat('점수', 0); if (Kit.boost('plus')) left += 5;
   addEventListener('keydown', key);
   Kit.loop(step);
@@ -70,11 +74,15 @@ function step(dt) {
   if (!alive || !dt) return;
   t += dt / 60; left -= dt / 60;
   const bar = document.getElementById('time'); bar.firstChild.style.width = Math.max(0, left / LEN * 100) + '%'; bar.classList.toggle('low', left < 5);
-  for (const h of holes) if (h.kind && t > h.until) { if (h.kind !== 'bomb' && h.kind !== 'clock' && !h.el.classList.contains('hit')) combo = 0; down(h); }
+  for (const h of holes) if (h.kind && t > h.until) { if (['mole', 'helm', 'gold', 'boss'].includes(h.kind) && !h.el.classList.contains('hit') && t >= feverT) combo = 0; down(h); }
   if (t >= nextAt) spawn();
+  if (t >= bossAt && left > 3) { bossAt += 10; const f = holes.filter(h => !h.kind); if (f.length) { const h = f[Math.random() * f.length | 0]; h.kind = 'boss'; h.hp = 6; h.until = t + 2.6; h.el.classList.add('boss'); h.el.querySelector('span').innerHTML = '🐹<b>👑</b>'; h.el.classList.remove('hit', 'dent'); h.el.classList.add('up'); Kit.sfx('power'); Kit.pop('👑 보스 두더지! 연타!', innerWidth / 2, innerHeight * .3, '#facc15', 30); } }
+  const fv = t < feverT; document.getElementById('stage').classList.toggle('fever', fv);
+  document.getElementById('ham').classList.toggle('gold', t < bigT);
+  document.getElementById('tags').textContent = (fv ? `🎉 피버 ${Math.ceil(feverT - t)}초 ×2  ` : '') + (t < bigT ? `🔨 황금 망치 ${Math.ceil(bigT - t)}초` : '');
   if (left <= 0) {
     alive = false; holes.forEach(down); Kit.sfx('lose'); removeEventListener('keydown', key);
-    Kit.wait(500, () => Kit.over(score, `두더지 ${hits}마리를 잡았어요`, { stats: [['최고 콤보', best], ['명중', hits + '번']] }));
+    Kit.wait(500, () => Kit.over(score, `두더지 ${hits}마리를 잡았어요`, { stats: [['최고 콤보', best], ['명중', hits + '번'], ['보스', bosses + '마리'], ['피버', fevers + '번']] }));
   }
   document.getElementById('combo').textContent = combo >= 3 ? `🔥 ${combo} 콤보` : '';
 }
@@ -83,21 +91,28 @@ function spawn() {
   const many = (p > .5 && Math.random() < .35 ? 2 : 1) + (M.n > 9 && Math.random() < .4 ? 1 : 0);
   for (let k = 0; k < many && free.length; k++) {
     const h = free.splice(Math.random() * free.length | 0, 1)[0], r = Math.random();
-    h.kind = r < .08 ? 'gold' : r < .08 + .14 * M.bombK ? 'bomb' : r < .12 + .14 * M.bombK && left < LEN - 5 ? 'clock' : r < .26 + p * .25 ? 'helm' : 'mole';
+    const fv = t < feverT;
+    h.kind = fv ? (r < .2 ? 'gold' : 'mole') : r < .03 && t > bigT ? 'item' : p > .12 && r < .13 ? 'rabbit' : r < .08 ? 'gold' : r < .08 + .14 * M.bombK ? 'bomb' : r < .12 + .14 * M.bombK && left < LEN - 5 ? 'clock' : r < .26 + p * .25 ? 'helm' : 'mole';
     h.hp = KIND[h.kind].hp || 1;
-    h.until = t + (.95 - p * .45) * (h.kind === 'gold' ? .75 : 1) / M.spd;
+    h.until = t + (.95 - p * .45) * (h.kind === 'gold' ? .75 : h.kind === 'rabbit' ? 1.3 : 1) / M.spd;
     h.el.querySelector('span').innerHTML = KIND[h.kind].e + (h.kind === 'helm' ? '<b>⛑️</b>' : '');
-    h.el.classList.remove('hit', 'dent'); h.el.classList.add('up');
+    h.el.classList.remove('hit', 'dent', 'boss'); h.el.classList.add('up');
   }
-  nextAt = t + ((.62 - p * .3) + Math.random() * .2) / M.spd;
+  nextAt = t + ((.62 - p * .3) + Math.random() * .2) / M.spd / (t < feverT ? 2.6 : 1);
 }
-function down(h) { h.kind = null; h.el.classList.remove('up', 'dent'); }
+function down(h) { h.kind = null; h.el.classList.remove('up', 'dent', 'boss'); }
 function miss() { if (alive && Kit.playing) { combo = 0; Kit.sfx('tap'); } }
-function whack(i, e) {
+function whack(i, e, splash) {
   const h = holes[i];
   if (!alive || !Kit.playing || Kit.paused) return;
   if (e.type === 'pointerdown') e.stopPropagation(), hammer(e);
+  if (splash && (!h.kind || ['bomb', 'rabbit', 'boss'].includes(h.kind) || h.el.classList.contains('hit'))) return;
   if (!h.kind || h.el.classList.contains('hit')) return miss();
+  if (!splash && t < bigT) { const c = M.cols, x = i % c, y = i / c | 0; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const X = x + dx, Y = y + dy; if (X >= 0 && X < c && Y >= 0 && Y * c + X < M.n) { const r = holes[Y * c + X].el.getBoundingClientRect(); whack(Y * c + X, { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, true); } }); }
+  if (h.kind === 'item') { bigT = t + 6; Kit.sfx('power'); Kit.pop('🔨 황금 망치! 주변까지 쾅', e.clientX, e.clientY - 30, '#facc15', 24); h.el.classList.add('hit'); h.until = t + .18; return; }
+  if (h.kind === 'rabbit') { combo = 0; Kit.sfx('bad'); Kit.vibrate(80); Kit.shake(); score = Math.max(0, score - 2); Kit.stat('점수', score); Kit.pop('🐰 토끼는 때리면 안 돼요! −2', e.clientX, e.clientY - 30, '#f87171', 22); h.el.classList.add('hit'); h.until = t + .25; return; }
+  if (h.kind === 'boss' && --h.hp > 0) { score += 1; Kit.stat('점수', score); h.el.classList.add('dent'); setTimeout(() => h.el.classList.remove('dent'), 60); h.el.querySelector('b').textContent = '👑'.repeat(1) + ' ' + h.hp; Kit.sfx('hit', { n: 6 - h.hp }); Kit.vibrate(10); Kit.pop('+1', e.clientX, e.clientY - 30, '#facc15', 20); return; }
+  if (h.kind === 'boss') { bosses++; Kit.count('보스', 1); Kit.confetti(40); Kit.shake(); }
   if (h.kind === 'helm' && --h.hp > 0) { h.el.classList.add('dent'); h.el.querySelector('b').textContent = '💥'; Kit.sfx('clang'); h.until += .3; Kit.pop('깡!', e.clientX, e.clientY - 30, '#94a3b8', 20); return; }
   let gain = KIND[h.kind].p, txt;
   if (h.kind === 'bomb') { combo = 0; Kit.sfx('boom'); Kit.vibrate(120); Kit.shake(); Kit.flash('#ef444466'); txt = '−3'; }
@@ -105,6 +120,8 @@ function whack(i, e) {
   else {
     combo++; hits++; best = Math.max(best, combo); Kit.count('명중', 1); Kit.count('콤보', combo, 'max'); if (h.kind === 'helm') Kit.count('헬멧', 1); if (h.kind === 'gold') Kit.count('별', 1);
     const bonus = combo >= 10 ? 2 : combo >= 5 ? 1 : 0; gain += bonus;
+    if (t < feverT) gain *= 2;
+    if (combo % 15 === 0) { feverT = t + 5; fevers++; Kit.sfx('levelup'); Kit.flash('#facc1566'); Kit.pop('🎉 피버 타임! 5초 ×2', innerWidth / 2, innerHeight * .3, '#facc15', 34); }
     Kit.sfx(h.kind === 'gold' ? 'coin' : combo >= 5 ? 'combo' : 'hit', { n: combo }); Kit.vibrate(20);
     txt = '+' + gain + (bonus ? ' 🔥' : '');
   }
@@ -121,13 +138,14 @@ Kit.setup({ maps: [
     { id: 'city', name: '도시 공사장', icon: '🏗️', color: '#64748b', desc: '구멍 16개 · ×2', n: 16, cols: 4, spd: 1.1, mul: 2 },
     { id: 'lava', name: '용암 지대', icon: '🌋', color: '#ea580c', desc: '구멍 16개 · 아주 빠름 · ×2.6', n: 16, cols: 4, spd: 1.3, bombK: 1.4, mul: 2.6 },
   ], game: 'mole', title: '두더지 팡팡', emoji: '🐹', unit: '점', countdown: true,
-  help: '30초 동안 튀어나오는 두더지를 망치로 쾅! 🐹 +1, 🌟 +3, 💣 −3',
-  tips: ['⛑️ 헬멧 두더지는 두 번 때려야 해요 (+2)', '⏰ 시계를 잡으면 +3초', '5콤보부터 +1, 10콤보부터 +2 보너스', '놓치거나 허공을 치면 콤보가 끊겨요', '키보드 숫자패드(7~3)로도 칠 수 있어요'],
+  help: '30초 동안 튀어나오는 두더지를 망치로 쾅! 🐹 +1, 🌟 +3, 💣 −3, 🐰 토끼는 치지 마세요(−2)',
+  tips: ['👑 10초마다 보스 두더지 — 6번 연타하면 +15', '15콤보마다 🎉 피버 타임: 두더지가 쏟아지고 점수 ×2', '🔨 황금 망치를 잡으면 6초 동안 옆 구멍까지 한 번에', '⛑️ 헬멧 두더지는 두 번 때려야 해요 (+2)', '⏰ 시계를 잡으면 +3초', '5콤보부터 +1, 10콤보부터 +2 보너스', '놓치거나 허공을 치면 콤보가 끊겨요', '키보드 숫자패드(7~3)로도 칠 수 있어요'],
   missions: [
     { key: '명중', need: 100, sum: true, text: '오늘 두더지 100마리' },
     { key: '콤보', need: 15, text: '15콤보 만들기' },
     { key: '헬멧', need: 5, sum: true, text: '⛑️ 헬멧 두더지 5마리' },
     { key: '별', need: 4, sum: true, text: '🌟 별 4번 잡기' },
+    { key: '보스', need: 3, sum: true, text: '👑 보스 두더지 3마리' },
   ],
   onStart: start });
 </script>

@@ -164,7 +164,7 @@
     shopUse: (game, items) => rpc('hub_shop_use', { p_game: game, p_items: items }, true),
     dailyClaim: () => rpc('hub_daily_claim', {}, true),
     forgeTable: () => rpc('hub_forge_table', {}),
-    forgeUp: protect => rpc('hub_forge_up', { p_protect: !!protect }, true),
+    forgeUp: (protect, hit) => rpc('hub_forge_up', { p_protect: !!protect, p_hit: hit | 0 }, true),
     forgeSell: () => rpc('hub_forge_sell', {}, true),
     // 예전 게임(테트리스·똥피하기·방탈출): 이름은 허브 아이디로 정해짐 → 겹치지 않음
     legacySubmit: (game, score, extra) => rpc('hub_legacy_submit', { p_game: game, p_score: Math.round(score), p_extra: extra || {} }, true),
