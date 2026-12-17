@@ -30,25 +30,27 @@ const FISH = [
   ['🐢', '거북', 90, 3, 1.8, 2, 'river'], ['🐸', '개구리', 8, 14, 1, 0, 'river'], ['🦭', '물범', 150, 1.6, 2.2, 2, 'ice'], ['🧊', '얼음 조각', 0, 8, 1, 0, 'ice'],
   ['🪼', '해파리', 40, 7, 1.5, 1, 'deep'], ['🦞', '바닷가재', 120, 2, 2.2, 2, 'deep'], ['🐚', '소라', 25, 10, 1.2, 0, 'reef'], ['🪸', '산호', 70, 3, 1.8, 2, 'reef']];
 const RANK = [['흔함', '#cbd5e1'], ['보통', '#4ade80'], ['희귀', '#60a5fa'], ['전설', '#facc15']];
-let M = { w: [1, 1, 1, 1] }, g, state, fish, score, deadline, biteAt, needle, dir, zone, catches, alive, msg, dex, streak, shadows, show, castX, castT, bubbles, timeLeft, pausedAt;
+let M = { w: [1, 1, 1, 1] }, g, state, fish, score, deadline, biteAt, needle, dir, zone, catches, alive, msg, dex, streak, shadows, show, castX, castT, bubbles, timeLeft, pausedAt, fight, hold = false, school = 0, nextSchool, fights;
 try { dex = JSON.parse(localStorage.getItem('fishing:dex')) || {}; } catch (e) { dex = {}; }
 function start() {
   M = Object.assign({ w: [1, 1, 1, 1] }, Kit.map());
   g = Kit.canvas('낚시, 눌러서 던지고 당기기');
   document.getElementById('stage').insertAdjacentHTML('beforeend', '<button class="kit-btn sub" id="book">📖 도감</button>');
   document.getElementById('book').onclick = showDex;
-  score = 0; catches = 0; alive = true; state = 'idle'; msg = '화면을 눌러 낚싯대를 던지세요!'; streak = 0; show = null; castT = 0; bubbles = []; timeLeft = LEN + (Kit.boost('plus') ? 10000 : 0) + Kit.link('lunch') * 2000;
+  score = 0; catches = 0; alive = true; state = 'idle'; msg = '화면을 눌러 낚싯대를 던지세요!'; streak = 0; show = null; castT = 0; bubbles = []; fight = null; hold = false; school = 0; nextSchool = 18000; fights = 0; timeLeft = LEN + (Kit.boost('plus') ? 10000 : 0) + Kit.link('lunch') * 2000;
   shadows = Array.from({ length: 6 }, () => ({ x: Math.random(), y: .5 + Math.random() * .4, v: (Math.random() - .5) * .002, s: .6 + Math.random() }));
-  g.cv.onpointerdown = tap;
+  g.cv.onpointerdown = tap; g.cv.onpointerup = g.cv.onpointercancel = g.cv.onpointerleave = () => hold = false;
   Kit.stat('점수', 0); Kit.stat('⏱', '60초');
   Kit.loop(step);
 }
-addEventListener('keydown', e => { if (e.code === 'Space' && g && alive) { e.preventDefault(); tap(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && g && alive) { e.preventDefault(); if (!e.repeat) tap(); } });
+addEventListener('keyup', e => { if (e.code === 'Space') hold = false; });
 const wOf = f => (f[6] && f[6] !== M.id ? 0 : 1) * f[3] * M.w[f[5]] * (f[5] >= 2 ? 1 + streak * .3 : 1);
 function roll() { const sum = FISH.reduce((a, f) => a + wOf(f), 0); let r = Math.random() * sum; for (const f of FISH) if ((r -= wOf(f)) < 0) return f; return FISH[0]; }
 function tap() {
   if (!alive || Kit.paused) return;
   const now = performance.now(), sea = g.H * .4;
+  if (state === 'fight') { hold = true; return; }
   if (state === 'idle') { state = 'cast'; castT = 0; castX = g.W * (.55 + Math.random() * .3); Kit.sfx('whoosh'); msg = ''; show = null; }
   else if (state === 'wait') { state = 'idle'; streak = 0; msg = '앗, 너무 빨리 당겼어요!'; Kit.sfx('error'); }
   else if (state === 'bite') {
@@ -58,7 +60,14 @@ function tap() {
   } else if (state === 'reel') {
     const mid = (zone[0] + zone[1]) / 2, perfect = Math.abs(needle - mid) < (zone[1] - zone[0]) * .18;
     if (needle >= zone[0] && needle <= zone[1]) {
-      streak++; const mult = (perfect ? 1.5 : 1) * (1 + Math.min(5, streak - 1) * .1), pts = Math.round(fish[2] * mult);
+      if (fish[5] >= 2) { fight = { prog: .25, ten: .3, perfect, jerk: 60, peak: 0 }; state = 'fight'; hold = false; msg = '꾹 눌러 감기! 줄이 빨개지면 손 떼기!'; Kit.sfx('whoosh'); g.fx.shake(6); return; }
+      land(perfect);
+    } else { streak = 0; msg = `${fish[0]} ${fish[1]}가 도망갔어요…`; Kit.sfx('bad'); g.fx.burst(castX, sea, { n: 10, color: '#bae6fd', speed: 3 }); }
+    state = 'idle';
+  }
+}
+function land(perfect, bonus) {
+      streak++; const mult = (perfect ? 1.5 : 1) * (bonus || 1) * (1 + Math.min(5, streak - 1) * .1), pts = Math.round(fish[2] * mult);
       score += pts; catches++; Kit.stat('점수', score); Kit.count('물고기', 1); Kit.count('연속', streak, 'max'); if (perfect) Kit.count('완벽', 1); if (fish[2] >= 50) Kit.count('희귀', 1);
       dex[fish[1]] = (dex[fish[1]] || 0) + 1; try { localStorage.setItem('fishing:dex', JSON.stringify(dex)); } catch (e) {}
       show = { f: fish, t: 0, pts, perfect, first: dex[fish[1]] === 1 };
@@ -67,9 +76,6 @@ function tap() {
       g.fx.burst(g.W / 2, g.H * .45, { n: fish[5] >= 2 ? 50 : 20, color: [RANK[fish[5]][1], '#fff'], speed: 7, glow: fish[5] >= 2 });
       if (fish[5] >= 2) { g.fx.flash(RANK[fish[5]][1], .35); g.fx.shake(8); }
       if (fish[5] === 3) { timeLeft += 5000; g.fx.text(g.W / 2, g.H * .2, '전설! 시간 +5초', { color: '#facc15', size: 26 }); }
-    } else { streak = 0; msg = `${fish[0]} ${fish[1]}가 도망갔어요…`; Kit.sfx('bad'); g.fx.burst(castX, sea, { n: 10, color: '#bae6fd', speed: 3 }); }
-    state = 'idle';
-  }
 }
 function showDex() {
   const box = document.getElementById('dex');
@@ -81,10 +87,23 @@ function step(dt, now) {
   if (alive) {
     timeLeft -= ms; Kit.stat('⏱', Math.ceil(Math.max(0, timeLeft) / 1000) + '초');
     if (timeLeft <= 10000 && Math.floor(timeLeft / 1000) !== Math.floor((timeLeft + ms) / 1000)) Kit.sfx('tick');
-    if (timeLeft <= 0) { alive = false; Kit.over(score, `${catches}마리 낚았어요`, { stats: [['낚은 수', catches], ['도감', `${FISH.filter(f => dex[f[1]]).length}/${FISH.length}`]] }); }
-    if (state === 'cast' && (castT += dt) > 22) { state = 'wait'; biteAt = 900 + Math.random() * 2400; msg = '찌가 크게 흔들리면 누르세요!'; Kit.sfx('splash'); g.fx.ring(castX, sea + 6, { color: '#fff', max: 40, width: 3 }); }
+    if (timeLeft <= 0) { alive = false; Kit.over(score, `${catches}마리 낚았어요`, { stats: [['낚은 수', catches], ['큰 고기 싸움', fights], ['도감', `${FISH.filter(f => dex[f[1]]).length}/${FISH.length}`]] }); }
+    if (state === 'cast' && (castT += dt) > 22) { state = 'wait'; biteAt = school > 0 ? 300 + Math.random() * 700 : 900 + Math.random() * 2400; msg = '찌가 크게 흔들리면 누르세요!'; Kit.sfx('splash'); g.fx.ring(castX, sea + 6, { color: '#fff', max: 40, width: 3 }); }
     if (state === 'wait') { biteAt -= ms; if (Math.random() < .02 * dt) g.fx.ring(castX, sea + 6, { color: 'rgba(255,255,255,.6)', max: 20, width: 2 }); if (biteAt <= 0) { state = 'bite'; biteAt = 700; Kit.sfx('pop', 6); Kit.vibrate(60); } }
     else if (state === 'bite') { biteAt -= ms; if (biteAt <= 0) { state = 'idle'; streak = 0; msg = '놓쳤어요! 다시 던지세요.'; Kit.sfx('error'); } }
+    if ((nextSchool -= ms) <= 0) { school = 7000; nextSchool = 22000 + Math.random() * 8000; g.fx.text(g.W / 2, g.H * .25, '🐟🐟 물고기 떼가 왔어요! 🐟🐟', { color: '#fde047', size: 22 }); Kit.sfx('levelup'); }
+    if (school > 0) school -= ms;
+    if (state === 'fight') {
+      const F = fight, pull = .6 + fish[4] * .25;
+      if ((F.jerk -= dt) <= 0) { F.jerk = 40 + Math.random() * 70; F.burst = 14; Kit.vibrate(40); g.fx.shake(4); }
+      const b = F.burst > 0 ? (F.burst -= dt, 1) : 0;
+      if (hold) { F.prog += .0055 * dt * (b ? .2 : 1); F.ten += (.011 * pull + b * .03) * dt; }
+      else { F.ten -= .022 * dt; F.prog -= .0018 * pull * dt; F.ten += b * .012 * dt; }
+      F.ten = Math.max(0, F.ten); F.peak = Math.max(F.peak, F.ten);
+      if (F.ten >= 1) { state = 'idle'; streak = 0; fight = null; hold = false; msg = `줄이 끊어졌어요! ${fish[0]} ${fish[1]} 도망…`; Kit.sfx('bad'); g.fx.shake(10); g.fx.flash('#ef4444', .3); }
+      else if (F.prog <= 0) { state = 'idle'; streak = 0; fight = null; hold = false; msg = `${fish[0]} ${fish[1]}가 줄을 풀고 도망갔어요…`; Kit.sfx('bad'); }
+      else if (F.prog >= 1) { const clean = F.peak < .8; fights++; Kit.count('싸움', 1); state = 'idle'; fight = null; hold = false; land(F.perfect, clean ? 1.3 : 1); if (clean) g.fx.text(g.W / 2, g.H * .3, '깔끔하게 낚았다! ×1.3', { color: '#4ade80', size: 22 }); }
+    }
     if (state === 'reel') { needle += dir * .012 * fish[4] * dt; if (needle > 1) { needle = 1; dir = -1; } if (needle < 0) { needle = 0; dir = 1; } }
   }
   // 하늘
@@ -98,6 +117,7 @@ function step(dt, now) {
   // 물고기 그림자
   ctx.fillStyle = 'rgba(8,47,73,.45)';
   for (const s of shadows) { s.x += s.v * dt; if (s.x < -.1 || s.x > 1.1) s.v = -s.v; const x = s.x * W, y = s.y * H, d = Math.sign(s.v) || 1; ctx.save(); ctx.translate(x, y); ctx.scale(d * s.s, s.s); ctx.beginPath(); ctx.ellipse(0, 0, 22, 9, 0, 0, 7); ctx.moveTo(-18, 0); ctx.lineTo(-32, -9); ctx.lineTo(-32, 9); ctx.fill(); ctx.restore(); }
+  if (school > 0) { ctx.font = '22px sans-serif'; ctx.textAlign = 'center'; for (let i = 0; i < 9; i++) { const x = (now / 8 + i * 47) % (W + 80) - 40, y = sea + 40 + (i % 3) * 30 + Math.sin(now / 300 + i) * 6; ctx.fillText('🐟', x, y); } }
   if (Math.random() < .05) bubbles.push({ x: Math.random() * W, y: H, r: 2 + Math.random() * 4 });
   ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 1.5;
   for (let i = bubbles.length - 1; i >= 0; i--) { const b = bubbles[i]; b.y -= (1 + b.r * .3) * (dt || 0); b.x += Math.sin(b.y / 20) * .3; if (b.y < sea) { bubbles.splice(i, 1); continue; } ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.stroke(); }
@@ -132,6 +152,19 @@ function step(dt, now) {
     D.text(ctx, '?', W / 2, y0 - 46 + Math.sin(now / 100) * 4, 40, '#fff', { stroke: '#0008' });
     D.text(ctx, '노란 칸이면 퍼펙트 ×1.5', W / 2, y0 + 58, 14, '#fff');
   }
+  if (state === 'fight' && fight) {
+    const F = fight, bw = Math.min(W * .86, 420), x0 = (W - bw) / 2, y0 = H * .7, tc = F.ten > .8 ? '#ef4444' : F.ten > .55 ? '#facc15' : '#22c55e';
+    const fx = castX + Math.sin(now / 120) * 30 * (F.burst > 0 ? 2 : 1), fy = sea + 60 + (1 - F.prog) * (H * .2);
+    ctx.globalAlpha = .7; ctx.font = '54px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('❔', fx, fy); ctx.globalAlpha = 1;
+    ctx.strokeStyle = tc; ctx.lineWidth = 2 + F.ten * 2; ctx.beginPath(); ctx.moveTo(W * .2 + 58, sea - 96); ctx.lineTo(fx, fy - 20); ctx.stroke();
+    D.shadow(ctx, 16, '#0006'); ctx.fillStyle = 'rgba(15,23,42,.85)'; D.rr(ctx, x0 - 8, y0 - 30, bw + 16, 96, 14); ctx.fill(); D.noShadow(ctx);
+    D.text(ctx, '거리', x0 + 22, y0 - 14, 13, '#cbd5e1'); D.text(ctx, '줄 힘', x0 + 22, y0 + 32, 13, '#cbd5e1');
+    ctx.fillStyle = '#334155'; D.rr(ctx, x0 + 50, y0 - 22, bw - 56, 16, 8); ctx.fill(); ctx.fillStyle = '#38bdf8'; D.rr(ctx, x0 + 50, y0 - 22, (bw - 56) * Math.min(1, F.prog), 16, 8); ctx.fill();
+    ctx.fillStyle = '#334155'; D.rr(ctx, x0 + 50, y0 + 22, bw - 56, 20, 8); ctx.fill(); ctx.fillStyle = tc; D.rr(ctx, x0 + 50, y0 + 22, (bw - 56) * Math.min(1, F.ten), 20, 8); ctx.fill();
+    ctx.fillStyle = '#fff8'; ctx.fillRect(x0 + 50 + (bw - 56) * .8, y0 + 18, 2, 28);
+    D.text(ctx, hold ? '감는 중…' : '꾹 누르면 감아요', W / 2, y0 + 80, 15, '#fff', { stroke: '#0008' });
+    if (F.burst > 0) D.text(ctx, '퍼덕퍼덕!', fx, fy - 50, 22, '#fca5a5', { stroke: '#0008' });
+  }
   // 잡은 물고기 보여 주기
   if (show && (show.t += dt) < 110) {
     const f = show.f, k = Math.min(1, show.t / 12), c = RANK[f[5]][1], y = H * .45 - (1 - k) * 60;
@@ -153,7 +186,7 @@ Kit.setup({ maps: [
     { id: 'deep', name: '깊은 바다', icon: '🌊', color: '#1e3a8a', desc: '해파리·바닷가재 · 전설 고기 ×2', sky: ['#1e3a8a', '#3b82f6', '#93c5fd'], water: ['#1e40af', '#172554', '#020617'], w: [.6, 1, 1.4, 2] },
   ], game: 'fishing', title: '낚시왕', emoji: '🎣', unit: '점',
   help: '60초 동안 물고기를 최대한 많이 낚으세요!',
-  tips: ['눌러서 던지기 → 찌가 "!!" 하고 흔들리면 바로 누르기', '바늘이 초록 칸에 올 때 누르면 성공, 노란 가운데면 퍼펙트 ×1.5', '연속으로 성공하면 점수가 늘고 희귀 물고기가 더 잘 나와요', '전설 물고기를 잡으면 시간 +5초 · 📖 도감 모으기'], missions: [
+  tips: ['눌러서 던지기 → 찌가 "!!" 하고 흔들리면 바로 누르기', '바늘이 초록 칸에 올 때 누르면 성공, 노란 가운데면 퍼펙트 ×1.5', '연속으로 성공하면 점수가 늘고 희귀 물고기가 더 잘 나와요', '희귀·전설 고기는 줄다리기: 꾹 눌러 감고, 줄이 빨개지면 손 떼기 · 퍼덕일 땐 쉬기', '가끔 🐟 물고기 떼가 오면 입질이 아주 빨라요', '전설 물고기를 잡으면 시간 +5초 · 📖 도감 모으기'], missions: [
     { key: '물고기', need: 30, sum: true, text: '오늘 물고기 30마리' },
     { key: '완벽', need: 10, sum: true, text: '완벽 챔질 10번' },
     { key: '연속', need: 6, text: '6연속 낚기' },
