@@ -41,6 +41,11 @@
 #pop.show{animation:pop 1s ease-out}
 @keyframes pop{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}20%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-90%) scale(1)}}
 #tip{font-size:15px;opacity:.75;text-align:center}
+#tools{display:flex;gap:8px;justify-content:center;margin-top:6px}
+#tools button{font:16px Jua,sans-serif;border:0;border-radius:12px;padding:6px 12px;background:var(--card);color:inherit;cursor:pointer}
+#tools button:disabled{opacity:.35;cursor:default}#tools button.on{outline:3px solid #facc15}
+#board .cell{font-size:clamp(12px,4vw,20px);display:grid;place-items:center}
+#board.bombing .cell{cursor:crosshair}
 </style>
 </head>
 <body>
@@ -68,13 +73,13 @@ const SHAPES = [
   [2, [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]]], [2, [[0, 2], [1, 2], [2, 0], [2, 1], [2, 2]]],
 ];
 const TOTAL = SHAPES.reduce((s, x) => s + x[0], 0);
-let grid, tray, score, streak, alive, drag = null, cellPx = 40;
+let stars = new Set(), tools, mode = null, starN = 0, grid, tray, score, streak, alive, drag = null, cellPx = 40;
 
 const $ = id => document.getElementById(id);
 const size = cells => [Math.max(...cells.map(c => c[0])) + 1, Math.max(...cells.map(c => c[1])) + 1];
 function randomPiece() {
   let r = Math.random() * TOTAL;
-  for (const [w, cells] of SHAPES) { if ((r -= w) < 0) return { cells, color: COLORS[Math.random() * COLORS.length | 0] }; }
+  for (const [w, cells] of SHAPES) { if ((r -= w) < 0) return { cells, color: COLORS[Math.random() * COLORS.length | 0], star: Math.random() < .28 ? Math.random() * cells.length | 0 : -1 }; }
   return { cells: SHAPES[0][1], color: COLORS[0] };
 }
 const fits = (cells, r, c) => cells.every(([dr, dc]) => r + dr >= 0 && r + dr < N && c + dc >= 0 && c + dc < N && !grid[(r + dr) * N + c + dc]);
@@ -89,11 +94,12 @@ function newTray() {
 }
 
 function start() {
-  $('stage').innerHTML = '<div id="wrap"><div id="board" aria-label="8×8 블록 판"><div id="pop"></div></div><div id="combo"><i></i></div><div id="tray"></div><div id="tip">조각을 끌어다 판에 놓아요. 가로나 세로 한 줄을 꽉 채우면 사라져요!</div></div>';
-  grid = Array(N * N).fill(null); score = 0; streak = 0; alive = true;
+  $('stage').innerHTML = '<div id="wrap"><div id="board" aria-label="8×8 블록 판"><div id="pop"></div></div><div id="combo"><i></i></div><div id="tray"></div><div id="tools"><button id="tRot">🔄 회전 <b></b></button><button id="tBomb">💣 폭탄 <b></b></button><button id="tRe">🔀 새로 <b></b></button></div><div id="tip">조각을 끌어다 판에 놓아요. 가로나 세로 한 줄을 꽉 채우면 사라져요!</div></div>';
+  grid = Array(N * N).fill(null); score = 0; streak = 0; alive = true; stars = new Set(); tools = { rot: 1, bomb: 1, re: 1 }; mode = null; starN = 0;
   const b = $('board');
-  for (let i = 0; i < N * N; i++) { const d = document.createElement('div'); d.className = 'cell'; b.appendChild(d); }
-  newTray(); draw(); drawTray(true);
+  for (let i = 0; i < N * N; i++) { const d = document.createElement('div'); d.className = 'cell'; d.onclick = () => mode === 'bomb' && bomb(i); b.appendChild(d); }
+  $('tRot').onclick = () => useTool('rot'); $('tBomb').onclick = () => useTool('bomb'); $('tRe').onclick = () => useTool('re');
+  newTray(); draw(); drawTray(true); drawTools();
   Kit.stat('점수', 0);
 }
 
@@ -102,14 +108,43 @@ function draw() {
   cellsEl().forEach((el, i) => {
     el.className = 'cell' + (grid[i] ? ' f' : '');
     el.style.background = grid[i] || '';
+    el.textContent = grid[i] && stars.has(i) ? '⭐' : '';
   });
+}
+function drawTools() {
+  for (const [k, id] of [['rot', 'tRot'], ['bomb', 'tBomb'], ['re', 'tRe']]) { const b = $(id); b.querySelector('b').textContent = tools[k]; b.disabled = !alive || !tools[k]; b.classList.toggle('on', mode === k); }
+  $('board').classList.toggle('bombing', mode === 'bomb');
+}
+const rotCells = cells => { const h = size(cells)[0]; return cells.map(([r, c]) => [c, h - 1 - r]); };
+function useTool(k) {
+  if (!alive || !tools[k]) return;
+  if (k === 'bomb') { mode = mode === 'bomb' ? null : 'bomb'; if (mode) say('💣 터뜨릴 칸을 누르세요 (3×3)'); drawTools(); return; }
+  tools[k]--; Kit.sfx('power'); Kit.count('도구', 1);
+  if (k === 'rot') { tray = tray.map(p => p && Object.assign({}, p, { cells: rotCells(p.cells) })); say('🔄 조각을 모두 돌렸어요'); }
+  else { tray = tray.map(p => p && randomPiece()); say('🔀 새 조각!'); }
+  drawTray(false); drawTools(); checkEnd();
+}
+function bomb(i) {
+  const r0 = i / N | 0, c0 = i % N; let n = 0; const els = cellsEl();
+  for (let r = r0 - 1; r <= r0 + 1; r++) for (let c = c0 - 1; c <= c0 + 1; c++) if (r >= 0 && c >= 0 && r < N && c < N && grid[r * N + c]) { const j = r * N + c; els[j].classList.add('boom'); grid[j] = null; stars.delete(j); n++; }
+  tools.bomb--; mode = null; score += n * 3; Kit.stat('점수', score.toLocaleString('ko-KR')); Kit.sfx('boom'); Kit.shake($('board')); Kit.vibrate(80); Kit.count('도구', 1);
+  say(`💣 쾅! ${n}칸 · +${n * 3}`); setTimeout(draw, 450); drawTray(false); drawTools(); checkEnd();
+}
+function checkEnd() {
+  $('board').classList.toggle('danger', grid.filter(Boolean).length > N * N * .6);
+  if (tray.some(x => x && canPlaceAnywhere(x))) return;
+  if (tools.rot + tools.bomb + tools.re > 0) { say('놓을 곳이 없어요! 도구를 써 보세요'); return; }
+  alive = false; drawTools();
+  Kit.wait(500, () => { say('더 놓을 곳이 없어요'); Kit.sfx('lose'); cellsEl().forEach((e, i) => grid[i] && setTimeout(() => e.classList.add('gray'), (N - 1 - (i / N | 0)) * 70)); });
+  Kit.wait(1900, () => Kit.over(score, `최고 콤보 ${maxStreak}`, { stats: [['지운 줄', totalLines + '줄'], ['⭐ 별', starN + '개'], ['놓은 조각', pieces + '개']] }));
 }
 function pieceHtml(p, px, gap) {
   const [h, w] = size(p.cells);
   return `<div class="piece" style="grid-template-columns:repeat(${w},${px}px);grid-auto-rows:${px}px;gap:${gap}px">` +
     Array.from({ length: h * w }, (_, k) => {
       const on = p.cells.some(([r, c]) => r === (k / w | 0) && c === k % w);
-      return `<i style="${on ? 'background:' + p.color : 'visibility:hidden'}"></i>`;
+      const si = p.cells.findIndex(([r, c]) => r === (k / w | 0) && c === k % w);
+      return `<i style="${on ? 'background:' + p.color + ';display:grid;place-items:center;font-size:' + px * .7 + 'px;font-style:normal' : 'visibility:hidden'}">${on && si === p.star ? '⭐' : ''}</i>`;
     }).join('') + '</div>';
 }
 function drawTray(fresh) {
@@ -133,7 +168,8 @@ function beginDrag(e, k) {
   d.style.gridTemplateColumns = `repeat(${w},${cellPx}px)`; d.style.gridAutoRows = cellPx + 'px';
   d.innerHTML = Array.from({ length: h * w }, (_, q) => {
     const on = p.cells.some(([r, c]) => r === (q / w | 0) && c === q % w);
-    return `<i style="${on ? 'background:' + p.color : 'visibility:hidden'}"></i>`;
+    const si = p.cells.findIndex(([r, c]) => r === (q / w | 0) && c === q % w);
+    return `<i style="${on ? 'background:' + p.color + ';display:grid;place-items:center;font-style:normal' : 'visibility:hidden'}">${on && si === p.star ? '⭐' : ''}</i>`;
   }).join('');
   document.body.appendChild(d);
   // 손가락에 가리지 않게 조각을 손가락보다 위에 띄워요
@@ -187,14 +223,16 @@ function endDrag() {
 }
 
 function place(k, p, r, c) {
-  for (const [dr, dc] of p.cells) grid[(r + dr) * N + c + dc] = p.color;
+  p.cells.forEach(([dr, dc], q) => { const j = (r + dr) * N + c + dc; grid[j] = p.color; if (q === p.star) stars.add(j); });
   tray[k] = null;
   let gained = p.cells.length; pieces++;
   const lines = countLines(grid), gone = [...fullLines(grid)].map(i => [i, grid[i]]);
   if (lines) {
     streak++; totalLines += lines; Kit.count('줄', lines); Kit.count('콤보', streak, 'max'); if (lines >= 2) Kit.count('여러 줄', 1);
     gained += Math.round(10 * lines * lines * (1 + (streak - 1) * 0.5));
-    gone.forEach(([i]) => grid[i] = null);
+    const st = gone.filter(([i]) => stars.has(i)).length;
+    gone.forEach(([i]) => { grid[i] = null; stars.delete(i); });
+    if (st) { starN += st; gained += 40 * st; for (let q = 0; q < st; q++) { const k = Kit.pick(['rot', 'bomb', 're']); tools[k]++; } Kit.sfx('coin'); Kit.count('별', st); setTimeout(() => say(`⭐ 별 ${st}개! +${40 * st} · 도구 +${st}`), 700); }
     const clean = grid.every(v => !v);
     if (clean) gained += 300;
     say(clean ? '✨ 판 전체 정리! +300' : (lines >= 2 ? `${lines}줄!` : '좋아요!') + (streak > 1 ? ` 콤보 ${streak}` : ''));
@@ -216,12 +254,7 @@ function place(k, p, r, c) {
   }
   const fresh = tray.every(x => !x); if (fresh) { newTray(); Kit.sfx('whoosh'); }
   drawTray(fresh);
-  $('board').classList.toggle('danger', grid.filter(Boolean).length > N * N * .6);
-  if (!tray.some(x => x && canPlaceAnywhere(x))) {
-    alive = false;
-    Kit.wait(500, () => { say('더 놓을 곳이 없어요'); Kit.sfx('lose'); cellsEl().forEach((e, i) => grid[i] && setTimeout(() => e.classList.add('gray'), (N - 1 - (i / N | 0)) * 70)); });
-    Kit.wait(1900, () => Kit.over(score, `최고 콤보 ${maxStreak}`, { stats: [['지운 줄', totalLines + '줄'], ['놓은 조각', pieces + '개']] }));
-  }
+  drawTools(); checkEnd();
 }
 let maxStreak = 0, totalLines = 0, pieces = 0, placed = [];
 function say(t) { const e = $('pop'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
@@ -238,8 +271,9 @@ Kit.setup({ maps: [
     { key: '줄', need: 40, sum: true, text: '오늘 40줄 지우기' },
     { key: '콤보', need: 4, text: '4콤보 만들기' },
     { key: '여러 줄', need: 5, sum: true, text: '두 줄 이상 한 번에 5번' },
+    { key: '별', need: 6, sum: true, text: '⭐ 별 칸 6개 지우기' },
   ],
-  tips: ['여러 줄을 한 번에 지우면 점수가 제곱으로 늘어요', '연달아 줄을 지우면 콤보 배율이 올라가요', '판을 전부 비우면 +300점', '흐린 조각은 지금 놓을 곳이 없는 조각이에요'],
+  tips: ['⭐ 별 칸이 든 줄을 지우면 +40과 도구 하나', '🔄 회전: 조각 3개를 모두 돌려요 · 💣 폭탄: 3×3 지우기 · 🔀 새로: 조각 다시 뽑기', '놓을 곳이 없어도 도구가 남아 있으면 계속할 수 있어요', '여러 줄을 한 번에 지우면 점수가 제곱으로 늘어요', '연달아 줄을 지우면 콤보 배율이 올라가요', '판을 전부 비우면 +300점', '흐린 조각은 지금 놓을 곳이 없는 조각이에요'],
   onStart: () => { maxStreak = 0; totalLines = 0; pieces = 0; start(); } });
 </script>
 </body>
