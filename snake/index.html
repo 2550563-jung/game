@@ -19,7 +19,10 @@ const BONUS = [
   { k: 'star', icon: '⭐', c: '#ffd166', say: '+5' },
   { k: 'slow', icon: '🐢', c: '#06d6a0', say: '느리게!' },
   { k: 'dbl', icon: '💎', c: '#4cc9f0', say: '점수 2배!' },
+  { k: 'ghost', icon: '👻', c: '#c4b5fd', say: '유령! 5초 통과' },
+  { k: 'dash', icon: '⚡', c: '#facc15', say: '돌진! ×3' },
 ];
+let ghostT = 0, dashT = 0, mouse = null, mouseAt = 6, level = 1, mice = 0;
 // 맵별 돌 배치 (시작 줄 y=8, x 3~10은 비워 둠)
 const WALLS = {
   garden: () => { const r = []; for (const [x0, y0, dx, dy] of [[2, 2, 1, 1], [14, 2, -1, 1], [2, 14, 1, -1], [14, 14, -1, -1]]) for (let i = 0; i < 3; i++) { r.push([x0 + dx * i, y0]); r.push([x0, y0 + dy * i]); } return r; },
@@ -33,7 +36,7 @@ function start() {
   rocks = new Set((WALLS[M.walls] ? WALLS[M.walls]() : []).map(p => p[0] + ',' + p[1]));
   g = Kit.canvas('뱀 게임, 밀어서 방향 바꾸기');
   body = [[8, 8], [7, 8], [6, 8], [5, 8]]; prev = body.map(p => p.slice());
-  dir = [1, 0]; queue = []; acc = 0; alive = true; score = 0; eaten = 0; combo = 0; comboT = 0; slowT = 0; dblT = 0; bonus = null; deathT = 0; tongue = 0; maxCombo = 0;
+  dir = [1, 0]; queue = []; acc = 0; alive = true; score = 0; eaten = 0; combo = 0; comboT = 0; slowT = 0; dblT = 0; bonus = null; deathT = 0; tongue = 0; maxCombo = 0; ghostT = 0; dashT = 0; mouse = null; mouseAt = 6; level = 1; mice = 0;
   food = free();
   g.cv.onpointerdown = e => touch = g.pos(e);
   g.cv.onpointermove = e => { if (!touch) return; const p = g.pos(e), dx = p.x - touch.x, dy = p.y - touch.y; if (Math.hypot(dx, dy) > 24) { turn(Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]); touch = p; } };
@@ -55,7 +58,7 @@ const occupied = p => rocks.has(p[0] + ',' + p[1]) || body.some(b => b[0] === p[
 function free() { let p, n = 0; do p = [Math.random() * N | 0, Math.random() * N | 0]; while ((occupied(p) || (food && food[0] === p[0] && food[1] === p[1]) || (bonus && bonus.p[0] === p[0] && bonus.p[1] === p[1])) && ++n < 500); return p; }
 function geo() { const cell = Math.floor(Math.min(g.W - 16, g.H - 16) / N); return { cell, ox: (g.W - cell * N) / 2, oy: (g.H - cell * N) / 2 }; }
 const center = (p, c) => [c.ox + (p[0] + .5) * c.cell, c.oy + (p[1] + .5) * c.cell];
-function speed() { return Math.max(60, 160 - eaten * 2.2) / M.spd * (slowT > 0 ? 1.6 : 1); }
+function speed() { return Math.max(60, 160 - eaten * 2.2) / M.spd * (slowT > 0 ? 1.6 : 1) * (dashT > 0 ? .55 : 1); }
 function die() {
   alive = false; deathT = 1; Kit.sfx('boom'); Kit.vibrate(200);
   const c = geo(), [x, y] = center(body[0], c);
@@ -66,32 +69,53 @@ function move() {
   if (queue.length) dir = queue.shift();
   const h = [body[0][0] + dir[0], body[0][1] + dir[1]];
   if (M.wrap) { h[0] = (h[0] + N) % N; h[1] = (h[1] + N) % N; }
-  if (rocks.has(h[0] + ',' + h[1])) return die();
-  if (h[0] < 0 || h[1] < 0 || h[0] >= N || h[1] >= N || body.slice(0, -1).some(b => b[0] === h[0] && b[1] === h[1])) return die();
+  if (ghostT > 0) { h[0] = (h[0] + N) % N; h[1] = (h[1] + N) % N; }   // 유령: 벽을 넘어 반대편으로, 몸·돌도 통과
+  else {
+    if (rocks.has(h[0] + ',' + h[1])) return die();
+    if (h[0] < 0 || h[1] < 0 || h[0] >= N || h[1] >= N || body.slice(0, -1).some(b => b[0] === h[0] && b[1] === h[1])) return die();
+  }
   prev = body.map(p => p.slice());
   body.unshift(h); prev.unshift(body[1].slice());
   const c = geo(), [x, y] = center(h, c);
   if (h[0] === food[0] && h[1] === food[1]) {
     eaten++; combo = comboT > 0 ? combo + 1 : 1; comboT = 4200; maxCombo = Math.max(maxCombo, combo); Kit.count('사과', 1); Kit.count('콤보', combo, 'max'); Kit.count('길이', body.length + 1, 'max');
-    const pts = Math.round(Math.min(5, combo) * (dblT > 0 ? 2 : 1) * M.mul); score += pts;
+    const pts = Math.round(Math.min(5, combo) * (dblT > 0 ? 2 : 1) * (dashT > 0 ? 3 : 1) * M.mul); score += pts;
     Kit.sfx('coin', Math.min(8, combo)); Kit.vibrate(15);
     g.fx.burst(x, y, { n: 16, color: ['#ef4444', '#fca5a5', '#fff'], speed: 4 }); g.fx.ring(x, y, { color: '#fff', max: c.cell * 1.4 });
     g.fx.text(x, y - c.cell * .6, combo > 1 ? `+${pts}  콤보 ×${combo}` : `+${pts}`, { color: combo > 1 ? '#ffd166' : '#fff', size: 18 + Math.min(10, combo * 2) });
     food = free();
-    if (!bonus && Math.random() < .28) bonus = { ...Kit.pick(BONUS), p: free(), t: 7000 };
+    if (!bonus && Math.random() < .3) bonus = { ...Kit.pick(BONUS), p: free(), t: 7000 };
+    if (--mouseAt <= 0 && !mouse) { mouse = { p: free(), t: 12000, mv: 0 }; mouseAt = 7; g.fx.text(g.W / 2, g.H * .2, '🐭 쥐가 나타났어요! 잡아요!', { color: '#fff', size: 24 }); Kit.sfx('power'); }
+    if (eaten % 8 === 0) { // 레벨 업: 돌이 2개 늘어나요
+      level++; for (let i = 0; i < 2; i++) { const p = free(); if (Math.abs(p[0] - h[0]) + Math.abs(p[1] - h[1]) > 4) rocks.add(p[0] + ',' + p[1]); }
+      Kit.sfx('levelup'); g.fx.text(g.W / 2, g.H * .28, `레벨 ${level}! 돌이 늘어나요`, { color: '#fde047', size: 28 }); Kit.count('레벨', level, 'max');
+    }
   } else if (bonus && h[0] === bonus.p[0] && h[1] === bonus.p[1]) {
     if (bonus.k === 'star') { score += 5 * (dblT > 0 ? 2 : 1); body.push(body[body.length - 1].slice()); prev.push(prev[prev.length - 1].slice()); }
     if (bonus.k === 'slow') slowT = 6000;
     if (bonus.k === 'dbl') dblT = 8000;
+    if (bonus.k === 'ghost') ghostT = 5000;
+    if (bonus.k === 'dash') dashT = 5000;
     Kit.sfx('power'); g.fx.burst(x, y, { n: 30, color: [bonus.c, '#fff'], speed: 6, glow: true }); g.fx.text(x, y - c.cell, bonus.say, { color: bonus.c, size: 26 });
     bonus = null; body.pop(); prev.pop();
+  } else if (mouse && h[0] === mouse.p[0] && h[1] === mouse.p[1]) {
+    mice++; const pts = Math.round(20 * (dblT > 0 ? 2 : 1) * (dashT > 0 ? 3 : 1) * M.mul); score += pts; Kit.count('쥐', 1);
+    for (let i = 0; i < 2; i++) { body.push(body[body.length - 1].slice()); prev.push(prev[prev.length - 1].slice()); }
+    Kit.sfx('win'); g.fx.burst(x, y, { n: 36, color: ['#f9a8d4', '#fff', '#fde047'], speed: 7 }); g.fx.text(x, y - c.cell, `🐭 잡았다! +${pts}`, { color: '#f9a8d4', size: 28 });
+    mouse = null; body.pop(); prev.pop();
   } else { body.pop(); prev.pop(); }
+  // 쥐는 두 번에 한 번 머리에서 멀어지는 쪽으로 도망가요
+  if (mouse && ++mouse.mv % 2 === 0) {
+    const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(d => [mouse.p[0] + d[0], mouse.p[1] + d[1]]).filter(q => q[0] >= 0 && q[1] >= 0 && q[0] < N && q[1] < N && !occupied(q) && !(q[0] === food[0] && q[1] === food[1]));
+    if (opts.length) { opts.sort((a, b) => (Math.abs(b[0] - h[0]) + Math.abs(b[1] - h[1])) - (Math.abs(a[0] - h[0]) + Math.abs(a[1] - h[1]))); mouse.p = Math.random() < .75 ? opts[0] : Kit.pick(opts); }
+  }
   Kit.stat('점수', score); Kit.stat('길이', body.length);
 }
 function step(dt, t) {
   const ms = dt * 16.67;
   if (alive) {
-    comboT -= ms; slowT -= ms; dblT -= ms; if (comboT <= 0) combo = 0;
+    comboT -= ms; slowT -= ms; dblT -= ms; ghostT -= ms; dashT -= ms; if (comboT <= 0) combo = 0;
+    if (mouse && (mouse.t -= ms) <= 0) { mouse = null; g.fx.text(g.W / 2, g.H * .2, '🐭 도망갔어요…', { color: '#fff', size: 20 }); }
     if (bonus && (bonus.t -= ms) <= 0) bonus = null;
     acc += ms; let sp = speed(); while (acc > sp && alive) { acc -= sp; move(); sp = speed(); }
   } else deathT = Math.max(0, deathT - dt * .02);
@@ -121,6 +145,12 @@ function draw(t, k) {
     if (!blink) { ctx.fillStyle = D.rgrad(ctx, x, y, 0, cell * .8, [bonus.c + 'aa', bonus.c + '00']); ctx.beginPath(); ctx.arc(x, y, cell * .8, 0, 7); ctx.fill();
       ctx.font = cell * .8 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(bonus.icon, x, y + bob * 2); }
     ctx.strokeStyle = bonus.c; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, cell * .55, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * bonus.t / 7000); ctx.stroke(); }
+  // 쥐
+  if (mouse) { const [x, y] = center(mouse.p, c), blink = mouse.t < 3000 && (t / 120 | 0) % 2; if (!blink) { ctx.font = cell * .85 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🐭', x, y + Math.sin(t / 80) * 2); } }
+  // 상태 표시
+  { const tags = [`Lv.${level}`, ghostT > 0 ? `👻 ${Math.ceil(ghostT / 1000)}` : '', dashT > 0 ? `⚡ ${Math.ceil(dashT / 1000)}` : '', dblT > 0 ? '💎×2' : '', slowT > 0 ? '🐢' : ''].filter(Boolean).join('  '); D.text(ctx, tags, W / 2, Math.max(14, oy - 18), 16, '#fff', { stroke: '#0008' }); }
+  if (ghostT > 0) ctx.globalAlpha = .55 + .2 * Math.sin(t / 80);
+  if (dashT > 0) { ctx.fillStyle = 'rgba(250,204,21,.08)'; ctx.fillRect(ox, oy, cell * N, cell * N); }
   // 뱀: 칸 사이를 부드럽게
   const pts = body.map((b, i) => { const p = prev[i] || b; return [ox + (p[0] + (b[0] - p[0]) * k + .5) * cell, oy + (p[1] + (b[1] - p[1]) * k + .5) * cell]; });
   const flashDead = !alive && (t / 90 | 0) % 2;
@@ -143,6 +173,7 @@ function draw(t, k) {
   }
   // 콤보 막대
   if (combo > 1 && alive) { const w = cell * N * .4 * Math.max(0, comboT / 4200); ctx.fillStyle = 'rgba(0,0,0,.3)'; D.rr(ctx, W / 2 - cell * N * .2, oy + 6, cell * N * .4, 8, 4); ctx.fill(); ctx.fillStyle = '#ffd166'; D.rr(ctx, W / 2 - cell * N * .2, oy + 6, w, 8, 4); ctx.fill(); D.text(ctx, '콤보 ×' + combo, W / 2, oy + 26, 16, '#ffd166', { stroke: '#0008' }); }
+  ctx.globalAlpha = 1;
 }
 Kit.setup({ maps: [
     { id: 'grass', name: '풀밭', icon: '🌿', color: '#22c55e', desc: '기본 맵 · 벽에 닿으면 끝' },
@@ -153,7 +184,7 @@ Kit.setup({ maps: [
     { id: 'volcano', name: '화산섬', icon: '🌋', color: '#ef4444', desc: '돌이 흩어져 있고 빨라요 · 점수 ×2.5', walls: 'volcano', mul: 2.5, spd: 1.25, tiles: ['#44403c', '#3f3a36'], frame: '#7f1d1d', bg: ['#450a0a', '#1c0a00'], rock: ['#f97316', '#7c2d12'] },
   ], game: 'snake', title: '꼬리 늘리기 뱀', emoji: '🐍', unit: '점', countdown: true,
   help: '사과를 먹고 꼬리를 늘려요. 벽이나 내 몸에 부딪히면 끝!',
-  tips: ['화면을 밀거나 방향키로 방향 바꾸기', '빨리 연달아 먹으면 콤보로 점수 최대 5배', '⭐ +5점 · 🐢 잠깐 느리게 · 💎 8초 동안 점수 2배'], missions: [
+  tips: ['화면을 밀거나 방향키로 방향 바꾸기', '빨리 연달아 먹으면 콤보로 점수 최대 5배', '⭐ +5점 · 🐢 잠깐 느리게 · 💎 8초 동안 점수 2배', '👻 유령: 5초 동안 몸·돌·벽 통과 · ⚡ 돌진: 빨라지고 점수 ×3', '🐭 쥐가 나타나면 쫓아가서 잡아요 (+20, 길이 +2)', '사과 8개마다 레벨 업 — 돌이 늘어나요'], missions: [
     { key: '사과', need: 50, sum: true, text: '오늘 사과 50개' },
     { key: '콤보', need: 5, text: '콤보 ×5 만들기' },
     { key: '길이', need: 25, text: '꼬리 길이 25' },
