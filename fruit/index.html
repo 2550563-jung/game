@@ -12,6 +12,7 @@
 #evo{position:absolute;left:0;right:0;bottom:6px;display:flex;justify-content:center;gap:2px;font-size:clamp(14px,4.2vw,20px);pointer-events:none;opacity:.85}
 #evo span.got{filter:drop-shadow(0 0 6px #facc15)}
 #evo span:not(.got){filter:grayscale(1);opacity:.35}
+#tools{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:5}#tools button{font:15px Jua,sans-serif;border:0;border-radius:12px;padding:6px 10px;background:var(--glass);color:inherit;cursor:pointer}#tools button:disabled{opacity:.4}#tools button.on{outline:3px solid #facc15}
 </style>
 </head>
 <body>
@@ -25,15 +26,18 @@ const F = [
   ['🫐', 13, '#6366f1'], ['🍒', 17, '#dc2626'], ['🍓', 22, '#f43f5e'], ['🍋', 28, '#facc15'], ['🍊', 34, '#f97316'],
   ['🍎', 41, '#ef4444'], ['🍐', 49, '#a3e635'], ['🍑', 58, '#fb923c'], ['🍍', 68, '#eab308'], ['🥥', 79, '#a16207'], ['🍉', 92, '#16a34a'],
 ];
-let g, B, cur, nextK, dropX, cool, score, topK, overT, stop, merges, combo, comboT, box, scale, shake;
+let curRb = false, nextRb = false, shakes = 2, hams = 1, hmode = false, nextHam = 500, g, B, cur, nextK, dropX, cool, score, topK, overT, stop, merges, combo, comboT, box, scale, shake;
 function start() {
   g = Kit.canvas('과일 상자');
-  document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="side">다음<b id="nx"></b></div><div id="evo"></div>');
-  B = []; score = 0; topK = 0; overT = 0; merges = 0; combo = 0; comboT = 0; shake = 0; cool = 0;
+  document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="side">다음<b id="nx"></b></div><div id="evo"></div><div id="tools"><button id="tShake"></button><button id="tHam"></button></div>');
+  curRb = nextRb = false; shakes = 2; hams = 1; hmode = false; nextHam = 500; B = []; score = 0; topK = 0; overT = 0; merges = 0; combo = 0; comboT = 0; shake = 0; cool = 0;
   layout(); nextK = rnd(); newCur();
   const mv = e => { if (!Kit.playing) return; dropX = clampX(g.pos(e).x); };
   g.cv.onpointermove = mv; g.cv.onpointerdown = e => { mv(e); };
-  g.cv.onpointerup = e => { mv(e); drop(); };
+  g.cv.onpointerup = e => { if (hmode) { const p = g.pos(e), t = B.find(b => Math.hypot(b.x - p.x, b.y - p.y) < R(b.k)); if (t) { t.dead = true; B = B.filter(b => !b.dead); hams--; hmode = false; Kit.sfx('break'); g.fx.burst(t.x, t.y, { n: 20, color: F[t.k][2], speed: 5 }); tools(); } return; } mv(e); drop(); };
+  document.getElementById('tShake').onclick = () => { if (!shakes || !Kit.playing) return; shakes--; Kit.sfx('whoosh'); g.fx.shake(10); for (const b of B) { b.vx += (Math.random() - .5) * 6 * scale; b.vy -= Math.random() * 5 * scale; } tools(); };
+  document.getElementById('tHam').onclick = () => { if (!hams) return; hmode = !hmode; tools(); };
+  tools();
   Kit.stat('점수', 0); evo();
   stop = Kit.loop(step);
 }
@@ -48,10 +52,11 @@ function layout() {
 const R = k => F[k][1] * scale;
 const rnd = () => Math.random() * 5 | 0;
 const clampX = x => Math.max(box.x + R(cur ? cur : 0) + 2, Math.min(box.x + box.w - R(cur ? cur : 0) - 2, x));
-function newCur() { cur = nextK; nextK = rnd(); document.getElementById('nx').textContent = F[nextK][0]; dropX = clampX(dropX); }
+function tools() { const a = document.getElementById('tShake'), h = document.getElementById('tHam'); a.textContent = `🫨 흔들기 ${shakes}`; a.disabled = !shakes; h.textContent = hmode ? '🔨 과일을 누르세요' : `🔨 망치 ${hams}`; h.disabled = !hams; h.classList.toggle('on', hmode); }
+function newCur() { cur = nextK; curRb = nextRb; nextRb = score > 150 && Math.random() < .06; nextK = rnd(); document.getElementById('nx').textContent = nextRb ? '🌈' : F[nextK][0]; dropX = clampX(dropX); }
 function drop() {
   if (cool > 0 || !Kit.playing || Kit.paused) return;
-  B.push({ k: cur, x: dropX, y: box.y - 10 * scale, vx: (Math.random() - .5) * .2, vy: 0, a: 0, va: 0, born: 0, id: Math.random() });
+  B.push({ k: cur, rb: curRb, x: dropX, y: box.y - 10 * scale, vx: (Math.random() - .5) * .2, vy: 0, a: 0, va: 0, born: 0, id: Math.random() });
   Kit.sfx('whoosh'); cool = 32; newCur();
 }
 function evo() { document.getElementById('evo').innerHTML = F.map((f, i) => `<span class="${i <= topK ? 'got' : ''}">${f[0]}</span>`).join(''); }
@@ -73,7 +78,8 @@ function step(dt) {
       const a = B[i], c = B[j], dx = c.x - a.x, dy = c.y - a.y, rr = R(a.k) + R(c.k), d2 = dx * dx + dy * dy;
       if (d2 >= rr * rr || d2 === 0) continue;
       const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
-      if (a.k === c.k && !a.dead && !c.dead && a.k < F.length - 1) { merge(a, c); continue; }
+      if ((a.rb || c.rb) && !(a.rb && c.rb) && !a.dead && !c.dead) { const o = a.rb ? c : a; if (o.k < F.length - 1) { const tw = { k: o.k, x: (a.rb ? a : c).x, y: (a.rb ? a : c).y, vx: 0, vy: 0 }; (a.rb ? a : c).dead = true; o.dead = true; merge(o, tw); Kit.count('무지개', 1); continue; } }
+      if (a.k === c.k && !a.rb && !c.rb && !a.dead && !c.dead && a.k < F.length - 1) { merge(a, c); continue; }
       if (a.k === c.k && a.k === F.length - 1 && !a.dead && !c.dead) { melon(a, c); continue; }
       const ov = (rr - d), ma = R(a.k) ** 2, mc = R(c.k) ** 2, ta = mc / (ma + mc), tc = ma / (ma + mc);
       a.x -= nx * ov * ta; a.y -= ny * ov * ta; c.x += nx * ov * tc; c.y += ny * ov * tc;
@@ -97,6 +103,7 @@ function merge(a, c) {
   combo++; comboT = 50; merges++;
   const got = Math.round((k * (k + 1) / 2) * (combo > 1 ? combo : 1) * (Kit.map().mul || 1));
   score += got; Kit.stat('점수', score);
+  if (score >= nextHam) { nextHam += 500; hams++; Kit.pop('🔨 망치 +1', innerWidth / 2, innerHeight * .2, '#facc15', 22); tools(); }
   Kit.sfx('pop', k); Kit.count('합치기', 1); Kit.count('최고 과일', k + 1, 'max');
   g.fx.burst(x, y, { n: 8 + k * 2, color: F[k][2], speed: 2 + k * .3 }); g.fx.ring(x, y, { r: R(k) * .6, max: R(k) * 1.6, color: F[k][2] });
   g.fx.text(x, y - R(k), '+' + got + (combo > 1 ? ` x${combo}` : ''), { color: '#fff', size: 18 + k });
@@ -127,17 +134,18 @@ function draw() {
   // 떨어질 자리 안내
   if (cool <= 0) {
     c.strokeStyle = dk ? '#ffffff22' : '#00000014'; c.lineWidth = 2; c.beginPath(); c.moveTo(dropX, box.y); c.lineTo(dropX, box.y + box.h); c.stroke();
-    fruit(c, cur, dropX, box.y - 14 * scale - R(cur) * .3, 0, 1);
+    fruit(c, cur, dropX, box.y - 14 * scale - R(cur) * .3, 0, 1, curRb);
   }
-  for (const b of B) { if (b.pop) b.pop = Math.max(0, b.pop - .08); fruit(c, b.k, b.x, b.y, b.a, 1 + (b.pop || 0) * .25); }
+  for (const b of B) { if (b.pop) b.pop = Math.max(0, b.pop - .08); fruit(c, b.k, b.x, b.y, b.a, 1 + (b.pop || 0) * .25, b.rb); }
   if (warn) { c.fillStyle = '#ef4444'; c.font = '20px Jua'; c.textAlign = 'center'; c.fillText(`넘쳐요! ${Math.max(0, (120 - overT) / 60).toFixed(1)}초`, g.W / 2, box.line - 8); }
 }
-function fruit(c, k, x, y, a, s) {
+function fruit(c, k, x, y, a, s, rb) {
   const r = R(k) * s;
   c.save(); c.translate(x, y); c.rotate(a);
   const gr = c.createRadialGradient(-r * .35, -r * .35, r * .1, 0, 0, r); gr.addColorStop(0, '#ffffffcc'); gr.addColorStop(.35, F[k][2]); gr.addColorStop(1, F[k][2]);
   c.fillStyle = gr; c.globalAlpha = .9; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill(); c.globalAlpha = 1;
-  c.fillStyle = '#000'; c.font = `${r * 1.45}px serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(F[k][0], 0, r * .08);
+  c.fillStyle = '#000'; c.font = `${r * 1.45}px serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(rb ? '🌈' : F[k][0], 0, r * .08);
+  if (rb) { c.strokeStyle = `hsl(${performance.now() / 5 % 360} 90% 60%)`; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); }
   c.restore();
 }
 Kit.setup({ maps: [
@@ -146,7 +154,7 @@ Kit.setup({ maps: [
     { id: 'heavy', name: '무거운 행성', icon: '🪐', color: '#f97316', desc: '빨리 떨어지고 튀어요 · ×1.3', gK: 1.6, mul: 1.3 },
   ], game: 'fruit', title: '과일 합치기', emoji: '🍉', unit: '점', countdown: false,
   help: '과일을 상자에 떨어뜨려요. 같은 과일 두 개가 닿으면 더 큰 과일로 합쳐져요! 블루베리부터 수박까지 키워 보세요. 과일이 점선 위로 2초 넘게 넘치면 끝.',
-  tips: ['화면을 누른 채 움직이고, 손을 떼면 떨어져요 (키보드 ← → 와 스페이스)', '큰 과일은 한쪽 구석에 모아 두면 좋아요', '연달아 합치면 콤보 점수!', '수박 두 개가 만나면 펑! +200'],
+  tips: ['🌈 무지개 과일은 어떤 과일과 닿아도 그 과일을 한 단계 키워요', '🫨 흔들기 2번 · 🔨 망치는 500점마다 하나 (과일 하나 없애기)', '화면을 누른 채 움직이고, 손을 떼면 떨어져요 (키보드 ← → 와 스페이스)', '큰 과일은 한쪽 구석에 모아 두면 좋아요', '연달아 합치면 콤보 점수!', '수박 두 개가 만나면 펑! +200'],
   missions: [
     { key: '합치기', need: 40, sum: true, text: '오늘 과일 40번 합치기' },
     { key: '최고 과일', need: 8, text: '🍑 복숭아 만들기' },
