@@ -15,33 +15,40 @@
 <script>
 const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7'];
 const { vgrad, rgrad, text } = Kit.draw;
-let M, g, balloons, score, lives, combo, lastColor, time, nextAt, alive, clouds, slow, best, popped;
+let want = null, wantT = 0, blimpAt = 30, blimps = 0, down = false, M, g, balloons, score, lives, combo, lastColor, time, nextAt, alive, clouds, slow, best, popped;
 function start() {
   M = Object.assign({ spd: 1, mul: 1, bombK: 1, wind: 0 }, Kit.map());
   g = Kit.canvas('풍선 터뜨리기 화면');
-  balloons = []; score = 0; lives = 3; combo = 0; best = 0; popped = 0; lastColor = null; alive = true; time = 0; nextAt = 0; slow = 0;
+  want = null; wantT = 0; blimpAt = 30; blimps = 0; down = false; balloons = []; score = 0; lives = 3; combo = 0; best = 0; popped = 0; lastColor = null; alive = true; time = 0; nextAt = 0; slow = 0;
   clouds = Array.from({ length: 6 }, () => ({ x: Math.random() * g.W, y: Math.random() * g.H * .8, s: .5 + Math.random(), v: .1 + Math.random() * .25 }));
   if (Kit.boost('plus')) lives = 4; Kit.stat('점수', 0); hearts();
-  g.cv.onpointerdown = tap;
+  g.cv.onpointerdown = e => { down = true; tap(e); };
+  g.cv.onpointermove = e => { if (down) tap(e, true); };
+  g.cv.onpointerup = g.cv.onpointercancel = g.cv.onpointerleave = () => down = false;
   Kit.loop(step);
 }
 const hearts = () => Kit.stat('목숨', '❤️'.repeat(Math.max(0, lives)) + '🤍'.repeat(Math.max(0, 3 - lives)));
 function spawn() {
   const lv = time, W = g.W, VH = g.H, r = Math.max(26, Math.min(W, VH) * .072) * (.85 + Math.random() * .3);
   const k = Math.random();
-  const type = lv > 8 / M.bombK && k < .13 * M.bombK ? 'bomb' : k < .17 ? 'gold' : k < .2 ? 'ice' : (k < .22 && lives < 3) ? 'heart' : 'n';
+  const type = lv > 8 / M.bombK && k < .13 * M.bombK ? 'bomb' : k < .17 ? 'gold' : k < .2 ? 'ice' : (k < .22 && lives < 3) ? 'heart' : lv > 12 && k < .3 ? 'tough' : lv > 6 && k < .38 ? 'split' : 'n';
   balloons.push({ x: r + Math.random() * (W - r * 2), y: VH + r * 1.2, r, type, t: 0,
-    color: type === 'bomb' ? '#27272a' : type === 'gold' ? '#facc15' : type === 'ice' ? '#7dd3fc' : type === 'heart' ? '#fb7185' : Kit.pick(COLORS),
+    hp: type === 'tough' ? 2 : 1, color: type === 'bomb' ? '#27272a' : type === 'gold' ? '#facc15' : type === 'ice' ? '#7dd3fc' : type === 'heart' ? '#fb7185' : Kit.pick(COLORS),
     v: (1.1 + Math.random() * .8 + lv * .03) * (VH / 700) * M.spd, wob: Math.random() * 6 });
   nextAt = time + Math.max(.26, .9 - lv * .012) * (.6 + Math.random() * .7);
 }
-function tap(e) {
+function tap(e, swipe) {
   if (!alive || !Kit.playing || Kit.paused) return;
   const { x, y } = g.pos(e);
   for (let i = balloons.length - 1; i >= 0; i--) {
     const b = balloons[i];
-    if ((x - b.x) ** 2 + (y - b.y) ** 2 > (b.r * 1.2) ** 2) continue;
+    if ((x - b.x) ** 2 + (y - b.y) ** 2 > (b.r * (swipe ? 1 : 1.2)) ** 2) continue;
+    if (swipe && b.type === 'bomb') continue;
+    if (b.cool && performance.now() < b.cool) return;
+    if (b.hp > 1) { b.hp--; b.cool = performance.now() + 160; Kit.sfx('clang'); g.fx.burst(x, y, { n: 8, color: '#cbd5e1', speed: 3 }); if (b.type === 'blimp') { score += 2; Kit.stat('점수', score); g.fx.text(b.x, b.y - b.r, '+2', { color: '#fff', size: 18 }); } return; }
     balloons.splice(i, 1); burst(b);
+    if (b.type === 'blimp') { blimps++; Kit.count('비행선', 1); const gain = Math.round(30 * M.mul); score += gain; Kit.stat('점수', score); Kit.sfx('win'); g.fx.shake(10); g.fx.text(b.x, b.y, `🎈 비행선 격추! +${gain}`, { color: '#facc15', size: 28 }); for (let k = 0; k < 8; k++) g.fx.burst(b.x + (Math.random() - .5) * b.r * 2, b.y + (Math.random() - .5) * b.r, { n: 10, color: Kit.pick(COLORS), speed: 6 }); return; }
+    if (b.type === 'split') { for (let k = -1; k <= 1; k++) balloons.push({ x: b.x + k * b.r * .8, y: b.y, r: b.r * .55, type: 'n', t: 0, hp: 1, color: b.color, v: b.v * 1.25, wob: Math.random() * 6, cool: performance.now() + 120 }); Kit.sfx('pop'); g.fx.text(b.x, b.y - b.r, '셋으로!', { color: '#fff', size: 18 }); }
     if (b.type === 'bomb') {
       Kit.sfx('boom'); Kit.vibrate(150); g.fx.shake(14); g.fx.flash('#ef4444', .4);
       g.fx.text(b.x, b.y, '펑! 목숨 −1', { color: '#ef4444', size: 26 }); combo = 0; lastColor = null; hurt(); return;
@@ -58,13 +65,13 @@ function tap(e) {
     if (b.type === 'ice') { slow = 5; Kit.sfx('splash'); g.fx.text(b.x, b.y, '❄️ 느려져요!', { color: '#7dd3fc', size: 24 }); return; }
     if (b.type === 'heart') { lives = Math.min(3, lives + 1); hearts(); Kit.sfx('levelup'); g.fx.text(b.x, b.y, '❤️ +1', { color: '#fb7185', size: 26 }); return; }
     combo = b.color === lastColor ? combo + 1 : 1; lastColor = b.color; best = Math.max(best, combo); Kit.count('터뜨림', 1); Kit.count('콤보', combo, 'max');
-    const gain = Math.round(combo * M.mul); score += gain; Kit.stat('점수', score);
+    const hitWant = b.color === want, gain = Math.round(combo * M.mul * (hitWant ? 2 : 1)); score += gain; Kit.stat('점수', score);
     Kit.sfx(combo >= 3 ? 'combo' : 'pop', { n: combo });
-    g.fx.text(b.x, b.y - 10, '+' + gain + (combo > 1 ? ` ×${combo}` : ''), { color: combo > 2 ? '#facc15' : '#fff', size: 20 + Math.min(combo, 8) * 2 });
+    g.fx.text(b.x, b.y - 10, '+' + gain + (combo > 1 ? ` ×${combo}` : '') + (hitWant ? ' 🎯' : ''), { color: combo > 2 ? '#facc15' : '#fff', size: 20 + Math.min(combo, 8) * 2 });
     if (combo % 5 === 0) { g.fx.ring(b.x, b.y, { color: b.color, max: 120 }); Kit.sfx('levelup'); }
     return;
   }
-  combo = 0; lastColor = null; Kit.sfx('tap');
+  if (!swipe) { combo = 0; lastColor = null; Kit.sfx('tap'); }
 }
 function burst(b) {
   g.fx.burst(b.x, b.y, { n: 18, color: [b.color, '#fff'], speed: 5, shape: 'square', size: 4 });
@@ -73,7 +80,7 @@ function burst(b) {
 function hurt() {
   if (!alive) return;
   lives--; hearts(); g.fx.flash('#ef4444', .25);
-  if (lives <= 0) { alive = false; Kit.sfx('lose'); Kit.wait(700, () => Kit.over(score, `풍선 ${popped}개를 터뜨렸어요`, { stats: [['최고 콤보', best], ['버틴 시간', Math.floor(time) + '초']] })); }
+  if (lives <= 0) { alive = false; Kit.sfx('lose'); Kit.wait(700, () => Kit.over(score, `풍선 ${popped}개를 터뜨렸어요`, { stats: [['최고 콤보', best], ['비행선', blimps + '대'], ['버틴 시간', Math.floor(time) + '초']] })); }
 }
 function drawBalloon(c, b) {
   const sx = b.r * .85, sy = b.r, tt = performance.now() / 300;
@@ -83,7 +90,10 @@ function drawBalloon(c, b) {
   c.fillStyle = rgrad(c, b.x - sx * .35, b.y - sy * .4, sx * .1, sx * 1.3, ['#ffffffaa', b.color, b.color, '#0005']);
   c.beginPath(); c.ellipse(b.x, b.y, sx, sy, 0, 0, 7); c.fill();
   c.fillStyle = '#ffffffb0'; c.beginPath(); c.ellipse(b.x - sx * .38, b.y - sy * .42, sx * .14, sy * .24, -.5, 0, 7); c.fill();
-  const icon = { bomb: '💣', gold: '⭐', ice: '❄️', heart: '❤️' }[b.type];
+  if (b.type === 'tough' && b.hp > 1) { c.strokeStyle = '#e2e8f0'; c.lineWidth = 4; c.setLineDash([6, 4]); c.beginPath(); c.ellipse(b.x, b.y, sx + 2, sy + 2, 0, 0, 7); c.stroke(); c.setLineDash([]); }
+  if (b.type === 'split') { c.fillStyle = '#fff9'; for (let k = -1; k <= 1; k++) { c.beginPath(); c.arc(b.x + k * sx * .45, b.y + sy * .2, sx * .14, 0, 7); c.fill(); } }
+  if (b.type === 'blimp') { c.fillStyle = '#0006'; c.fillRect(b.x - sx * .5, b.y + sy * .9, sx, sy * .25); c.fillStyle = '#ef4444'; c.fillRect(b.x - sx * .8, b.y - sy - 16, sx * 1.6, 8); c.fillStyle = '#22c55e'; c.fillRect(b.x - sx * .8, b.y - sy - 16, sx * 1.6 * b.hp / 14, 8); }
+  const icon = { bomb: '💣', gold: '⭐', ice: '❄️', heart: '❤️', tough: b.hp > 1 ? '🛡️' : '', blimp: '👑' }[b.type];
   if (icon) { c.font = b.r * .8 + 'px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000'; c.fillText(icon, b.x, b.y + 2); }
   if (b.type === 'gold') { c.strokeStyle = `rgba(255,255,255,${.5 + .5 * Math.sin(tt * 3)})`; c.lineWidth = 3; c.beginPath(); c.ellipse(b.x, b.y, sx + 4, sy + 4, 0, 0, 7); c.stroke(); }
 }
@@ -92,9 +102,11 @@ function step(dt) {
   if (alive && dt) {
     time += dt / 60; if (slow > 0) slow -= dt / 60;
     if (time >= nextAt) spawn();
+    if (time >= wantT) { wantT = time + 12; want = Kit.pick(COLORS); }
+    if (time >= blimpAt) { blimpAt += 30; const r = Math.min(W, H) * .17; balloons.push({ x: W / 2, y: H + r, r, type: 'blimp', hp: 14, t: 0, color: '#f472b6', v: .55 * (H / 700), wob: 0 }); Kit.sfx('power'); g.fx.text(W / 2, H * .4, '👑 대왕 비행선! 마구 눌러요', { color: '#f472b6', size: 26 }); }
     const sp = slow > 0 ? .4 : 1;
     for (const b of balloons) { b.y -= b.v * dt * sp; b.wob += .05 * dt; b.x += Math.sin(b.wob) * .4 * dt; }
-    for (const b of balloons) if (b.y < -b.r * 1.2 && b.type === 'n') { combo = 0; lastColor = null; Kit.sfx('bad'); hurt(); }
+    for (const b of balloons) if (b.y < -b.r * 1.2 && ['n', 'split', 'tough', 'blimp'].includes(b.type)) { combo = 0; lastColor = null; Kit.sfx('bad'); hurt(); }
     balloons = balloons.filter(b => b.y >= -b.r * 1.2);
   }
   ctx.fillStyle = vgrad(ctx, 0, H, dark || M.night ? ['#0b0620', '#312e81'] : slow > 0 ? ['#a5f3fc', '#ecfeff'] : M.sky || ['#7dd3fc', '#e0f2fe', '#fef3c7']); ctx.fillRect(0, 0, W, H);
@@ -106,6 +118,7 @@ function step(dt) {
   ctx.fillStyle = dark || M.night ? '#1e1b4b' : M.hill || '#86efac'; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 10) ctx.lineTo(x, H - 26 - Math.sin(x / 60) * 8); ctx.lineTo(W, H); ctx.fill();
   balloons.forEach(b => drawBalloon(ctx, b));
   if (combo > 1 && lastColor) { text(ctx, `${combo} 콤보`, W / 2, 30, 22, lastColor, { stroke: '#fff', lw: 5 }); }
+  if (want && alive) { ctx.fillStyle = want; ctx.beginPath(); ctx.arc(28, H - 60, 14, 0, 7); ctx.fill(); text(ctx, '🎯 이 색 ×2', 50, H - 60, 15, '#fff', { stroke: '#0008', align: 'left' }); }
   if (slow > 0) text(ctx, `❄️ ${slow.toFixed(1)}초`, W - 50, 30, 18, '#0369a1', { stroke: '#fff' });
 }
 Kit.setup({ maps: [
@@ -116,7 +129,7 @@ Kit.setup({ maps: [
     { id: 'storm', name: '천둥 하늘', icon: '⛈️', color: '#475569', desc: '빠르고 흔들리고 폭탄까지 · ×2.4', sky: ['#475569', '#94a3b8'], hill: '#334155', spd: 1.3, wind: 1.1, bombK: 1.4, mul: 2.4 },
   ], game: 'balloon', title: '풍선 터뜨리기', emoji: '🎈', unit: '점', countdown: true,
   help: '올라가는 풍선을 눌러 터뜨려요. 같은 색을 이어서 터뜨리면 콤보 점수! 풍선을 3개 놓치거나 💣를 누르면 끝나요.',
-  tips: ['⭐ 금색 풍선: 가장 많은 색 풍선을 한꺼번에 펑!', '❄️ 얼음 풍선: 5초 동안 느려져요', '❤️ 하트 풍선: 목숨 +1', '허공을 누르면 콤보가 끊겨요'],
+  tips: ['손가락으로 쓸면 지나간 풍선이 모두 터져요 (폭탄은 쓸어도 안 터져요)', '🎯 왼쪽 아래 색 풍선은 점수 ×2 (12초마다 바뀌어요)', '30초마다 👑 대왕 비행선: 14번 눌러 격추 +30', '🛡️ 단단한 풍선은 두 번 · 점 세 개 풍선은 셋으로 갈라져요', '⭐ 금색 풍선: 가장 많은 색 풍선을 한꺼번에 펑!', '❄️ 얼음 풍선: 5초 동안 느려져요', '❤️ 하트 풍선: 목숨 +1', '허공을 누르면 콤보가 끊겨요'],
   missions: [
     { key: '터뜨림', need: 120, sum: true, text: '오늘 풍선 120개 터뜨리기' },
     { key: '콤보', need: 8, text: '같은 색 8콤보' },
