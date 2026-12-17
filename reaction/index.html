@@ -42,9 +42,11 @@ const KINDS = {
   target: { name: '🎯 나타나는 과녁 누르기' },
   color: { name: '🎨 말한 색 과녁만 누르기' },
   sound: { name: '🔊 삐 소리가 나면 누르기' },
+  arrow: { name: '↔️ 화살표 쪽 누르기 (글자는 무시!)' },
+  chase: { name: '🎯🎯🎯 과녁 3개 연속' },
 };
 const COLS = [['빨강', '#ef4444'], ['파랑', '#3b82f6'], ['초록', '#22c55e'], ['보라', '#a855f7']];
-let pad, state, times, goAt, cancel, plan, round, kind, penalty, want;
+let dirW = 1, chaseN = 0, pad, state, times, goAt, cancel, plan, round, kind, penalty, want;
 const grade = ms => ms < 180 ? ['🚀', '번개급!'] : ms < 230 ? ['⚡', '아주 빨라요'] : ms < 290 ? ['😎', '빨라요'] : ms < 360 ? ['🙂', '보통'] : ['🐢', '조금 느려요'];
 function start() {
   document.getElementById('stage').innerHTML = '<button id="pad"></button>';
@@ -52,12 +54,12 @@ function start() {
   pad.onpointerdown = press;
   times = []; round = 0; penalty = Kit.boost('plus') ? -1 : 0;
   // 7라운드: 기본 2 + 나머지에서 섞기
-  plan = ['basic', ...Kit.shuffle(['fake', 'target', 'color', 'sound', 'target', 'fake'])].slice(0, 6);
+  plan = ['basic', ...Kit.shuffle(['fake', 'target', 'color', 'sound', 'arrow', 'chase', 'fake'])].slice(0, 6);
   plan.splice(Math.random() * 3 + 2 | 0, 0, 'basic');
   Kit.stat('라운드', `1/${plan.length}`);
   intro();
 }
-addEventListener('keydown', e => { if ((e.code === 'Space' || e.key === 'Enter') && pad && pad.isConnected && Kit.playing) { e.preventDefault(); press(e); } });
+addEventListener('keydown', e => { if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && pad && pad.isConnected && Kit.playing && state === 'go' && kind === 'arrow') { e.preventDefault(); press({ side: e.key === 'ArrowLeft' ? -1 : 1 }); return; } if ((e.code === 'Space' || e.key === 'Enter') && pad && pad.isConnected && Kit.playing) { e.preventDefault(); press(e); } });
 function dots() { const best = times.length ? Math.min(...times) : 0; return `<div id="dots">${plan.map((k, i) => `<span class="${i === round && state !== 'done' ? 'cur' : times[i] === best && best ? 'best' : ''}">${times[i] ? times[i] + 'ms' : (i + 1) + '회'}</span>`).join('')}</div>`; }
 function draw(cls, ic, big, small, extra) {
   pad.className = cls;
@@ -66,14 +68,14 @@ function draw(cls, ic, big, small, extra) {
 function intro() {
   kind = plan[round]; state = 'intro';
   Kit.stat('라운드', `${round + 1}/${plan.length}`);
-  const how = { basic: '빨간 화면에서 기다리다 초록이 되면!', fake: '노란 화면이 나와도 참아요', target: '어딘가에 과녁이 튀어나와요', color: '말한 색 과녁만 눌러요', sound: '화면은 그대로, 소리만 들어요' }[kind];
+  const how = { basic: '빨간 화면에서 기다리다 초록이 되면!', fake: '노란 화면이 나와도 참아요', target: '어딘가에 과녁이 튀어나와요', color: '말한 색 과녁만 눌러요', sound: '화면은 그대로, 소리만 들어요', arrow: '화살표가 가리키는 쪽 화면을 눌러요 (←→ 키)', chase: '과녁 3개가 연달아 나와요. 평균 시간!' }[kind];
   draw('info', '👆', `${round + 1}라운드`, how + '<br>눌러서 시작');
 }
 function next() {
   state = 'wait'; cancel && cancel();
   const delay = 1400 + Math.random() * 2400;
   if (kind === 'sound') draw('dark', '👂', '귀를 기울여요…', '삐 소리가 나면 누르세요');
-  else draw('wait', '✋', '기다려요…', kind === 'fake' ? '노랑은 속임수!' : kind === 'target' || kind === 'color' ? '과녁을 기다려요' : '초록색이 되면 바로!');
+  else draw('wait', '✋', '기다려요…', kind === 'fake' ? '노랑은 속임수!' : kind === 'target' || kind === 'color' || kind === 'chase' ? '과녁을 기다려요' : kind === 'arrow' ? '화살표를 기다려요' : '초록색이 되면 바로!');
   if (kind === 'fake') { const n = 1 + (Math.random() * 2 | 0); for (let k = 0; k < n; k++) Kit.wait(delay * (k + 1) / (n + 1.5), () => { if (state !== 'wait') return; pad.className = 'fake'; pad.querySelector('.ic').textContent = '🟡'; Kit.sfx('tick'); Kit.wait(380, () => { if (state === 'wait') { pad.className = 'wait'; pad.querySelector('.ic').textContent = '✋'; } }); }); }
   if (kind === 'color') {
     // 가짜 색 과녁이 먼저 몇 번 나옴
@@ -85,6 +87,8 @@ function next() {
     state = 'go'; goAt = performance.now();
     if (kind === 'basic' || kind === 'fake') { draw('go', '👆', '지금!', ''); Kit.sfx('go'); }
     else if (kind === 'sound') { Kit.tone(1320, 120, 'square', .35); }
+    else if (kind === 'arrow') { dirW = Math.random() < .5 ? -1 : 1; const word = Math.random() < .6 ? (dirW < 0 ? '오른쪽' : '왼쪽') : (dirW < 0 ? '왼쪽' : '오른쪽'); draw('go', dirW < 0 ? '⬅️' : '➡️', word, '화살표 쪽을 눌러요!'); Kit.sfx('go'); }
+    else if (kind === 'chase') { chaseN = 0; target(['', '#f43f5e'], false); }
     else target(kind === 'color' ? want : ['', '#f43f5e'], false);
   });
 }
@@ -93,7 +97,7 @@ function target(col, decoy) {
   const t = document.createElement('div'); t.className = 'tgt' + (decoy ? ' no' : '');
   t.style.left = 15 + Math.random() * 70 + '%'; t.style.top = 22 + Math.random() * 56 + '%'; t.style.background = col[1];
   t.textContent = decoy ? '' : '🎯';
-  if (decoy) { t.dataset.decoy = 1; Kit.wait(500, () => t.remove()); } else goAt = performance.now();
+  if (decoy) { t.dataset.decoy = 1; Kit.wait(500, () => t.remove()); } else if (!(kind === 'chase' && chaseN > 0)) goAt = performance.now();
   pad.append(t); Kit.sfx(decoy ? 'tick' : 'pop');
 }
 function press(e) {
@@ -102,14 +106,16 @@ function press(e) {
   if (state === 'early' || state === 'shown') { Kit.sfx('tap'); return state === 'early' ? next() : intro(); }
   if (state === 'done') return;
   const hit = e.target && e.target.closest ? e.target.closest('.tgt') : null;
+  if (state === 'go' && kind === 'arrow') { const side = e.side || (e.clientX < pad.getBoundingClientRect().left + pad.clientWidth / 2 ? -1 : 1); if (side !== dirW) { Kit.sfx('error'); Kit.vibrate(60); penalty++; Kit.pop('반대쪽! 실수 +1', innerWidth / 2, innerHeight * .4, '#f87171', 24); return; } }
   if (state === 'wait') {
     cancel && cancel(); state = 'early'; Kit.sfx('error'); Kit.vibrate(100); penalty++;
     pad.querySelectorAll('.tgt').forEach(t => t.remove());
     return draw('early', '😅', '너무 빨라요!', '이번 라운드를 다시 해요 (실수 +1)');
   }
   if (state === 'go') {
-    if ((kind === 'target' || kind === 'color') && !hit) { Kit.sfx('error'); penalty++; Kit.pop('빗나감!', e.clientX, e.clientY, '#fff'); return; }
-    const ms = Math.round(performance.now() - goAt);
+    if (kind === 'chase' && hit) { chaseN++; if (chaseN < 3) { Kit.sfx('hit'); target(['', ['#f43f5e', '#fb923c', '#facc15'][chaseN]], false); return; } }
+    if ((kind === 'target' || kind === 'color' || kind === 'chase') && !hit) { Kit.sfx('error'); penalty++; Kit.pop('빗나감!', e.clientX, e.clientY, '#fff'); return; }
+    const ms = Math.round((performance.now() - goAt) / (kind === 'chase' ? 3 : 1));
     times[round] = ms; Kit.count('라운드', 1); if (ms < 250) Kit.count('빠른 반응', 1);
     Kit.count('최고 반응', 1000 - ms, 'max');
     const [ic, word] = grade(ms);
@@ -132,7 +138,7 @@ function press(e) {
 }
 Kit.setup({ game: 'reaction', title: '반응속도 측정기', emoji: '⚡', unit: 'ms', lowBetter: true, pausable: false, bgm: false,
   help: '7가지로 섞인 라운드에서 신호에 맞춰 빠르게 누르세요. 평균 시간이 기록이고, 작을수록 좋아요.',
-  tips: ['라운드: 초록 신호 · 노란 속임수 · 과녁 · 색 고르기 · 소리', '먼저 누르거나 빗나가면 실수 1번에 +20ms', '스페이스·엔터로도 누를 수 있어요 (과녁은 터치/클릭)', '200ms 안쪽이면 아주 빠른 편'],
+  tips: ['라운드: 초록 신호 · 노란 속임수 · 과녁 · 색 고르기 · 소리 · 화살표 · 연속 과녁', '↔️ 화살표 라운드는 글자가 반대로 쓰여 있을 때가 많아요. 화살표만 보세요!', '먼저 누르거나 빗나가면 실수 1번에 +20ms', '스페이스·엔터로도 누를 수 있어요 (과녁은 터치/클릭)', '200ms 안쪽이면 아주 빠른 편'],
   missions: [
     { key: '빠른 반응', need: 5, sum: true, text: '250ms 안쪽 반응 5번 (오늘 합계)' },
     { key: '실수 없이', need: 1, text: '실수 없이 한 판 끝내기' },
