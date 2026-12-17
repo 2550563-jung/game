@@ -13,6 +13,10 @@
 #time.low i{background:linear-gradient(90deg,#f97316,#ef4444)}
 #card{position:relative;padding:14px;border-radius:22px;background:var(--card);box-shadow:0 10px 28px #0002;perspective:800px}
 #flag{display:block;width:min(76vw,300px);aspect-ratio:3/2;object-fit:contain;border-radius:8px;box-shadow:0 4px 14px #0003;background:#f1f5f9;transform-origin:left center}
+#zoomb{width:min(76vw,300px);aspect-ratio:3/2;overflow:hidden;border-radius:8px}#zoomb.z #flag{transform:scale(var(--z,2.8));transform-origin:var(--ox) var(--oy);animation:none}
+#nm{display:none;width:min(76vw,300px);aspect-ratio:3/2;place-items:center;font:clamp(26px,8vw,40px) Jua,sans-serif;text-align:center}#card.rev #nm{display:grid}#card.rev #zoomb{display:none}
+#opts .fl{padding:4px;background:#fff}#opts .fl img{width:100%;aspect-ratio:3/2;object-fit:contain;display:block;pointer-events:none}
+#mode{font-size:15px;min-height:20px;opacity:.8}
 #flag.in{animation:kwave .5s ease-out}
 @keyframes kwave{from{transform:rotateY(70deg);opacity:0}}
 #pole{position:absolute;left:4px;top:6px;bottom:6px;width:5px;border-radius:3px;background:linear-gradient(90deg,#94a3b8,#e2e8f0,#94a3b8)}
@@ -41,12 +45,12 @@ const C = { kr: '대한민국', kp: '북한', jp: '일본', cn: '중국', tw: '�
 const LOOK = [['id', 'pl', 'sg', 'jp'], ['ie', 'it', 'mx', 'ng'], ['nl', 'ru', 'fr', 'cz'], ['se', 'no', 'fi', 'dk', 'is'], ['au', 'nz', 'gb'], ['ro', 'td'], ['co', 'ua', 'se'], ['at', 'pe', 'ca', 'dk'], ['ar', 'gr', 'il', 'fi'], ['cn', 'vn', 'tr', 'ma'], ['in', 'ie', 'ne'], ['th', 'cr', 'cu'], ['us', 'my', 'cl', 'cu']];
 const ALLK = Object.keys(C), LEN = 60; let KEYS = ALLK;
 const REG = { asia: 'kr kp jp cn tw mn vn th ph id my sg in pk np sa ae tr il ir', europe: 'gb ie fr de it es pt nl be ch at se no fi dk is pl cz hu gr ua ru', america: 'us ca mx br ar cl co pe cu jm', world2: 'eg za ng ke gh ma et au nz sa ae tr il ir in pk np' };
-let ans, score, streak, best, left, alive, lock, asked, lowTick, wrongs;
+let qm = 'n', ans, score, streak, best, left, alive, lock, asked, lowTick, wrongs;
 const $ = id => document.getElementById(id);
 const img = k => `https://flagcdn.com/w320/${k}.png`;
 function start() {
   const R = Kit.map().reg; KEYS = R ? REG[R].split(' ').filter(k => C[k]) : ALLK;
-  $('stage').innerHTML = '<div id="q"><div id="time"><i></i></div><div id="card"><div id="pole"></div><img id="flag" alt="어느 나라 국기일까요?"><div id="streak"></div></div><div id="opts"></div><div id="say"></div></div>';
+  $('stage').innerHTML = '<div id="q"><div id="time"><i></i></div><div id="card"><div id="pole"></div><div id="zoomb"><img id="flag" alt="어느 나라 국기일까요?"></div><div id="nm"></div><div id="streak"></div></div><div id="mode"></div><div id="opts"></div><div id="say"></div></div>';
   score = 0; streak = 0; best = 0; alive = true; asked = new Set(); left = LEN + (Kit.boost('plus') ? 10 : 0); lowTick = 99; wrongs = [];
   Kit.stat('정답', 0);
   next();
@@ -70,8 +74,12 @@ function next() {
   const fam = LOOK.find(f => f.includes(ans));
   if (fam && score >= 3) Kit.shuffle(fam.filter(k => C[k] && k !== ans)).slice(0, 2).forEach(k => opts.add(k));   // 3문제부터는 비슷한 국기가 보기로
   while (opts.size < 4) opts.add(Kit.pick(KEYS));
+  const r = score >= 4 ? Math.random() : 1; qm = r < .22 ? 'rev' : r < .42 ? 'zoom' : 'n';
+  $('card').classList.toggle('rev', qm === 'rev'); $('zoomb').classList.toggle('z', qm === 'zoom');
+  $('zoomb').style.setProperty('--ox', Kit.pick(['10%', '50%', '90%'])); $('zoomb').style.setProperty('--oy', Kit.pick(['15%', '50%', '85%']));
+  $('nm').textContent = C[ans]; $('mode').textContent = qm === 'rev' ? '🔄 이 나라의 국기는?' : qm === 'zoom' ? '🔍 확대된 일부만 보여요! 맞히면 2점' : '';
   const f = $('flag'); f.classList.remove('in'); f.src = img(ans); void f.offsetWidth; f.classList.add('in');
-  $('opts').innerHTML = Kit.shuffle([...opts]).map(k => `<button class="kit-btn" data-k="${k}">${C[k]}</button>`).join('');
+  $('opts').innerHTML = Kit.shuffle([...opts]).map(k => qm === 'rev' ? `<button class="kit-btn fl" data-k="${k}" aria-label="${C[k]}"><img src="${img(k)}" alt=""></button>` : `<button class="kit-btn" data-k="${k}">${C[k]}</button>`).join('');
   $('opts').querySelectorAll('button').forEach(b => b.onclick = () => pick(b));
   new Image().src = img(Kit.pick(KEYS));
 }
@@ -80,14 +88,14 @@ function pick(b) {
   const ok = b.dataset.k === ans;
   $('opts').querySelectorAll('button').forEach(x => x !== b && x.dataset.k !== ans && x.classList.add('dim'));
   if (ok) {
-    streak++; best = Math.max(best, streak); score++; Kit.stat('정답', score); Kit.count('정답', 1); Kit.count('연속', streak, 'max'); if (LOOK.some(f => f.includes(ans))) Kit.count('헷갈리는', 1); b.classList.add('right');
+    streak++; best = Math.max(best, streak); score += qm === 'zoom' ? 2 : 1; if (qm === 'zoom') { $('zoomb').classList.remove('z'); Kit.count('확대', 1); } Kit.stat('정답', score); Kit.count('정답', 1); Kit.count('연속', streak, 'max'); if (LOOK.some(f => f.includes(ans))) Kit.count('헷갈리는', 1); b.classList.add('right');
     const bonus = streak % 5 === 0 ? 5 : 1; left += bonus;
     Kit.sfx(streak % 5 === 0 ? 'levelup' : streak >= 3 ? 'combo' : 'good', { n: streak });
     const r = b.getBoundingClientRect(); Kit.pop(`+${bonus}초`, r.left + r.width / 2, r.top, '#16a34a', 22);
     if (streak % 5 === 0) Kit.confetti(30);
-    say(streak % 5 === 0 ? `🔥 ${streak}연속 정답! +5초` : '⭕ 정답!', '#16a34a');
+    say(streak % 5 === 0 ? `🔥 ${streak}연속 정답! +5초` : qm === 'zoom' ? `⭕ ${C[ans]}! +2점` : '⭕ 정답!', '#16a34a');
   } else {
-    streak = 0; b.classList.add('wrong'); left -= 3; Kit.sfx('bad'); Kit.vibrate(80); wrongs.push(C[ans]);
+    streak = 0; $('zoomb').classList.remove('z'); $('card').classList.remove('rev'); b.classList.add('wrong'); left -= 3; Kit.sfx('bad'); Kit.vibrate(80); wrongs.push(C[ans]);
     $('opts').querySelector(`[data-k="${ans}"]`).classList.add('right');
     say(`❌ ${C[ans]}였어요 (−3초)`, '#ef4444');
   }
@@ -103,7 +111,7 @@ Kit.setup({ maps: [
     { id: 'world2', name: '아프리카·오세아니아·중동', icon: '🐘', color: '#f59e0b', desc: '아프리카·오세아니아와 서·남아시아', reg: 'world2', lv: 4 },
   ], game: 'flags', title: '국기 퀴즈', emoji: '🏳️', unit: '개',
   help: '국기를 보고 어느 나라인지 4개 중에서 고르세요. 60초 동안 몇 개나 맞힐까요?',
-  tips: ['맞히면 +1초, 5연속이면 +5초', '틀리면 −3초', '3문제부터는 비슷하게 생긴 국기가 보기로 나와요', '키보드 1~4로도 고를 수 있어요'],
+  tips: ['맞히면 +1초, 5연속이면 +5초', '틀리면 −3초', '🔄 나라 이름을 보고 국기를 고르는 문제, 🔍 확대된 일부만 보고 맞히는 문제(2점)도 나와요', '3문제부터는 비슷하게 생긴 국기가 보기로 나와요', '키보드 1~4로도 고를 수 있어요'],
   missions: [
     { key: '정답', need: 40, sum: true, text: '오늘 국기 40개 맞히기' },
     { key: '연속', need: 10, text: '10연속 정답' },
