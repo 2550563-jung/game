@@ -33,12 +33,15 @@
 <script src="../kit.js"></script>
 <script>
 // 5×5 판에 1~25, 누를 때마다 26~50이 그 자리에 나타남. 틀리게 누르면 +1초.
-let next, t0, pen, mist, stopL, splits;
+let M, show, pace, next, t0, pen, mist, stopL, splits;
 function start() {
-  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="info">다음 <b id="nx">1</b> <span id="clock">0.00초</span></div><div id="grid"></div></div>';
+  M = Object.assign({}, Kit.map()); show = n => M.rule === 'rev' ? 51 - n : n;
+  try { pace = JSON.parse(localStorage.getItem('one50:pace:' + (M.id || 'sea'))); } catch (e) { pace = null; }
+  document.getElementById('stage').innerHTML = '<div id="wrap"><div id="info">다음 <b id="nx">1</b> <span id="clock">0.00초</span> <span id="delta"></span></div><div id="grid"></div></div>';
   const nums = Kit.shuffle(Array.from({ length: 25 }, (_, i) => i + 1));
   const grid = document.getElementById('grid');
-  grid.innerHTML = nums.map(n => `<button class="a" data-n="${n}">${n}</button>`).join('');
+  grid.innerHTML = nums.map(n => `<button class="a" data-n="${n}">${show(n)}</button>`).join('');
+  document.getElementById('nx').textContent = show(1);
   const later = Kit.shuffle(Array.from({ length: 25 }, (_, i) => i + 26));
   const slots = {}; nums.forEach((n, i) => slots[n] = later[i]); // 1~25 각 칸 뒤에 26~50
   next = 1; pen = 0; mist = 0; t0 = 0; splits = [];
@@ -47,11 +50,13 @@ function start() {
     const n = +b.dataset.n;
     if (n !== next) { pen += 1000; mist++; Kit.sfx('error'); b.classList.remove('x'); void b.offsetWidth; b.classList.add('x'); Kit.pop('+1초', e.clientX, e.clientY, '#f87171'); Kit.vibrate(60); return; }
     if (!t0) t0 = performance.now();
-    Kit.tone(300 + next * 14, 60, 'triangle', .18); Kit.pop(n, e.clientX, e.clientY - 20, '#fff', 20);
-    if (next % 10 === 0) splits.push(elapsed());
-    if (n <= 25) { const m = slots[n]; b.dataset.n = m; b.textContent = m; b.className = 'b in'; }
+    Kit.tone(300 + next * 14, 60, 'triangle', .18); Kit.pop(show(n), e.clientX, e.clientY - 20, '#fff', 20);
+    if (next % 10 === 0) { splits.push(elapsed()); const k = splits.length - 1, dl = document.getElementById('delta');
+      if (pace && pace[k]) { const d = (splits[k] - pace[k]) / 1000; dl.textContent = (d <= 0 ? '⚡ ' : '🐢 +') + d.toFixed(2) + '초'; dl.style.color = d <= 0 ? '#22c55e' : '#ef4444'; Kit.sfx(d <= 0 ? 'good' : 'tick'); }
+      if (M.rule === 'shuffle' && next < 50) { const g = document.getElementById('grid'), kids = Kit.shuffle([...g.children]); g.append(...kids); g.animate([{ transform: 'rotate(4deg) scale(.96)' }, { transform: 'none' }], { duration: 250 }); Kit.sfx('whoosh'); } }
+    if (n <= 25) { const m = slots[n]; b.dataset.n = m; b.textContent = show(m); b.className = 'b in'; }
     else b.classList.add('gone');
-    next++; document.getElementById('nx').textContent = next <= 50 ? next : '🏁';
+    next++; document.getElementById('nx').textContent = next <= 50 ? show(next) : '🏁';
     Kit.stat('진행', `${next - 1}/50`);
     if (next > 50) finish();
   };
@@ -63,19 +68,22 @@ function finish() {
   const ms = Math.round(elapsed()); stopL && stopL();
   document.getElementById('clock').textContent = (ms / 1000).toFixed(2) + '초';
   Kit.sfx('win'); Kit.confetti(60);
+  const pb = !pace || splits[4] < pace[4]; if (pb && splits.length === 5) localStorage.setItem('one50:pace:' + (M.id || 'sea'), JSON.stringify(splits));
   if (!mist) Kit.count('실수 없이', 1); Kit.count('완주', 1);
   const cs = Math.round(ms / 10);
   Kit.count('빠른 기록', cs <= 3500 ? 1 : 0);
-  Kit.wait(700, () => Kit.over(cs, `${(ms / 1000).toFixed(2)}초 · 실수 ${mist}번 (+${mist}초)`, { stats: splits.map((s, i) => [`${(i + 1) * 10}까지`, (s / 1000).toFixed(1) + '초']) }));
+  Kit.wait(700, () => Kit.over(cs, `${(ms / 1000).toFixed(2)}초 · 실수 ${mist}번 (+${mist}초)${pb && pace ? ' · 🏆 내 기록 경신!' : ''}`, { stats: splits.map((s, i) => [`${(i + 1) * 10}까지`, (s / 1000).toFixed(1) + '초']) }));
 }
 Kit.setup({ maps: [
     { id: 'sea', name: '파랑·분홍', icon: '🔵', color: '#2563eb', desc: '기본 색' },
     { id: 'forest', name: '초록·노랑', icon: '🟢', color: '#15803d', desc: '숲 색 테마' },
     { id: 'sunset', name: '주황·보라', icon: '🟠', color: '#c2410c', desc: '노을 색 테마' },
     { id: 'mono', name: '회색 (어려움)', icon: '⚫', color: '#27272a', desc: '앞뒤 색 차이가 적어요' },
+    { id: 'shuffle', name: '뒤죽박죽', icon: '🌀', color: '#7c3aed', desc: '10개마다 칸이 전부 섞여요', rule: 'shuffle' },
+    { id: 'rev', name: '거꾸로', icon: '🔄', color: '#0891b2', desc: '50부터 1까지 거꾸로', rule: 'rev' },
   ], game: 'one50', title: '1부터 50까지', emoji: '🔢', unit: '', lowBetter: true, pausable: false,
   help: '1부터 50까지 순서대로 빠르게 눌러요. 1~25를 누르면 그 자리에 26~50이 나와요. 틀리게 누르면 1초가 더해져요. 기록은 1/100초 단위(3000 = 30초)예요.',
-  tips: ['첫 번째 숫자를 누르는 순간부터 시간이 가요', '다음 숫자를 미리 눈으로 찾아 두면 빨라져요', '파란 칸 = 1~25, 분홍 칸 = 26~50', '틀리면 +1초!'],
+  tips: ['첫 번째 숫자를 누르는 순간부터 시간이 가요', '다음 숫자를 미리 눈으로 찾아 두면 빨라져요', '파란 칸 = 1~25, 분홍 칸 = 26~50', '틀리면 +1초!', '10개마다 내 최고 기록과 비교해서 ⚡빠름/🐢느림을 보여 줘요', '🌀 뒤죽박죽 맵: 10개마다 칸이 섞여요 · 🔄 거꾸로 맵: 50→1'],
   missions: [
     { key: '완주', need: 3, sum: true, text: '오늘 3번 완주' },
     { key: '실수 없이', need: 1, text: '실수 없이 완주' },
