@@ -31,7 +31,7 @@ button.sub{background:none;color:inherit;border:2px solid #8886}
 <h1 id="title">로그인</h1>
 <form id="form">
   <label>아이디 (2~12자)<input id="username" required maxlength="12" autocomplete="username"></label>
-  <label>비밀번호 (6자 이상)<input id="password" type="password" required minlength="6" maxlength="72" autocomplete="current-password"></label>
+  <label>비밀번호 (6자 이상)<input id="password" type="password" required maxlength="72" autocomplete="current-password"></label>
   <button id="submit">로그인</button>
   <button type="button" class="sub" id="switch">처음이에요 (가입하기)</button>
 </form>
@@ -107,6 +107,7 @@ $('form').onsubmit = async ev => {
   ev.preventDefault();
   const username = $('username').value.normalize('NFC').trim(), password = $('password').value;
   if (!NAME.test(username)) return say('아이디는 한글, 영어, 숫자, 밑줄로 2~12자예요.');
+  if (signup && password.length < 6) return say('비밀번호는 6자 이상이에요.');
   say('처리 중…');
   if (signup) {
     const { error } = await db.functions.invoke('hub-signup', { body: { username, password } });
@@ -115,10 +116,53 @@ $('form').onsubmit = async ev => {
       return say(ERR[code] ?? '가입하지 못했어요. 잠시 뒤 다시 해 주세요.');
     }
   }
-  const { error } = await db.auth.signInWithPassword({ email: await address(username), password });
-  if (error) return say(error.code === 'invalid_credentials' ? '아이디나 비밀번호가 맞지 않아요.' : '로그인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+  const { data: si, error } = await db.auth.signInWithPassword({ email: await address(username), password });
+  if (error) {
+    if (signup || error.code !== 'invalid_credentials') return say('로그인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    return legacyLogin(username, password);
+  }
   say(''); show();
+  // 통합 계정과 아이디·비밀번호가 같은 예전 게임 계정이 남아 있으면 조용히 붙인다
+  legacy({ action: 'attach', username, password }, si.session?.access_token).then(r => {
+    if (r?.ok && r.moved?.length) say(`예전 ${r.moved.join(', ')} 계정도 이 통합 계정으로 옮겼어요.`);
+  });
 };
+async function legacy(body, token) {
+  try {
+    const res = await fetch('https://nkeeayhodmauifevmaga.supabase.co/functions/v1/hub-legacy-login', { method: 'POST', headers: { 'content-type': 'application/json', apikey: 'sb_publishable_u7M3MApb_n-h-5gAUe4rTg_fN2kj4yW', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
+    return await res.json().catch(() => null);
+  } catch { return null; }
+}
+// 통합 계정 로그인이 안 되면 예전 게임 계정(라스트 웨이브·코드비트·줄줄이 방탈출)인지 확인해서 통합 계정으로 옮긴다
+async function legacyLogin(username, password) {
+  say('예전 게임 계정인지 확인하는 중…');
+  const body = { action: 'create', username, password };
+  for (let i = 0; i < 4; i++) {
+    const r = await legacy(body);
+    if (!r) return say('로그인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    if (r.error === 'limit') return say(`시도가 너무 많아요. ${r.minutes || 15}분 뒤에 다시 해 주세요.`);
+    if (r.error === 'wrong') return say('아이디나 비밀번호가 맞지 않아요.');
+    if (r.error === 'closed') return say('아이디나 비밀번호가 맞지 않아요. (예전 계정 옮기기 기간은 끝났어요)');
+    if (r.ok) {
+      const pw = body.newPassword || password;
+      const { error } = await db.auth.signInWithPassword({ email: await address(r.username), password: pw });
+      if (error) return say('계정은 옮겼는데 로그인하지 못했어요. 새로 정한 아이디·비밀번호로 로그인해 주세요.');
+      show();
+      return say(`예전 ${r.moved.join(', ')} 계정을 통합 계정 '${r.username}'(으)로 옮겼어요! 이제 모든 게임에서 이 아이디로 로그인해요.` + (r.later?.length ? ` (${r.later.join(', ')}은(는) 그 게임 안의 "예전 계정 옮기기"로 옮겨 주세요)` : ''));
+    }
+    const found = `예전 ${(r.games || []).join(', ')} 계정을 찾았어요.`;
+    if (r.need === 'name') {
+      const n = prompt(`${found}\n${r.taken ? `'${body.newUsername || username}'은(는) 이미 다른 통합 계정이 쓰고 있어요.` : '이 아이디는 통합 계정 아이디로 쓸 수 없어요.'}\n통합 계정에서 쓸 새 아이디를 정해 주세요. (한글·영어·숫자·밑줄 2~12자)`);
+      if (!n) return say('옮기기를 그만뒀어요.');
+      body.newUsername = n.normalize('NFC').trim();
+    } else if (r.need === 'password') {
+      const p = prompt(`${found}\n통합 계정 비밀번호는 6자 이상이어야 해요. 새 비밀번호를 정해 주세요.`);
+      if (!p) return say('옮기기를 그만뒀어요.');
+      body.newPassword = p;
+    } else return say('로그인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+  }
+  say('옮기지 못했어요. 다시 해 주세요.');
+}
 $('logout').onclick = async () => { await db.auth.signOut(); $('admin').hidden = true; $('title').textContent = '로그인'; say(''); show(); };
 show();
 </script>
