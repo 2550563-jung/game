@@ -124,6 +124,31 @@ button{font-family:inherit;cursor:pointer;border:none}
 .dcard h3{font-weight:normal;font-size:21px;color:#c2540a}
 .dcard p{font-size:14px;line-height:1.35;color:#6a5030;margin-top:4px}
 .dcard .cnt{font-size:15px;color:#2a86e6;margin-top:6px}
+.tile.partner .in{filter:drop-shadow(0 0 6px #ff4fd8) drop-shadow(0 0 3px #ff4fd8);transform:scale(1.08)}
+.vsbox{display:flex;align-items:center;gap:8px;width:100%;justify-content:space-around}
+.vsbox div{display:flex;flex-direction:column;align-items:center;font-size:14px;line-height:1.1;max-width:40%;overflow:hidden;white-space:nowrap}
+.vsbox b{font-weight:normal;font-size:22px;color:#c2540a}.vsbox .foe b{color:#7a4fe0}.vsbox em{font-style:normal;color:#ff5fa2;font-size:18px}
+.vsres{display:flex;align-items:center;justify-content:center;gap:14px;margin:10px 0}
+.vsres div{display:flex;flex-direction:column;align-items:center;min-width:100px}.vsres small{font-size:15px;color:#8a6a40}.vsres b{font-weight:normal;font-size:28px}
+.vsres em{font-style:normal;color:#ff5fa2;font-size:22px}
+.code{font-size:46px;letter-spacing:10px;color:#7a4fe0;background:#fff;border-radius:16px;padding:4px 10px;margin:6px auto;display:inline-block;box-shadow:inset 0 0 0 3px #d8c8ff}
+#multi{background:linear-gradient(#ffd6ec,#c9b6ff)}
+.mtabs{display:flex;gap:8px;margin:4px 0 8px}
+.mtabs button{font-size:20px;padding:8px 22px;border-radius:18px;background:rgba(255,255,255,.6);color:#6a4a8c}
+.mtabs button.on{background:#fff;color:#ef4f9b;box-shadow:0 4px 0 #d79bc4}
+#mbody{flex:1;width:100%;max-width:520px;overflow-y:auto;touch-action:pan-y;padding:4px 14px 24px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.mcard{width:100%;background:rgba(255,255,255,.75);border-radius:18px;padding:10px 14px;display:flex;align-items:center;gap:12px;text-align:left;font-size:20px;color:#4a2e6a;border:3px solid transparent}
+.mcard.on{background:#fff;border-color:#ef4f9b}.mcard i{font-style:normal;font-size:34px}.mcard small{display:block;font-size:14px;color:#7a6a8a}
+.cgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%}
+.cgrid button{aspect-ratio:1;border-radius:18px;font-size:24px;color:#fff;background:linear-gradient(#ff9ccf,#ef4f9b);box-shadow:0 4px 0 #a92a68;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid transparent}
+.cgrid button small{font-size:11px}.cgrid button.lock{background:linear-gradient(#d8d2c4,#a99f8c);box-shadow:0 4px 0 #7b7264}.cgrid button.on{border-color:#fff;transform:scale(1.06)}
+.joinrow{display:flex;gap:8px;align-items:center}
+.joinrow input{width:150px;font-family:inherit;font-size:24px;text-align:center;padding:10px;border-radius:16px;border:3px solid #c9b6ff;user-select:text;-webkit-user-select:text;letter-spacing:4px}
+.joinrow .btn{min-width:0}
+.tiny{font-size:14px;color:#6a5a7a;text-align:center}
+.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:80;background:#2b1d45;color:#fff;padding:10px 16px;border-radius:14px;font-size:17px;box-shadow:0 8px 20px rgba(0,0,0,.3);animation:appear .3s;white-space:nowrap}
+.frow{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;touch-action:pan-y;margin:8px 0}
+.frow button{font-size:19px;padding:10px;border-radius:14px;background:#fff;color:#4a2e6a;box-shadow:0 3px 0 #d8c8ff}
 h1.ttl{font-weight:normal;font-size:28px;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.25)}
 
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
@@ -174,6 +199,7 @@ h1.ttl{font-weight:normal;font-size:28px;color:#fff;text-shadow:0 3px 0 rgba(0,0
  <div class="hero" id="hero"></div>
  <div class="homebtns">
   <button class="btn" id="bStage">▶ 스테이지</button>
+  <button class="btn green" id="bMulti">⚔️ 같이 하기</button>
   <button class="btn purple" id="bEndless">♾️ 무한 모드</button>
   <button class="btn pink" id="bDex">📖 모프 도감</button>
   <a class="btn blue" id="bHub" href="https://2550563-jung.github.io/game/" style="text-decoration:none;text-align:center">🎮 게임 모음</a>
@@ -196,7 +222,7 @@ h1.ttl{font-weight:normal;font-size:28px;color:#fff;text-shadow:0 3px 0 rgba(0,0
  <div class="hud">
   <button class="rbtn" id="gBack" style="align-self:center">←</button>
   <div class="goalbox" id="goals"></div>
-  <div class="movesbox" id="movesBox"><b id="moves">0</b><small>남은 이동</small></div>
+  <div class="movesbox" id="movesBox"><b id="moves">0</b><small id="movesLbl">남은 이동</small></div>
  </div>
  <div class="scorebar">
   <div class="sc" id="score">0</div>
@@ -209,12 +235,20 @@ h1.ttl{font-weight:normal;font-size:28px;color:#fff;text-shadow:0 3px 0 rgba(0,0
  </div>
 </section>
 
+<!-- 같이 하기 -->
+<section id="multi" class="screen">
+ <div class="topbar"><button class="rbtn" id="mulBack">←</button><h1 class="ttl" style="color:#ef4f9b;text-shadow:0 2px 0 #fff">같이 하기</h1><a class="rbtn" href="https://2550563-jung.github.io/game/" title="게임 모음">🎮</a></div>
+ <div class="mtabs"><button data-t="battle" class="on">⚔️ 대결</button><button data-t="coop">🤝 협동</button></div>
+ <div id="mbody"></div>
+</section>
+
 <!-- 도감 -->
 <section id="dex" class="screen">
  <div class="topbar"><button class="rbtn" id="dexBack">←</button><h1 class="ttl" style="color:#c2540a;text-shadow:0 2px 0 #fff">모프 도감</h1><span style="width:46px"></span></div>
  <div id="dexList"></div>
 </section>
 
+<script src="../hub.js"></script>
 <div class="modal" id="modal"><div class="card" id="mcard"></div></div>
 
 <script>
@@ -254,11 +288,23 @@ function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a
 class Engine{
  constructor(cfg,seed){
   this.R=cfg.rows||8;this.C=cfg.cols||8;this.pool=cfg.pool.slice();
-  this.rng=mulberry32((seed||1)>>>0);this.nid=1;this.cells=[];
+  this.rs=(seed||1)>>>0;this.nid=1;this.cells=[];
   const lay=cfg.lay;
   for(let r=0;r<this.R;r++){const row=[];for(let c=0;c<this.C;c++){const ch=lay?lay[r][c]:'.';
    row.push({hole:ch==='#',moss:ch==='m'?1:ch==='M'?2:0,bark:ch==='b'?1:ch==='B'?2:0,tile:null})}this.cells.push(row)}
   this.fillInitial();
+ }
+ rng(){let a=this.rs=(this.rs+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
+ snapshot(){return{rs:this.rs,nid:this.nid,c:this.cells.map(row=>row.map(x=>[x.hole?1:0,x.moss,x.bark,x.tile?[x.tile.id,x.tile.t,x.tile.s||0]:0]))}}
+ restore(s){this.rs=s.rs;this.nid=s.nid;this.cells=s.c.map(row=>row.map(a=>({hole:!!a[0],moss:a[1],bark:a[2],tile:a[3]?{id:a[3][0],t:a[3][1],s:a[3][2]||null}:null})))}
+ hash(){let h=5381;const add=v=>{h=((h<<5)+h+v)|0};add(this.rs);for(const row of this.cells)for(const x of row){add(x.moss);add(x.bark);if(x.tile){add(x.tile.t+3);add(x.tile.s?x.tile.s.charCodeAt(0):1)}else add(0)}return h}
+ addBark(n){
+  const cand=[];for(let r=0;r<this.R;r++)for(let c=0;c<this.C;c++){const t=this.tile(r,c);if(t&&!t.s)cand.push([r,c,t])}
+  const list=[];let have=this.totalBark();
+  for(let i=0;i<n&&cand.length&&have<16;i++,have++){const[r,c,t]=cand.splice(Math.floor(this.rng()*cand.length),1)[0];this.cells[r][c].tile=null;this.cells[r][c].bark=1;list.push({r,c,id:t.id})}
+  const steps=[{type:'attack',list}];
+  if(!this.findMove())steps.push(this.shuffle());
+  return steps;
  }
  K(r,c){return r*100+c}
  RC(k){return[Math.floor(k/100),k%100]}
@@ -478,14 +524,25 @@ const LEVELS=[
  {moves:32,pool:P6c,goals:[['bark'],['c',1,20]],lay:['..b..b..','.bb..bb.','.bb..bb.',E,E,'.bb..bb.','.bb..bb.','..b..b..']},
  {moves:34,pool:P6e,goals:[['moss'],['bark'],['c',7,14]],lay:['..#..#..','.m....m.','..mmmm..','..mbbm..','..mBBm..','..mmmm..','.m....m.','..#..#..']}
 ];
+const COOP=[
+ {moves:40,pool:P6a,goals:[['c',0,40],['c',1,40]]},
+ {moves:43,pool:P6b,goals:[['moss']],lay:['mmmmmmmm','mmmmmmmm','mm....mm','mm.MM.mm','mm.MM.mm','mm....mm','mmmmmmmm','mmmmmmmm']},
+ {moves:45,pool:P6c,goals:[['bark'],['c',8,25]],lay:[E,E,E,E,'b..bb..b','bbbbbbbb','bbbBBbbb','BbbbbbbB']},
+ {moves:42,pool:P6d,goals:[['c',2,40],['c',3,40],['c',5,40]]},
+ {moves:48,pool:P6e,goals:[['moss']],lay:['MMm..mMM','Mm....mM','m..mm..m','..mMMm..','..mMMm..','m..mm..m','Mm....mM','MMm..mMM']},
+ {moves:48,pool:P6f,goals:[['moss'],['bark']],lay:['mmmmmmmm','m.#..#.m','m......m','b.bbbb.b','bbbBBbbb','m......m','m.#..#.m','mmmmmmmm']},
+ {moves:45,pool:P6a,goals:[['c',4,45],['c',5,45]],lay:['#..##..#',E,E,'#......#','#......#',E,E,'#..##..#']},
+ {moves:52,pool:P6c,goals:[['moss'],['bark'],['c',7,25]],lay:['MmmmmmmM','m.#..#.m','m......m','m.bBBb.m','m.bBBb.m','m......m','m.#..#.m','MmmmmmmM']}
+];
 </script>
 <script>
 // ===== UI =====
 const $=s=>document.querySelector(s);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const HUB='https://2550563-jung.github.io/game/';
-let store={unlocked:1,stars:{},best:0,dex:[0,0,0,0,0,0,0,0,0],sound:true};
+let store={unlocked:1,stars:{},best:0,dex:[0,0,0,0,0,0,0,0,0],sound:true,coopU:1,coopStars:{},vs:{w:0,l:0,d:0}};
 try{const s=JSON.parse(localStorage.getItem('crepang')||'null');if(s)store=Object.assign(store,s)}catch(e){}
+store.vs=store.vs||{w:0,l:0,d:0};store.coopStars=store.coopStars||{};
 function save(){try{localStorage.setItem('crepang',JSON.stringify(store))}catch(e){}}
 
 // --- SVG 심볼 생성 ---
@@ -621,22 +678,27 @@ function renderBoard(){
  for(let r=0;r<e.R;r++)for(let c=0;c<e.C;c++){const t=e.tile(r,c);if(!t)continue;const el=mkTile(t);el.style.transform=xy(r,c);b.appendChild(el);tileEls.set(t.id,el)}
 }
 function updateHUD(){
- $('#moves').textContent=G.moves;
- $('#movesBox').classList.toggle('low',G.moves<=5);
+ const tm=G.mode==='battle'&&G.bm==='time';
+ if(tm){const left=Math.max(0,Math.ceil((G.tEnd-Date.now())/1000));$('#moves').textContent=left;$('#movesLbl').textContent='남은 시간';$('#movesBox').classList.toggle('low',left<=10&&!G.ended)}
+ else{$('#moves').textContent=G.moves;$('#movesLbl').textContent='남은 이동';$('#movesBox').classList.toggle('low',G.moves<=5&&!G.ended)}
  $('#score').textContent=G.score.toLocaleString();
- if(G.mode==='level'){
-  $('#goals').innerHTML=G.goals.map(g=>{const left=Math.max(0,g.need-g.have);return`<div class="goal ${left?'':'ok'}">${goalIcon(g)}<span>${left?left:'✔'}</span></div>`}).join('');
-  const s3=G.s3,pct=Math.min(100,G.score/s3*100);$('#barFill').style.width=pct+'%';
-  const p1=Math.min(100,30/1),p2=G.s2/s3*100;
-  $('#s1').style.left='28%';$('#s2').style.left=p2+'%';$('#s3').style.left='98%';
+ const S=['#s1','#s2','#s3'];S.forEach(x=>{$(x).textContent='⭐';$(x).style.left='-999px'});
+ if(G.mode==='level'||G.mode==='coop'){
+  let h=G.goals.map(g=>{const left=Math.max(0,g.need-g.have);return`<div class="goal ${left?'':'ok'}">${goalIcon(g)}<span>${left?left:'✔'}</span></div>`}).join('');
+  if(G.mode==='coop')h+=`<div class="goal" style="font-size:13px;max-width:70px;overflow:hidden"><span style="font-size:24px">🤝</span><span>${esc(G.partner)}${G.solo?' 🚪':''}</span></div>`;
+  $('#goals').innerHTML=h;
+  const pct=Math.min(100,G.score/G.s3*100);$('#barFill').style.width=pct+'%';
+  $('#s1').style.left='28%';$('#s2').style.left=(G.s2/G.s3*100)+'%';$('#s3').style.left='98%';
   $('#s1').classList.toggle('on',goalsDone());$('#s2').classList.toggle('on',G.score>=G.s2);$('#s3').classList.toggle('on',G.score>=G.s3);
-  $('#bar').style.display='';
+ }else if(G.mode==='battle'){
+  const f=G.foe;
+  $('#goals').innerHTML=`<div class="vsbox"><div><span>🙂 나</span><b>${G.score.toLocaleString()}</b></div><em>VS</em><div class="foe"><span>${f.left&&!f.done?'🏳️':'⚔️'} ${esc(f.name)}</span><b>${f.s.toLocaleString()}${f.done?'✔':''}</b></div></div>`;
+  const tot=G.score+f.s;$('#barFill').style.width=(tot?G.score/tot*100:50)+'%';
  }else{
   $('#goals').innerHTML=`<div class="goal" style="font-size:18px">♾️ 무한 모드<span style="font-size:14px;margin-top:4px">최고 ${store.best.toLocaleString()}</span></div><div class="goal" style="font-size:14px">다음 보너스<span style="font-size:17px">${G.nextBonus.toLocaleString()}</span></div>`;
   const prev=G.nextBonus-10000;$('#barFill').style.width=Math.min(100,(G.score-prev)/10000*100)+'%';
-  ['#s1','#s2'].forEach(s=>$(s).style.left='-999px');$('#s3').style.left='98%';$('#s3').textContent='➕';$('#s3').classList.add('on');
+  $('#s3').style.left='98%';$('#s3').textContent='➕';$('#s3').classList.add('on');
  }
- if(G.mode==='level')$('#s3').textContent='⭐';
 }
 function goalsDone(){return G.goals.length&&G.goals.every(g=>g.have>=g.need)}
 
@@ -669,12 +731,20 @@ function showHint(){
 }
 
 async function trySwap(a,b){
- if(!G||G.busy)return;const e=G.eng;if(!e.tile(a[0],a[1])||!e.tile(b[0],b[1]))return;
- G.busy=true;stopHint();
+ if(!G||G.busy||G.ended||G.over)return;const g=G,e=g.eng;if(!e.tile(a[0],a[1])||!e.tile(b[0],b[1]))return;
+ if(g.mode==='coop'){
+  if(g.solo){coopPush({n:0,a,b,by:me().id});return}
+  if(g.pending)return;g.pending=true;clearTimeout(g.pt);g.pt=setTimeout(()=>{if(G===g)g.pending=false},2500);
+  if(g.host)coopSeq(a,b,me().id);else castG('rq',{a,b});
+  return;
+ }
+ g.busy=true;stopHint();
  const res=e.performSwap(a,b);
- if(!res.ok){await play(res.steps);sfx('bad');G.busy=false;startHint();return}
- G.moves--;updateHUD();
+ if(!res.ok){await play(res.steps);sfx('bad');if(G!==g)return;g.busy=false;if(g.mode==='battle'){if(g.timeUp){battleDone();return}applyAttacks()}startHint();return}
+ if(!(g.mode==='battle'&&g.bm==='time'))g.moves--;
+ updateHUD();
  await play(res.steps);
+ if(G!==g)return;
  save();
  await afterMove();
 }
@@ -682,6 +752,10 @@ async function afterMove(){
  if(G.mode==='level'){
   if(goalsDone()){await win();return}
   if(G.moves<=0){lose();return}
+ }else if(G.mode==='battle'){
+  if(G.atkOut>0){castG('a',{n:G.atkOut});comboText('🪵 공격 '+G.atkOut+'개!');G.atkOut=0}
+  if(G.timeUp||(G.bm!=='time'&&G.moves<=0)){battleDone();return}
+  G.busy=false;applyAttacks();startHint();return;
  }else{
   if(G.moves<=0){endlessOver();return}
  }
@@ -732,6 +806,7 @@ async function play(steps){
    G.score+=st.score;
    for(const x of st.removed){if(x.t>=0){store.dex[x.t]=(store.dex[x.t]||0)+1;for(const g of G.goals)if(g.kind==='c'&&g.morph===x.t)g.have++}}
    for(const g of G.goals){if(g.kind==='moss')g.have+=st.moss.length;if(g.kind==='bark')g.have+=st.bark.filter(k=>k.hp<=0).length}
+   if(G.mode==='battle'&&G.bm==='attack'){for(const c of st.created)G.atkOut+=c.s==='e'?2:1;if(st.cascade>=2)G.atkOut++}
    if(G.mode==='endless'){
     for(const c of st.created)G.moves+=c.s==='e'?2:1;
     while(G.score>=G.nextBonus){G.moves+=3;G.nextBonus+=10000;comboText('보너스 +3 이동!')}
@@ -753,6 +828,10 @@ async function play(steps){
     el.style.transition=`transform ${d}ms cubic-bezier(.35,1.3,.6,1)`;el.style.transform=xy(m.to,m.c);
    }
    await sleep(Math.max(maxd,200)+20);
+  }else if(st.type==='attack'){
+   for(const x of st.list){const el=tileEls.get(x.id);if(el){el.classList.add('pop');tileEls.delete(x.id);setTimeout(()=>el.remove(),260)}
+    b.insertAdjacentHTML('beforeend',`<div class="bark appear" id="bk-${x.r}-${x.c}" style="left:${x.c*cell}px;top:${x.r*cell}px;animation:appear .35s cubic-bezier(.3,1.6,.6,1)"><svg viewBox="0 0 100 100"><use href="#bark"/></svg></div>`)}
+   if(st.list.length){sfx('bad');await sleep(380)}
   }else if(st.type==='shuffle'){
    comboText('섞는 중!');
    for(const p of st.pos){const el=tileEls.get(p.id);if(el){el.style.transition='transform .45s ease-in-out';el.style.transform=xy(p.r,p.c)}}
@@ -763,6 +842,7 @@ async function play(steps){
 
 // --- 승패 ---
 async function win(){
+ if(G.mode==='coop')return coopWin();
  G.partyMode=true;comboText('마뱀 파티!');sfx('win');await sleep(900);
  const steps=G.eng.bonus(Math.min(G.moves,15));
  await play(steps);G.moves=0;updateHUD();
@@ -795,13 +875,334 @@ function openDex(){
  `<div class="dcard" style="grid-column:1/-1"><svg viewBox="0 0 100 100"><use href="#egg"/></svg><h3>특수 블록</h3><p>4개 한 줄 → 줄 지우기 크레 · L/T 모양 → 폭탄 크레<br>5개 한 줄 → 무지개 알 (같은 모프 전부 지우기)<br>특수 블록끼리 바꾸면 더 큰 폭발!</p></div>`;
 }
 
+
+// ===== 같이 하기 (실시간: Supabase Realtime) =====
+const RT_URL='wss://nkeeayhodmauifevmaga.supabase.co/realtime/v1/websocket?apikey=sb_publishable_u7M3MApb_n-h-5gAUe4rTg_fN2kj4yW&vsn=1.0.0';
+const LOCALNET=/[?&]local=1/.test(location.search);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BM={moves:{icon:'🎯',name:'이동 20번',desc:'똑같은 판에서 20번 움직여 점수가 높은 쪽이 이겨요.'},
+ time:{icon:'⏱️',name:'90초 스피드',desc:'이동 제한 없이 90초 동안 많이 터뜨린 쪽이 이겨요.'},
+ attack:{icon:'🪵',name:'방해 공격',desc:'25번 움직여요. 특수 블록·연쇄를 만들면 상대 판에 나무껍질이 떨어져요!'}};
+let MYID=null,ROOM=null,QUEUE=null,MT=null;
+const MSEL={tab:'battle',bm:'moves',st:0};
+function me(){
+ if(!MYID){try{MYID=sessionStorage.getItem('gk-id')}catch(e){}if(!MYID){MYID=Math.random().toString(36).slice(2,10);try{sessionStorage.setItem('gk-id',MYID)}catch(e){}}}
+ let u=null;try{u=window.Hub&&Hub.user&&Hub.user()}catch(e){}
+ return{id:MYID,name:String((u&&u.name)||('손님'+MYID.slice(0,3).toUpperCase())).slice(0,12)};
+}
+function hubUser(){try{return window.Hub&&Hub.user&&Hub.user()}catch(e){return null}}
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
+function cfgText(c){if(!c)return'방장이 정한 게임으로 시작해요';return c.kind==='coop'?`🤝 협동 스테이지 ${c.st+1}`:`⚔️ 대결 · ${BM[c.bm].icon} ${BM[c.bm].name}`}
+
+// --- 채널: 실제는 웹소켓, ?local=1 이면 같은 브라우저 창끼리(BroadcastChannel) ---
+function channel(topic,h){
+ const people={};let closed=false;
+ if(LOCALNET){
+  let bc;try{bc=new BroadcastChannel(topic)}catch(e){setTimeout(()=>h.fail&&h.fail(),0);return{people,track(){},cast(){},close(){}}}
+  let meta=null;const myid=me().id;
+  const post=m=>{try{bc.postMessage(Object.assign({from:myid},m))}catch(e){}};
+  bc.onmessage=e=>{const m=e.data;if(closed||!m||m.from===myid)return;
+   if(m.k==='hello'||m.k==='here'){people[m.from]=m.meta;if(m.k==='hello'&&meta)post({k:'here',meta});h.presence&&h.presence(people)}
+   else if(m.k==='bye'){delete people[m.from];h.presence&&h.presence(people)}
+   else if(m.k==='msg')h.msg&&h.msg(m.ev,m.p||{})};
+  setTimeout(()=>{if(!closed)h.joined&&h.joined()},60);
+  return{people,track(mt){meta=mt;people[myid]=mt;post({k:'hello',meta:mt});h.presence&&h.presence(people)},
+   cast(ev,p){post({k:'msg',ev,p})},close(){if(closed)return;closed=true;post({k:'bye'});try{bc.close()}catch(e){}}};
+ }
+ let ws;try{ws=new WebSocket(RT_URL)}catch(e){setTimeout(()=>h.fail&&h.fail(),0);return{people,track(){},cast(){},close(){}}}
+ let ref=0,hb=null,joined=false,meta=null;
+ const send=(event,payload,t)=>{if(ws.readyState===1)ws.send(JSON.stringify({topic:t||topic,event,payload,ref:String(++ref)}))};
+ const to=setTimeout(()=>{if(!joined&&!closed){closed=true;try{ws.close()}catch(e){}h.fail&&h.fail()}},9000);
+ ws.onopen=()=>{send('phx_join',{config:{broadcast:{self:false,ack:false},presence:{key:me().id},private:false}});hb=setInterval(()=>send('heartbeat',{},'phoenix'),25000)};
+ const pres=(joins,leaves)=>{for(const k in leaves)delete people[k];for(const k in joins){people[k]=(joins[k].metas||[])[0]||{}}h.presence&&h.presence(people)};
+ ws.onmessage=e=>{if(closed)return;let m;try{m=JSON.parse(e.data)}catch(x){return}if(m.topic!==topic)return;const pl=m.payload||{};
+  if(m.event==='phx_reply'&&!joined){if(pl.status==='ok'){joined=true;clearTimeout(to);if(meta)send('presence',{type:'presence',event:'track',payload:meta});h.joined&&h.joined()}else{closed=true;h.fail&&h.fail()}}
+  else if(m.event==='presence_state')pres(pl,{});
+  else if(m.event==='presence_diff')pres(pl.joins||{},pl.leaves||{});
+  else if(m.event==='broadcast')h.msg&&h.msg(pl.event,pl.payload||{})};
+ ws.onclose=()=>{clearInterval(hb);clearTimeout(to);if(!closed){closed=true;joined?(h.lost&&h.lost()):(h.fail&&h.fail())}};
+ return{people,track(mt){meta=mt;if(joined)send('presence',{type:'presence',event:'track',payload:mt})},
+  cast(ev,p){send('broadcast',{type:'broadcast',event:ev,payload:p})},
+  close(){if(closed)return;closed=true;clearInterval(hb);clearTimeout(to);try{ws.close()}catch(e){}}};
+}
+function netFail(){modal(`<h2>📡 연결 실패</h2><p>인터넷 연결을 확인하고 다시 해 주세요.</p><div class="btns"><button class="btn blue" id="mOk">닫기</button></div>`);$('#mOk').onclick=closeModal}
+
+// --- 빠른 매칭 ---
+function queueClose(){if(QUEUE){QUEUE.ch.close();QUEUE=null}}
+function quickMatch(cfg){
+ queueClose();roomClose();
+ const key=cfg.kind==='battle'?'b-'+cfg.bm:'coop',t0=Date.now(),Q=QUEUE={cfg,done:false,n:0};
+ const paint=()=>{if(QUEUE!==Q||Q.done)return;modal(`<h2>상대를 찾는 중…</h2><div class="bigstars" style="animation:spin 2s linear infinite;display:inline-block">🦎</div><p>${cfgText(cfg)}</p><p style="font-size:15px;color:#8a6a40">같은 버튼을 누른 사람과 바로 이어져요 · 대기 ${Math.max(0,Q.n-1)}명</p><div class="btns"><button class="btn blue" id="mCancel">취소</button></div>`);$('#mCancel').onclick=()=>{queueClose();closeModal()}};
+ Q.ch=channel('realtime:gecko-q-'+key,{
+  joined(){if(QUEUE===Q)Q.ch.track({name:me().name,t:t0,u:store.coopU||1})},
+  fail(){if(QUEUE===Q){queueClose();netFail()}},lost(){if(QUEUE===Q){queueClose();netFail()}},
+  presence(p){if(QUEUE!==Q||Q.done)return;Q.n=Object.keys(p).length;
+   const free=Object.entries(p).sort((a,b)=>(a[1].t||0)-(b[1].t||0)||(a[0]<b[0]?-1:1));
+   if(p[me().id]&&free.length>=2&&free[0][0]===me().id){
+    const[pk,pm]=free[1];const code='q'+Math.random().toString(36).slice(2,8);const c=Object.assign({},cfg);
+    if(c.kind==='coop')c.st=Math.min(COOP.length,Math.min(store.coopU||1,pm.u||1))-1;
+    Q.done=true;Q.ch.cast('m',{a:me().id,b:pk,code,cfg:c});setTimeout(()=>{queueClose();roomOpen(code,true,c)},400);return}
+   paint()},
+  msg(ev,p){if(QUEUE!==Q||Q.done)return;if(ev==='m'&&p.b===me().id&&p.code){Q.done=true;queueClose();roomOpen(String(p.code),false,p.cfg)}}
+ });
+ paint();
+}
+
+// --- 방 ---
+function roomClose(){if(ROOM){try{ROOM.ch.close()}catch(e){}ROOM=null}}
+function roomOpen(code,host,cfg){
+ roomClose();queueClose();
+ const R=ROOM={code,host,cfg:cfg||null,foe:null,started:false,joined:false,t0:Date.now(),again:{},gn:0,gone:false};
+ R.ch=channel('realtime:gecko-room-'+code,{
+  joined(){if(ROOM!==R)return;R.joined=true;R.ch.track({name:me().name,t:R.t0,host:host?1:0});waitPaint()},
+  fail(){if(ROOM===R){roomClose();netFail()}},
+  lost(){if(ROOM===R){if(R.started)partnerGone();else{roomClose();netFail()}}},
+  presence(p){
+   if(ROOM!==R)return;
+   if(R.started){if(R.foe&&!p[R.foe.id])partnerGone();return}
+   const all=Object.entries(p).sort((a,b)=>(a[1].t||0)-(b[1].t||0)||(a[0]<b[0]?-1:1));
+   const hostId=((all.find(([,m])=>m.host)||all[0])||[])[0];
+   if(hostId===me().id&&all.length>=2&&p[me().id]){
+    const other=all.find(([k])=>k!==me().id);R.host=true;if(!R.cfg)R.cfg={kind:'battle',bm:'moves'};
+    R.foe={id:other[0],name:String(other[1].name||'?').slice(0,12)};roomStart();return}
+   waitPaint()},
+  msg(ev,p){if(ROOM===R)netMsg(R,ev,p)}
+ });
+ waitPaint();
+}
+function waitPaint(){
+ const R=ROOM;if(!R||R.started)return;
+ const n=Object.keys(R.ch?R.ch.people:{}).length,quick=R.code[0]==='q';
+ modal(`<h2>${!R.joined?'연결하는 중…':quick?'상대를 찾았어요!':'친구를 기다리는 중…'}</h2>
+ ${quick?'<p>곧 시작해요…</p>':`<p>방 코드</p><div class="code">${esc(R.code)}</div><p>친구에게 이 번호를 알려 주세요.</p>`}
+ <p style="font-size:15px;color:#8a6a40">${cfgText(R.cfg)}${R.joined?' · 방에 '+n+'명':''}</p>
+ <div class="btns"><button class="btn blue" id="mCancel">취소</button></div>`);
+ $('#mCancel').onclick=()=>{roomClose();closeModal()};
+}
+function roomStart(){
+ const R=ROOM;R.gn++;R.again={};R.started=true;R.gone=false;
+ R.cfg=Object.assign({},R.cfg,{seed:1+Math.floor(Math.random()*2e9)});
+ R.ch.cast('start',{id:me().id,cfg:R.cfg,gn:R.gn,host:me(),to:R.foe.id});
+ multiIntro(R);setTimeout(()=>{if(ROOM===R)beginMulti(R)},1800);
+}
+function multiIntro(R){
+ clearMultiTimers();stopHint();if(G){G.ended=true;G.over=true}
+ modal(`<div class="bigstars">${R.cfg.kind==='coop'?'🤝':'🆚'}</div><h2>${esc(R.foe.name)} 님과 ${R.cfg.kind==='coop'?'협동!':'대결!'}</h2><p>${cfgText(R.cfg)}</p><p style="font-size:16px;color:#8a6a40">${R.cfg.kind==='coop'?'한 판을 둘이 동시에 움직여요. 친구가 움직인 블록은 분홍빛으로 빛나요.':BM[R.cfg.bm].desc}</p><p>곧 시작해요!</p>`);
+ sfx('special');
+}
+function beginMulti(R){closeModal();if(R.cfg.kind==='coop')startCoop(R);else startBattle(R)}
+function castG(ev,p){const R=ROOM;if(R&&!R.gone&&G)R.ch.cast(ev,Object.assign({id:me().id,g:R.gn},p))}
+function wantAgain(pick){
+ const R=ROOM;if(!R||R.gone||!R.foe)return;R.again.me=pick;R.ch.cast('again',{id:me().id,pick});
+ if(R.host&&R.again.foe)roomRestart();
+}
+function roomRestart(){const R=ROOM;if(R.cfg.kind==='coop'&&R.again.me==='next')R.cfg.st=Math.min(COOP.length-1,R.cfg.st+1);roomStart()}
+function refreshEnd(){if(!G)return;if(G.mode==='battle'&&G.ended)battleResult();else if(G.mode==='coop'&&G.over&&G.result)coopEndModal()}
+function netMsg(R,ev,p){
+ if(!p||p.id===me().id)return;
+ if(ev==='start'){
+  if(p.to!==me().id||!p.cfg||!p.host)return;
+  R.foe={id:p.host.id,name:String(p.host.name||'?').slice(0,12)};R.cfg=p.cfg;R.gn=p.gn;R.started=true;R.again={};R.host=false;R.gone=false;
+  multiIntro(R);setTimeout(()=>{if(ROOM===R&&R.gn===p.gn)beginMulti(R)},1700);return;
+ }
+ if(!R.foe||p.id!==R.foe.id)return;
+ if(ev==='again'){R.again.foe=p.pick||'same';if(R.host&&R.again.me){roomRestart();return}refreshEnd();return}
+ if(!G||p.g!==R.gn)return;
+ if(G.mode==='battle'){
+  if(ev==='s'){if(!G.foe.done){G.foe.s=Number(p.s)||0;updateHUD()}}
+  else if(ev==='d'){G.foe.s=Number(p.s)||0;G.foe.done=true;updateHUD();if(G.ended)battleResult();else toast('⏳ 상대가 먼저 끝났어요!')}
+  else if(ev==='a'){const n=Math.max(0,Math.min(6,p.n|0));if(!n||G.ended)return;G.atkIn+=n;toast(`🪵 ${esc(G.foe.name)} 님의 공격! 나무껍질 ${n}개`);applyAttacks()}
+ }else if(G.mode==='coop'){
+  const ok=v=>Array.isArray(v)&&v.length===2&&v.every(x=>Number.isInteger(x));
+  if(ev==='rq'){if(G.host&&!G.over&&ok(p.a)&&ok(p.b))coopSeq(p.a,p.b,p.id)}
+  else if(ev==='mv'){if(!G.host&&ok(p.a)&&ok(p.b))coopRecv({n:p.n|0,a:p.a,b:p.b,by:p.by})}
+  else if(ev==='h'){if(!G.host){G.hh[p.n]=p.h;coopCheck(p.n)}}
+  else if(ev==='need'){if(G.host){G.needSnap=true;if(!G.proc)coopSnapSend()}}
+  else if(ev==='snap'){if(!G.host&&p.s){G.snap=p;if(!G.proc)coopProcess()}}
+ }
+}
+function partnerGone(){
+ const R=ROOM;if(!R||R.gone)return;
+ if(!R.started||!G||(G.mode!=='battle'&&G.mode!=='coop')){R.foe=null;R.started=false;waitPaint();return}
+ R.gone=true;
+ if(G.mode==='battle'){G.foe.left=true;updateHUD();toast('🏳️ 상대가 나갔어요');if(G.ended)battleResult()}
+ else{G.solo=true;G.pending=false;updateHUD();toast('🚪 친구가 나갔어요. 혼자 이어서 해요');refreshEnd()}
+}
+function clearMultiTimers(){clearInterval(MT);MT=null}
+function leaveMulti(){clearMultiTimers();roomClose();queueClose();stopHint();if(G){G.ended=true;G.over=true}G=null;goHome()}
+
+// --- 대결 ---
+function startBattle(R){
+ clearMultiTimers();const cfg=R.cfg;
+ const eng=new Engine({pool:P6a},cfg.seed);
+ G={mode:'battle',bm:cfg.bm,eng,moves:cfg.bm==='moves'?20:cfg.bm==='attack'?25:0,score:0,goals:[],busy:false,
+  foe:{name:R.foe.name,s:0,done:false,left:false},atkIn:0,atkOut:0,gn:R.gn};
+ if(cfg.bm==='time')G.tEnd=Date.now()+90000;
+ enterGame();
+ const g=G;
+ MT=setInterval(()=>{
+  if(G!==g){clearInterval(MT);return}
+  if(!g.ended)castG('s',{s:g.score});
+  if(g.bm==='time'&&!g.ended){updateHUD();if(Date.now()>=g.tEnd){g.timeUp=true;if(!g.busy)battleDone()}}
+ },600);
+}
+async function applyAttacks(){
+ const g=G;if(!g||g.mode!=='battle'||g.atkIn<=0||g.busy||g.ended)return;
+ g.busy=true;stopHint();clearSel();
+ const n=Math.min(g.atkIn,5);g.atkIn-=n;
+ await play(g.eng.addBark(n));
+ if(G!==g)return;g.busy=false;
+ if(g.timeUp){battleDone();return}
+ if(g.atkIn>0)applyAttacks();else startHint();
+}
+function battleDone(){
+ const g=G;if(!g||g.ended)return;g.ended=true;g.busy=true;stopHint();clearSel();
+ castG('d',{s:g.score});updateHUD();battleResult();
+}
+function battleResult(){
+ const g=G;if(!g||g.mode!=='battle'||!g.ended)return;const f=g.foe,R=ROOM;
+ let res=null;if(f.done)res=g.score>f.s?1:g.score<f.s?-1:0;else if(f.left)res=1;
+ if(res!==null&&!g.rec){g.rec=1;store.vs[res>0?'w':res<0?'l':'d']++;save();if(res>0){sfx('win');comboText('🎉 승리!')}}
+ const can=R&&!R.gone&&res!==null;
+ modal(`<h2 style="color:${res>0?'#22a33a':res<0?'#e23b3b':'#ff7b1c'}">${res===null?'⏳ 상대를 기다려요':res>0?(f.left&&!f.done?'🏳️ 상대가 나갔어요<br>승리!':'🎉 승리!'):res<0?'😢 패배':'🤝 무승부'}</h2>
+ <div class="vsres"><div><small>나</small><b>${g.score.toLocaleString()}</b></div><em>VS</em><div><small>${esc(f.name)}</small><b>${f.s.toLocaleString()}${f.done||f.left?'':' …'}</b></div></div>
+ <p style="font-size:15px">${cfgText({kind:'battle',bm:g.bm})} · 전적 ${store.vs.w}승 ${store.vs.l}패${store.vs.d?' '+store.vs.d+'무':''}</p>
+ ${can&&R.again.foe&&!R.again.me?'<p style="color:#ef4f9b">상대가 다시 하고 싶어해요!</p>':''}
+ <div class="btns">${can?`<button class="btn green" id="mAgain">${R.again.me?'상대를 기다리는 중…':'⚔️ 다시 대결'}</button>`:''}<button class="btn blue" id="mLeave">나가기</button></div>`);
+ if(can)$('#mAgain').onclick=()=>{if(ROOM&&!ROOM.again.me){wantAgain('same');battleResult()}};
+ $('#mLeave').onclick=()=>{closeModal();leaveMulti()};
+}
+
+// --- 협동: 방장이 순번을 매기고, 두 사람이 같은 순서로 같은 판을 계산해요 ---
+function startCoop(R){
+ clearMultiTimers();const st=R.cfg.st,lv=COOP[st];
+ const eng=new Engine(lv,R.cfg.seed);
+ G={mode:'coop',lv:st,cfg:lv,eng,moves:lv.moves,score:0,goals:makeGoals(lv,eng),busy:false,s2:lv.moves*450,s3:lv.moves*700,
+  host:R.host,partner:R.foe.name,q:[],seq:0,nextN:1,buf:{},hh:{},myh:{},log:{},done:0,gn:R.gn};
+ enterGame();
+}
+function coopSeq(a,b,by){const g=G;g.seq++;const mv={n:g.seq,a,b,by};g.log[mv.n]=mv;castG('mv',mv);g.q.push(mv);coopProcess()}
+function coopPush(mv){G.q.push(mv);coopProcess()}
+function coopRecv(mv){
+ const g=G;if(mv.n<g.nextN)return;g.buf[mv.n]=mv;
+ while(g.buf[g.nextN]){g.q.push(g.buf[g.nextN]);delete g.buf[g.nextN];g.nextN++}
+ coopProcess();
+}
+function coopCheck(n){const g=G;if(g.hh[n]!==undefined&&g.myh[n]!==undefined&&g.hh[n]!==g.myh[n]&&!g.needSent){g.needSent=true;castG('need',{})}}
+function coopSnapSend(){const g=G;g.needSnap=false;const tail=[];for(let n=g.done+1;n<=g.seq;n++)if(g.log[n])tail.push(g.log[n]);
+ castG('snap',{n:g.done,s:g.eng.snapshot(),moves:g.moves,score:g.score,have:g.goals.map(x=>x.have),tail})}
+function applySnap(g){
+ const p=g.snap;g.snap=null;
+ g.eng.restore(p.s);g.moves=p.moves;g.score=p.score;(p.have||[]).forEach((h,i)=>{if(g.goals[i])g.goals[i].have=h});
+ g.done=p.n;g.q=(p.tail||[]).slice();let mx=p.n;for(const m of g.q)mx=Math.max(mx,m.n);
+ for(const k in g.buf)if(+k<=mx)delete g.buf[k];g.nextN=mx+1;
+ while(g.buf[g.nextN]){g.q.push(g.buf[g.nextN]);delete g.buf[g.nextN];g.nextN++}
+ g.needSent=false;g.hh={};g.myh={};renderBoard();updateHUD();
+}
+async function coopProcess(){
+ const g=G;if(!g||g.proc)return;g.proc=true;
+ while(G===g&&!g.over){
+  if(g.snap){applySnap(g);continue}
+  if(!g.q.length)break;
+  g.busy=true;stopHint();clearSel();
+  const mv=g.q.shift();
+  if(mv.by!==me().id){
+   for(const[r,c]of[mv.a,mv.b]){const t=g.eng.tile(r,c);const el=t&&tileEls.get(t.id);if(el){el.classList.add('partner');setTimeout(()=>el.classList.remove('partner'),650)}}
+   await sleep(150);if(G!==g)break;
+  }
+  const res=g.eng.performSwap(mv.a,mv.b);
+  if(res.ok){g.moves--;updateHUD()}
+  await play(res.steps);if(G!==g)break;
+  if(mv.n>0){g.done=mv.n;const h=g.eng.hash();if(g.host)castG('h',{n:mv.n,h});else{g.myh[mv.n]=h;coopCheck(mv.n)}}
+  if(mv.by===me().id){g.pending=false;clearTimeout(g.pt)}
+  if(goalsDone()){g.over=true;save();await coopWin();break}
+  if(g.moves<=0){g.over=true;save();coopLose();break}
+ }
+ g.proc=false;
+ if(G===g&&!g.over){g.busy=false;if(g.host&&g.needSnap)coopSnapSend();if(g.snap)coopProcess();else startHint()}
+}
+async function coopWin(){
+ const g=G;g.partyMode=true;comboText('마뱀 파티!');sfx('win');await sleep(900);if(G!==g)return;
+ await play(g.eng.bonus(Math.min(g.moves,15)));if(G!==g)return;g.moves=0;updateHUD();
+ const stars=g.score>=g.s3?3:g.score>=g.s2?2:1;
+ store.coopStars[g.lv]=Math.max(store.coopStars[g.lv]||0,stars);store.coopU=Math.max(store.coopU||1,Math.min(COOP.length,g.lv+2));save();
+ g.result={win:true,stars};coopEndModal();
+}
+function coopLose(){G.result={win:false};coopEndModal()}
+function coopEndModal(){
+ const g=G,r=g.result,R=ROOM,can=R&&!R.gone&&!g.solo,last=g.lv>=COOP.length-1;
+ let btn='';
+ if(can){
+  if(R.again.me)btn='<p>친구를 기다리는 중…</p>';
+  else btn=(r.win&&!last?'<button class="btn green" id="cNext">다음 스테이지 같이</button>':'')+`<button class="btn" id="cSame">${r.win?'다시 하기':'다시 도전'}</button>`;
+  if(R.again.foe&&!R.again.me)btn='<p style="color:#ef4f9b">친구가 기다리고 있어요!</p>'+btn;
+ }else btn='<p style="font-size:16px;color:#8a6a40">친구가 나가서 같이 다시 할 수는 없어요.</p>';
+ modal(`<h2${r.win?'':' style="color:#e23b3b"'}>${r.win?'🤝 함께 성공!':'아쉬워요!'}</h2>
+ ${r.win?`<div class="bigstars">${[1,2,3].map(n=>`<span class="${n<=r.stars?'on':''}" style="animation-delay:${n*.2}s">⭐</span>`).join('')}</div>`:'<p>이동 횟수를 모두 썼어요.</p>'}
+ <p>협동 스테이지 ${g.lv+1} · 점수 ${g.score.toLocaleString()}</p>
+ <div class="btns">${btn}<button class="btn blue" id="cLeave">나가기</button></div>`);
+ const nx=$('#cNext'),sm=$('#cSame');
+ if(nx)nx.onclick=()=>{wantAgain('next');coopEndModal()};
+ if(sm)sm.onclick=()=>{wantAgain('same');coopEndModal()};
+ $('#cLeave').onclick=()=>{closeModal();leaveMulti()};
+}
+
+// --- 같이 하기 화면 ---
+function openMulti(){show('multi');renderMulti()}
+function renderMulti(){
+ document.querySelectorAll('.mtabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===MSEL.tab));
+ let h='';
+ if(MSEL.tab==='battle'){
+  h+=Object.entries(BM).map(([k,m])=>`<button class="mcard ${MSEL.bm===k?'on':''}" data-bm="${k}"><i>${m.icon}</i><span>${m.name}<small>${m.desc}</small></span></button>`).join('');
+ }else{
+  h+=`<p class="tiny">협동 전용 스테이지예요. 한 판을 둘이 동시에 움직여요!</p><div class="cgrid">${COOP.map((c,i)=>{const lock=i>=(store.coopU||1),st=store.coopStars[i]||0;
+   return`<button class="${lock?'lock':''} ${MSEL.st===i?'on':''}" data-st="${i}">${lock?'🔒':i+1}<small>${lock?'':'⭐'.repeat(st)||'·'}</small></button>`}).join('')}</div>`;
+ }
+ const u=hubUser();
+ h+=`<button class="btn green" id="mQuick">⚡ 빠른 매칭</button><button class="btn" id="mMake">🏠 방 만들기</button>
+ ${u?'<button class="btn blue" id="mFriend">👥 친구 초대</button>':''}
+ <div class="joinrow"><input id="mCode" maxlength="4" inputmode="numeric" placeholder="방 코드"><button class="btn purple" id="mJoin">입장</button></div>
+ <p class="tiny">대결 전적 ${store.vs.w}승 ${store.vs.l}패${store.vs.d?' '+store.vs.d+'무':''} · 내 이름: ${esc(me().name)}</p>
+ ${u?'':'<p class="tiny">게임 모음에서 로그인하면 친구 초대를 쓸 수 있고 이름이 아이디로 보여요.</p>'}`;
+ $('#mbody').innerHTML=h;
+ document.querySelectorAll('[data-bm]').forEach(b=>b.onclick=()=>{MSEL.bm=b.dataset.bm;sfx('click');renderMulti()});
+ document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const i=+b.dataset.st;if(i<(store.coopU||1)){MSEL.st=i;sfx('click');renderMulti()}});
+ const cfg=()=>MSEL.tab==='battle'?{kind:'battle',bm:MSEL.bm}:{kind:'coop',st:MSEL.st};
+ $('#mQuick').onclick=()=>{sfx('click');quickMatch(cfg())};
+ $('#mMake').onclick=()=>{sfx('click');roomOpen(String(1000+Math.floor(Math.random()*9000)),true,cfg())};
+ if($('#mFriend'))$('#mFriend').onclick=()=>{sfx('click');inviteFriend(cfg())};
+ const inp=$('#mCode');inp.onkeydown=e=>{if(e.key==='Enter')$('#mJoin').click()};
+ $('#mJoin').onclick=()=>{const c=inp.value.trim();if(!/^\d{4}$/.test(c)){toast('숫자 4자리를 넣어 주세요');inp.focus();return}sfx('click');roomOpen(c,false,null)};
+}
+async function inviteFriend(cfg){
+ modal(`<h2>👥 친구 초대</h2><p>친구 목록을 불러오는 중…</p>`);
+ let rows=[];
+ try{rows=(await Hub.friends()).filter(r=>r.state==='friend')}catch(e){modal(`<h2>👥 친구 초대</h2><p>${esc(e.message||'불러오지 못했어요')}</p><div class="btns"><button class="btn blue" id="mOk">닫기</button></div>`);$('#mOk').onclick=closeModal;return}
+ modal(`<h2>👥 친구 초대</h2><p style="font-size:16px">${cfgText(cfg)}</p>${rows.length?`<div class="frow">${rows.map(r=>`<button data-id="${esc(r.id)}">⚔️ ${esc(r.name)}</button>`).join('')}</div>`:'<p>아직 친구가 없어요.<br><a href="../friends.html">친구 추가하러 가기</a></p>'}<div class="btns"><button class="btn blue" id="mOk">닫기</button></div>`);
+ $('#mOk').onclick=closeModal;
+ document.querySelectorAll('.frow button').forEach(b=>b.onclick=async()=>{
+  const code=String(1000+Math.floor(Math.random()*9000));b.disabled=true;
+  try{await Hub.invite(b.dataset.id,'gecko','크레 팡팡',code)}catch(e){toast(e.message||'초대하지 못했어요');b.disabled=false;return}
+  toast('초대를 보냈어요!');roomOpen(code,true,cfg);
+ });
+}
+document.querySelectorAll('.mtabs button').forEach(b=>b.onclick=()=>{MSEL.tab=b.dataset.t;sfx('click');renderMulti()});
+$('#mulBack').onclick=()=>{queueClose();roomClose();goHome()};
+$('#bMulti').onclick=()=>{sfx('click');openMulti()};
+try{if(window.Hub&&Hub.inviteToast)Hub.inviteToast('../')}catch(e){}
+(()=>{const v=new URLSearchParams(location.search).get('vs');if(v&&/^\d{4}$/.test(v)){openMulti();setTimeout(()=>roomOpen(v,false,null),200)}})();
+
 // --- 버튼 ---
 $('#bStage').onclick=()=>{sfx('click');openMap()};
 $('#bEndless').onclick=()=>{sfx('click');startEndless()};
 $('#bDex').onclick=()=>{sfx('click');openDex()};
 $('#mapBack').onclick=goHome;$('#dexBack').onclick=goHome;
 $('#gBack').onclick=()=>{
- if(G&&G.busy)return;
+ if(G&&G.busy&&G.mode!=='battle'&&G.mode!=='coop')return;
+ if(G.mode==='battle'||G.mode==='coop'){
+  modal(`<h2>나갈까요?</h2><p>${G.mode==='battle'?'지금 나가면 대결에서 져요.':'친구는 혼자 이어서 하게 돼요.'}</p><div class="btns"><button class="btn" id="mQuit">나가기</button><button class="btn green" id="mStay">계속하기</button></div>`);
+  $('#mStay').onclick=closeModal;$('#mQuit').onclick=()=>{closeModal();leaveMulti()};return;
+ }
  modal(`<h2>그만할까요?</h2><p>${G.mode==='level'?'진행 중인 스테이지는 저장되지 않아요.':'지금 점수로 기록할게요.'}</p><div class="btns"><button class="btn" id="mQuit">나가기</button><button class="btn green" id="mStay">계속하기</button></div>`);
  $('#mStay').onclick=closeModal;
  $('#mQuit').onclick=()=>{closeModal();stopHint();if(G.mode==='endless'){if(G.score>store.best){store.best=G.score;save()}goHome()}else openMap()};
