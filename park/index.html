@@ -49,7 +49,7 @@
 // 단계: [판 36칸 문자열, 최소 이동 수] — 컴퓨터로 모두 풀 수 있는지 확인하고 어려운 순서로 줄 세운 40단계
 const LV = [[".........FCEAA.FCE...GG....BB.DD....", 3], ["...IIIBB.CCCAA...JFFFDDJ..HHEE...GG.", 3], ["..HHH.EJFFI.EJAAIGEB.DDG.B.....CC...", 3], [".E..D..EFFD.AA..D....GG....BB....CC.", 4], ["J.HHH.J.IIKF.AAGKF...G..E...BBECCDD.", 4], ["..EE...BBGCCAA.GFH.DDDFHIJ...HIJ....", 4], ["I..KKJI.GGGJAAC..JDEC.BBDEFF...E..HH", 5], [".F.II..FJJKKAA..D.H...D.HBBEE.CC.GGG", 5], ["HHKLLLB.KJJIB.EAAI.DE.CC.DFFMMNN.GG.", 5], [".DIBB.LDI.F.LAA.F.JHGGG.JH..KKJEECC.", 6], ["........G.HHAAG.JD.CCCJD.BBIIFKKEE.F", 6], ["...C...HHCIBAAEGIBFFEG...JJG....DD..", 6], ["KGGC..K.FCEEAAF..JDDDHHJ...III..BB..", 6], ["...DDBEEHHFB.AA.FBJ.CCIIJ...KK....GG", 7], [".HMMGG.HFFFLEAA.DLE...DJ...BBJCCIIKK", 7], ["..I.EE..ICCC.BAAJF.BKKJF.....HGG.DDH", 8], ["KK.BBB..GG..AAD.CIJHD.CIJH..CIJHFFEE", 8], ["..GGGJ..BBBJE.AACFEIIICF...HDD...H..", 8], [".L.GKK.LEGDDAAEGJI..CCJI.HHH.B..FF.B", 9], ["D..GGIDBB.HIAAE.HIJ.E.KKJMLL...MFFCC", 9], ["NGGGJJNDD.BLK.AABLKF.HH.KF.CCIMMEE.I", 10], ["CGGHFFCD.H.BCDAAIB.JJ.I.....E.....E.", 10], [".EELKK...LDD.BAACG.B..CG.BJ.FIHHJ.FI", 10], [".BII...BJHH.AAJ..D..JCCDFFKKE..GG.E.", 11], ["....H.E..IH.EAAIH.EDDCC.FBJJJ.FB.GG.", 11], [".JJ.IIMMEELHGAAFLHG.BFLD..BCCD.KKNN.", 13], [".I.BHH.IDBNNAADBGEF.KKGEFCCC.JLL.MMJ", 13], ["..GJCCH.GJ..HAAJ...BEEFF.BDDK..II.K.", 14], ["CMFFGGCMIII.CAADB.N..DBJN.LHHJKKLEEE", 14], ["J.....JEEDDHAACFLH.BCFL..BGGG.KKIII.", 15], [".GKKH..GF.HJAAFC.J..ICEE..IC.D..IBBD", 15], ["GIDDJJGI..L.KAABL.KMMBFFHH.EEN..CCCN", 15], [".EE.F..GIIFHKGCAAHKMCB.H.M.BDD.JJJLL", 16], ["IIIEEMG.FF.MGAAJCDHHBJCDLLB.C...BKK.", 16], ["HHM..FEEM..FCJAA.FCJ.K..DGGKIIDLLBBB", 17], ["EEEJ..I..JB.I.AABHCFFFBHC.DGG...D.KK", 18], ["GIIMMBGEEEJBFAAHJBF..HKKFD.CC..DLL..", 19], ["..HJMMBBHJD.GAACD.G..CFFG.LIIKEEL..K", 21], [".GGI..DDDI.KAAJH.KLLJH..E.CCFFE.BBMM", 23], ["D.BBBIDEEK.IAAJK..FFJCCG.NMMHG.NLLH.", 23]];
 const N = 6, COL = { B: '#3b82f6', C: '#22c55e', D: '#f59e0b', E: '#a855f7', F: '#06b6d4', G: '#ec4899', H: '#84cc16', I: '#f97316', J: '#14b8a6', K: '#6366f1', L: '#eab308', M: '#0ea5e9', N: '#d946ef', O: '#65a30d', P: '#fb7185' };
-let lv, b, hist, moves, hintUsed, hints, cars, done, stars;
+let lv, RND = null, rndWins = 0, b, hist, moves, hintUsed, hints, cars, done, stars;
 const S = () => { try { return JSON.parse(localStorage.getItem('park:stars')) || {}; } catch (e) { return {}; } };
 const total = () => Object.values(S()).reduce((a, c) => a + c, 0);
 function carsOf(b) { const o = {}; for (let i = 0; i < 36; i++) { const c = b[i]; if (c === '.') continue; if (!o[c]) o[c] = [i, 0, b[i + 1] === c && (i % N) < N - 1]; o[c][1]++; } return o; }
@@ -74,6 +74,44 @@ function solveFirst(b0) {
   }
   return null;
 }
+const cur = () => lv < 0 ? RND : LV[lv];
+function minMoves(b0) {
+  if (free(b0)) return 0;
+  const dist = new Map([[b0, 0]]), q = [b0];
+  for (let i = 0; i < q.length && i < 60000; i++) for (const [nb] of nexts(q[i])) {
+    if (dist.has(nb)) continue; const d = dist.get(q[i]) + 1; if (free(nb)) return d; dist.set(nb, d); q.push(nb);
+  }
+  return -1;
+}
+// 이 판에서 갈 수 있는 상태를 모두 모은 뒤, 탈출까지 가장 먼 상태를 고른다
+function hardest(b0, want) {
+  const seen = new Set([b0]), all = [b0];
+  for (let i = 0; i < all.length; i++) { if (all.length > 15000) return null; for (const [nb] of nexts(all[i])) if (!seen.has(nb)) { seen.add(nb); all.push(nb); } }
+  const dist = new Map(), q = [];
+  for (const x of all) if (free(x)) { dist.set(x, 0); q.push(x); }
+  let far = null, hit = null;
+  for (let i = 0; i < q.length; i++) { const d = dist.get(q[i]); if (!far || d > far[1]) far = [q[i], d]; if (!hit && d === want) hit = [q[i], d]; for (const [nb] of nexts(q[i])) if (!dist.has(nb)) { dist.set(nb, d + 1); q.push(nb); } }
+  return hit || (far && far[1] > 0 ? far : null);
+}
+// 풀린 판에서 차를 무작위로 놓고 거꾸로 섞어서 새 문제를 만든다
+function genRandom() {
+  let best = null; const want = Math.min(16, 7 + rndWins), t0 = performance.now();
+  for (let t = 0; t < 400 && performance.now() - t0 < 1500; t++) {
+    const g = Array(36).fill('.'); g[2 * N + 4] = g[2 * N + 5] = 'A';
+    const ids = 'BCDEFGHIJKLMNOP'.split(''); let n = 0;
+    for (let k = 0; k < 200 && n < 10 + Math.random() * 4; k++) {
+      const h = Math.random() < .5, l = Math.random() < .3 ? 3 : 2, r0 = Math.random() * N | 0, c0 = Math.random() * N | 0;
+      if (h && (c0 + l > N || r0 === 2)) continue; if (!h && r0 + l > N) continue;
+      const cells = Array.from({ length: l }, (_, i) => h ? r0 * N + c0 + i : (r0 + i) * N + c0);
+      if (cells.some(i => g[i] !== '.')) continue; cells.forEach(i => g[i] = ids[n]); n++;
+    }
+    const h = hardest(g.join(''), want); if (!h) continue;
+    const [bd, m] = h;
+    if (!best || m > best[1]) best = [bd, m];
+    if (m >= want) break;
+  }
+  return best;
+}
 function start() {
   document.getElementById('stage').innerHTML = '<div id="wrap"><div id="info"></div><div id="board"><div id="exit"></div></div><div id="btns"><button class="kit-btn sub" id="undo">↩️ 되돌리기</button><button class="kit-btn sub" id="reset">🔄 처음부터</button><button class="kit-btn sub" id="hintb"></button><button class="kit-btn sub" id="list">📋 단계</button></div></div>';
   hints = (Kit.boost('plus') ? 3 : 0) + 3;
@@ -89,13 +127,16 @@ function select() {
   const d = document.createElement('div'); d.id = 'sel';
   d.innerHTML = `<h2>🅿️ 단계 고르기</h2><p class="kit-sub">별 ${total()} / ${LV.length * 3} · 최소 이동으로 깨면 ⭐⭐⭐</p>
     <button class="kit-btn" id="gonext">▶ ${now + 1}단계 하기</button>
+    <button class="kit-btn sub" id="gornd">🎲 끝없는 무작위 주차장 (연속 ${rndWins}판)</button>
     <div class="grid">${LV.map((l, i) => `<button data-i="${i}" class="${i > open ? 'lock' : ''} ${i === now ? 'now' : ''} ${l[1] >= 13 ? 'hard' : ''}">${i > open ? '🔒' : i + 1}<small>${st[i] ? '⭐'.repeat(st[i]) : i > open ? '' : '·'}</small></button>`).join('')}</div>`;
   document.getElementById('stage').append(d);
   d.querySelector('#gonext').onclick = () => { d.remove(); load(now); };
+  d.querySelector('#gornd').onclick = () => { d.remove(); newRandom(); };
   d.querySelector('.grid').onclick = e => { const x = e.target.closest('button[data-i]'); if (x) { d.remove(); load(+x.dataset.i); } };
 }
+function newRandom() { const inf = document.getElementById('info'); if (inf) inf.textContent = '🎲 새 주차장 만드는 중…'; setTimeout(() => { let g = null; while (!g) g = genRandom(); RND = g; load(-1); }, 30); }
 function load(i) {
-  lv = i; b = LV[i][0]; hist = []; moves = 0; hintUsed = false; done = false;
+  lv = i; b = cur()[0]; hist = []; moves = 0; hintUsed = false; done = false;
   const bd = document.getElementById('board'); bd.querySelectorAll('.car').forEach(x => x.remove()); cars = {};
   const cs = carsOf(b);
   for (const c in cs) {
@@ -105,13 +146,13 @@ function load(i) {
     el.style.width = `calc(var(--s) * ${h ? l : 1} - 8px)`; el.style.height = `calc(var(--s) * ${h ? 1 : l} - 8px)`;
     bd.append(el); cars[c] = el; drag(el, c);
   }
-  Kit.stat('단계', i + 1); paint();
+  Kit.stat('단계', i < 0 ? '🎲' : i + 1); paint();
 }
 function paint() {
   const cs = carsOf(b);
   for (const c in cs) { const [s] = cs[c], el = cars[c]; el.style.left = `calc(var(--s) * ${s % N} + 4px)`; el.style.top = `calc(var(--s) * ${s / N | 0} + 4px)`; }
-  const best = LV[lv][1];
-  document.getElementById('info').innerHTML = `${lv + 1}단계 · 이동 <b>${moves}</b> · 최소 ${best}번${LV[lv][1] >= 13 ? ' · 🔥 어려움' : ''}`;
+  const best = cur()[1];
+  document.getElementById('info').innerHTML = `${lv < 0 ? `🎲 무작위 ${rndWins + 1}번째` : `${lv + 1}단계`} · 이동 <b>${moves}</b> · 최소 ${best}번${best >= 13 ? ' · 🔥 어려움' : ''}`;
   document.getElementById('hintb').textContent = '💡 힌트 ' + hints;
   Kit.stat('이동', moves);
 }
@@ -148,6 +189,13 @@ function hint() {
 }
 function win() {
   done = true;
+  if (lv < 0) {
+    const best = RND[1], good = moves <= best; rndWins++; Kit.count('무작위', 1);
+    const el = cars.A; el.classList.add('out'); el.style.left = 'calc(var(--s) * 7.5)'; Kit.sfx('win'); Kit.confetti(good ? 80 : 30);
+    Kit.pop(good ? `⭐ 최소 이동! (${moves}번)` : `탈출! ${moves}번 (최소 ${best}번)`, innerWidth / 2, innerHeight * .3, '#facc15', 26);
+    Kit.wait(1500, () => { if (document.getElementById('board')) newRandom(); });
+    return;
+  }
   const best = LV[lv][1], st = S();
   stars = moves <= best ? 3 : moves <= best + Math.max(3, best * .4 | 0) ? 2 : 1;
   if (hintUsed) stars = Math.min(stars, 2);
@@ -160,7 +208,7 @@ function win() {
 }
 Kit.setup({ game: 'park', title: '주차장 탈출', emoji: '🅿️', unit: '별', pausable: false, versus: false,
   help: '차들을 앞뒤로 밀어서 길을 비우고, 빨간 차를 오른쪽 출구로 빼내요. 차는 놓인 방향으로만 움직여요. 40단계, 적게 움직일수록 별이 많아요. 점수는 모은 별 수예요.',
-  tips: ['차를 누른 채 앞뒤로 끌어요', '최소 이동 수만큼에 깨면 ⭐⭐⭐ · 힌트를 쓰면 최대 ⭐⭐', '💡 힌트는 다음에 움직일 차와 방향을 알려 줘요', '↩️ 되돌리기는 이동 수도 같이 돌아가요', '🔥 표시는 어려운 단계'],
+  tips: ['차를 누른 채 앞뒤로 끌어요', '최소 이동 수만큼에 깨면 ⭐⭐⭐ · 힌트를 쓰면 최대 ⭐⭐', '💡 힌트는 다음에 움직일 차와 방향을 알려 줘요', '↩️ 되돌리기는 이동 수도 같이 돌아가요', '🔥 표시는 어려운 단계', '🎲 끝없는 무작위 주차장: 깨면 바로 새 판 (별 점수와는 따로)'],
   missions: [
     { key: '깬 단계', need: 3, sum: true, text: '오늘 3단계 깨기' },
     { key: '별 3개', need: 2, sum: true, text: '⭐⭐⭐로 2단계 깨기' },
