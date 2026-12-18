@@ -23,7 +23,7 @@ const BH = 26, DEP = 14;           // 블록 높이, 옆면 깊이(입체감)
 const { vgrad, text } = Kit.draw;
 const KIND = { gold: { e: '⭐', name: '황금 블록', c: '#facc15' }, ice: { e: '🧊', name: '얼음 블록', c: '#7dd3fc' }, wind: { e: '🌀', name: '바람 블록', c: '#a78bfa' }, gem: { e: '💎', name: '보석 블록', c: '#22d3ee' } };
 const STAGES = [['🏘️', '마을'], ['☁️', '구름 위'], ['🌅', '노을 하늘'], ['🌙', '밤하늘'], ['🛰️', '성층권'], ['🚀', '우주'], ['🌌', '은하']];
-let gems, slowN, kind, windT, stageN, near;
+let gems, slowN, kind, windT, stageN, near, rushN, rushGems;
 let M, g, tower, cur, dir, speed, cam, alive, cuts, perfect, bestPerfect, stars, scoreTxt;
 const hue = (i, l) => `hsl(${(i * (M && M.hs || 9) + (M && M.h0 || 190)) % 360} ${M && M.sat || 70}% ${l || 58}%)`;
 function start() {
@@ -33,7 +33,7 @@ function start() {
   tower = [{ x: (g.W - w0) / 2, w: w0, t: 1 }];
   cuts = []; speed = 2.3 * M.spK; cam = 0; alive = true; perfect = 0; bestPerfect = 0;
   stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.6 + .4 }));
-  gems = 0; slowN = 0; kind = null; windT = 0; stageN = 0; near = 0;
+  gems = 0; slowN = 0; kind = null; windT = 0; stageN = 0; near = 0; rushN = 0; rushGems = 0;
   document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="sbar"><button id="fix">🔧 보수 <b>3💎</b></button><button id="slow">🐢 느리게 <b>2💎</b></button></div>');
   document.getElementById('fix').onclick = fix; document.getElementById('slow').onclick = slow;
   newBlock(); Kit.stat('층', 0); Kit.stat('💎', 0); ui();
@@ -71,7 +71,7 @@ function drop() {
   if (r - l <= 0) {
     alive = false; cuts.push({ x: cur.x, w: cur.w, i, vy: 0, fall: 0, rot: 0, vr: (cur.x < top.x ? -1 : 1) * .05 });
     Kit.sfx('lose'); g.fx.shake(10); ui();
-    Kit.wait(1100, () => Kit.over(tower.length - 1, `${STAGES[stageN][0]} ${STAGES[stageN][1]}까지 · ${tower.length - 1}층 탑을 쌓았어요`, { stats: [['최고 연속 완벽', bestPerfect], ['아슬아슬', near + '번'], ['남은 💎', gems]] }));
+    Kit.wait(1100, () => Kit.over(tower.length - 1, `${STAGES[stageN][0]} ${STAGES[stageN][1]}까지 · ${tower.length - 1}층 탑을 쌓았어요`, { stats: [['최고 연속 완벽', bestPerfect], ['아슬아슬', near + '번'], ['러시 💎', rushGems], ['남은 💎', gems]] }));
     return;
   }
   let nx = l, nw = r - l;
@@ -80,6 +80,7 @@ function drop() {
     nx = top.x; nw = top.w; perfect++; bestPerfect = Math.max(bestPerfect, perfect); Kit.count('완벽', 1); Kit.count('연속 완벽', perfect, 'max');
     if (perfect >= 3) { const grow = Math.min(14, tower[0].w - nw); nx -= grow / 2; nw += grow; }   // 3연속 완벽부터 블록이 조금씩 다시 커져요
     if (kind === 'gold') { const grow = Math.min(tower[0].w * .35, tower[0].w - nw); nx -= grow / 2; nw += grow; g.fx.text(g.W / 2, g.H * .3, '⭐ 황금 완벽! 폭 회복', { color: '#facc15', size: 28 }); Kit.sfx('levelup'); }
+    if (rushN > 0) { gems++; rushGems++; g.fx.text(nx + nw / 2, y - 60, '⚡ 러시 +1💎', { color: '#f472b6', size: 20 }); }
     if (perfect % 3 === 0) { gems++; g.fx.text(nx + nw / 2, y - 40, '+1💎', { color: '#22d3ee', size: 20 }); }
     Kit.tone(440 * Math.pow(2, Math.min(perfect, 12) / 12), 160, 'triangle', .25);
     g.fx.ring(nx + nw / 2, y + BH / 2, { color: '#fff', max: nw * .7, width: 5 });
@@ -96,6 +97,7 @@ function drop() {
   }
   if (kind === 'gem') { gems += 2; g.fx.text(nx + nw / 2, y - 26, '+2💎', { color: '#22d3ee', size: 22 }); Kit.sfx('coin'); }
   if (slowN > 0) slowN--;
+  if (rushN > 0 && --rushN === 0) g.fx.text(g.W / 2, g.H * .3, '러시 끝!', { color: '#f9a8d4', size: 24 });
   tower.push({ x: nx, w: nw, t: 0, k: kind });
   Kit.stat('층', tower.length - 1); Kit.count('층', tower.length - 1, 'max'); Kit.count('쌓은 층', 1);
   if ((tower.length - 1) % 15 === 0) {
@@ -104,6 +106,7 @@ function drop() {
     t2.x -= grow / 2; t2.w += grow; gems++;
     Kit.sfx('levelup'); g.fx.flash('#fff', .3); g.fx.text(g.W / 2, g.H * .3, `${st[0]} ${st[1]} 도착! (${tower.length - 1}층)`, { color: '#fff', size: 30, decay: .01 }); g.fx.text(g.W / 2, g.H * .36, '폭 회복 +1💎', { color: '#4ade80', size: 20, decay: .01 });
   }
+  if ((tower.length - 1) % 20 === 10) { rushN = 6; Kit.sfx('power'); g.fx.flash('#f472b6', .25); g.fx.text(g.W / 2, g.H * .4, '⚡ 러시 타임! 6블록이 빨라져요 · 완벽마다 +1💎', { color: '#f472b6', size: 22, decay: .01 }); }
   speed = Math.min(2.3 + tower.length * .085, 7.5) * M.spK;
   newBlock(); ui();
 }
@@ -120,7 +123,7 @@ function step(dt) {
   const { ctx, W, H } = g;
   if (alive) {
     windT += dt * .06;
-    const k = (kind === 'ice' ? 1.45 : kind === 'wind' ? .55 + Math.abs(Math.sin(windT)) * 1.3 : 1) * (slowN > 0 ? .5 : 1);
+    const k = (kind === 'ice' ? 1.45 : kind === 'wind' ? .55 + Math.abs(Math.sin(windT)) * 1.3 : 1) * (slowN > 0 ? .5 : 1) * (rushN > 0 ? 1.4 : 1);
     cur.x += dir * speed * k * dt;
     if (cur.x > W - cur.w * .15 && dir > 0) dir = -1;
     if (cur.x < -cur.w * .85 && dir < 0) dir = 1;
@@ -149,6 +152,7 @@ function step(dt) {
     if (kind) text(ctx, KIND[kind].e + ' ' + KIND[kind].name, cur.x + cur.w / 2, y - 18, 14, KIND[kind].c, { stroke: '#0008' });
     if (slowN > 0) text(ctx, '🐢', cur.x - 14, y + BH / 2, 18, '#fff');
   }
+  if (rushN > 0 && alive) text(ctx, `⚡ 러시 ${rushN}`, W / 2, 70, 22, '#f472b6', { stroke: '#0008' });
   for (const c of cuts) { c.vy += .45 * (dt || 0); c.fall += c.vy * (dt || 0); c.rot += c.vr * (dt || 0); ctx.save(); ctx.translate(c.x + c.w / 2, yOf(c.i) + c.fall + BH / 2); ctx.rotate(c.rot); block(ctx, -c.w / 2, -BH / 2, c.w, c.i, .85); ctx.restore(); }
   cuts = cuts.filter(c => yOf(c.i) + c.fall < H + 80);
   text(ctx, String(tower.length - 1), W / 2, 56, 52, '#fff', { stroke: '#0004', lw: 6 });
@@ -162,7 +166,7 @@ Kit.setup({ maps: [
     { id: 'neon', name: '네온 도시', icon: '🌃', color: '#a855f7', desc: '밤 도시 · 빠르고 좁게', sky: ['#1e1b4b', '#581c87'], top: ['#020617', '#1e1b4b'], g1: '#334155', g2: '#a855f7', h0: 280, hs: 14, sat: 95, spK: 1.3, wK: .85 },
   ], game: 'stack', title: '탑 쌓기', emoji: '🏗️', unit: '층',
   help: '움직이는 블록을 눌러(스페이스) 떨어뜨려요. 아래 블록에서 벗어난 부분은 잘려 나가요. 얼마나 높이 쌓을 수 있을까요?',
-  tips: ['딱 맞추면 "완벽!" — 잘리지 않아요 · 완벽 3번마다 +1💎', '⭐ 황금 블록을 완벽하게 놓으면 폭이 크게 회복돼요', '💎 보석 블록 +2💎 · 🧊 얼음은 빠르고 · 🌀 바람은 속도가 들쭉날쭉', '🔧 보수(3💎) 폭 넓히기 · 🐢 느리게(2💎) 다음 3블록 천천히', '15층마다 새 구간 · 폭 회복 +1💎'],
+  tips: ['딱 맞추면 "완벽!" — 잘리지 않아요 · 완벽 3번마다 +1💎', '⭐ 황금 블록을 완벽하게 놓으면 폭이 크게 회복돼요', '💎 보석 블록 +2💎 · 🧊 얼음은 빠르고 · 🌀 바람은 속도가 들쭉날쭉', '🔧 보수(3💎) 폭 넓히기 · 🐢 느리게(2💎) 다음 3블록 천천히', '15층마다 새 구간 · 폭 회복 +1💎', '⚡ 10층·30층·50층…: 러시 타임 6블록 빨라지고 완벽마다 +1💎'],
   missions: [
     { key: '층', need: 30, text: '한 판에 30층' },
     { key: '연속 완벽', need: 5, text: '완벽 5연속' },
