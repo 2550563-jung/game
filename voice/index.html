@@ -24,7 +24,7 @@ const nameOf = m => { const r = Math.round(m), o = Math.floor(r / 12) - 1; retur
 const f2m = f => 69 + 12 * Math.log2(f / 440);
 let M, g, ac, an, stream, buf, alive, phase, base, calib, t0, cur, hist, sayEl;
 let walls, passed, score, lives, inv, dist, nextAt, lastC, trail, parts, perfect, voiced;
-let rnd = Math.random, wallN = 0, combo = 0, bestCombo = 0, zoom = 1, foe = null, sendT = 0, spdNow = 0, chips = [];
+let notes = [], noteN = 0, rnd = Math.random, wallN = 0, combo = 0, bestCombo = 0, zoom = 1, foe = null, sendT = 0, spdNow = 0, chips = [];
 // 대결 때 두 사람이 똑같은 벽을 만나도록, 같은 씨앗(seed)으로 만드는 난수
 const mul32 = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const mult = () => combo >= 10 ? 3 : combo >= 5 ? 2 : 1;
@@ -71,7 +71,7 @@ async function start() {
   document.getElementById('stage').insertAdjacentHTML('beforeend', '<div id="vsay"></div>');
   sayEl = document.getElementById('vsay');
   alive = true; phase = 'mic'; cur = null; hist = []; walls = []; trail = []; parts = []; passed = 0; score = 0; perfect = 0; voiced = 0;
-  lives = 3 + (Kit.boost('plus') ? 1 : 0); inv = 0; dist = 0; wallN = 0; combo = 0; bestCombo = 0; zoom = 1; chips = []; lastC = undefined; sendT = 0;
+  lives = 3 + (Kit.boost('plus') ? 1 : 0); inv = 0; dist = 0; wallN = 0; combo = 0; bestCombo = 0; zoom = 1; chips = []; lastC = undefined; sendT = 0; notes = []; noteN = 0;
   const V = Kit.vs(); rnd = V ? mul32(V.seed) : Math.random;
   foe = V ? { name: V.foe, pz: 0, d: 0, l: 3, c: 0, t: 0, seen: false } : null;
   Kit.stat('점수', 0); hearts();
@@ -104,10 +104,13 @@ const YAW = -.78, CY = Math.cos(YAW), SY = Math.sin(YAW);   // 플레이어 높�
 const proj = (x, y, z) => { const f = g.H * .36 * zoom * ZP / (M.span / 2 + 2.5), dx = x - camX, xr = dx * CY - z * SY, zr = Math.max(.05, dx * SY + z * CY); return [g.W * .5 + xr * f / zr, g.H * .5 - (y - camY) * f / zr, f / zr, zr]; };
 function wall() {
   const half = M.gap / 2, lim = M.span / 2 - half - .3;
+  const prevC = lastC === undefined ? 0 : lastC;
   let c = lastC === undefined ? 0 : lastC + (rnd() * 2 - 1) * Math.min(M.span * .45, 2 + wallN * .15);
   c = Math.max(-lim, Math.min(lim, c)); lastC = c;
   const gap = Math.max(M.gap * .7, M.gap - wallN * .03);
   walls.push({ z: ZFAR, c, gap, done: false, hit: false, tone: (wallN * 7) % 10 - 5 }); wallN++;
+  // 🎵 멜로디 음표: 앞 벽과 이 벽 사이에 떠 있어요 (그 음을 내면 먹어요)
+  if (wallN > 1) { const y = Math.max(-lim, Math.min(lim, (prevC + c) / 2 + (rnd() - .5) * 3)); notes.push({ z: ZFAR - 9 * M.every / .62 / 2, y, got: false }); }
 }
 function hurt() {
   lives--; hearts(); inv = 90; Kit.sfx('hit'); Kit.vibrate(80); g.fx.shake(12); g.fx.flash('#ef4444', .3);
@@ -119,7 +122,7 @@ function hurt() {
   Kit.vsSend({ z: +pz.toFixed(2), d: +dist.toFixed(2), l: lives, c: 0 });
   if (lives <= 0) {
     alive = false; phase = 'done'; Kit.sfx('lose'); stopMic();
-    Kit.wait(900, () => Kit.over(score, `벽 ${passed}개를 통과했어요`, { stats: [['통과한 벽', passed + '개'], ['최고 콤보', bestCombo + '연속'], ['한가운데 통과', perfect + '번'], ['내 기준음', nameOf(base)]] }));
+    Kit.wait(900, () => Kit.over(score, `벽 ${passed}개를 통과했어요`, { stats: [['통과한 벽', passed + '개'], ['최고 콤보', bestCombo + '연속'], ['한가운데 통과', perfect + '번'], ['🎵 음표', noteN + '개'], ['내 기준음', nameOf(base)]] }));
   }
 }
 function step(dt) {
@@ -175,6 +178,10 @@ function step(dt) {
         }
       }
     }
+    for (const n of notes) { n.z -= spd * dt;
+      if (!n.got && !n.miss && n.z <= ZP) { if (Math.abs(pz - n.y) < .9) { n.got = true; noteN++; const pts = Math.round(8 * M.mul * mult()); score += pts; Kit.stat('점수', score); Kit.count('음표', 1); const [x, y] = proj(0, pz, ZP); Kit.tone(523 * Math.pow(2, (n.y % 12) / 12), 120, 'triangle', .2); g.fx.text(x, y - 60, `🎵 +${pts}`, { color: '#a5f3fc', size: 20 }); g.fx.burst(x, y, { n: 10, color: ['#a5f3fc', '#fff'], speed: 3, gravity: 0 });
+        if (noteN % 8 === 0 && lives < 5) { lives++; hearts(); Kit.sfx('power'); g.fx.text(W / 2, H * .28, '🎵 음표 8개! ❤️ +1', { color: '#f472b6', size: 28 }); } } else n.miss = true; } }
+    notes = notes.filter(n => n.z > 1.2 && !n.got);
     walls = walls.filter(w => w.z > 1.2);
     camY += (pz * .55 + 2.6 - camY) * Math.min(1, .06 * dt); 
     ptrail.unshift(pz); if (ptrail.length > 14) ptrail.pop();
@@ -224,6 +231,7 @@ function step(dt) {
   if (foe && foe.seen) { fz = ZP + (foe.d + (foe.l > 0 ? spdNow * (now - foe.t) / 16.7 : 0) - dist); if (fz < 2.2 || fz > ZFAR - 2) fz = null; }
   const [px, py, ps] = proj(0, pz, ZP), pr = .65 * ps, pc = fev ? '#facc15' : '#f472b6', pc2 = fev ? '#b45309' : '#9d174d';
   const items = walls.map(w => ({ z: w.z, f: () => drawWalls([w]) }));
+  for (const n of notes) if (n.z > ZP - .5 && n.z < ZFAR) items.push({ z: n.z, f: () => { const [x, y, sc] = proj(0, n.y, n.z), fog = Math.min(1, (ZFAR - n.z) / 10); ctx.globalAlpha = fog * (n.miss ? .3 : 1); Kit.draw.text(ctx, '🎵', x, y + Math.sin(now / 200 + n.z) * sc * .1, Math.max(10, sc * .9), '#fff'); ctx.globalAlpha = 1; } });
   items.push({ z: ZP, f: () => drawMe() });
   if (fz !== null) items.push({ z: fz, f: () => drawFoe(fz) });
   items.sort((a, b) => b.z - a.z).forEach(it => it.f());
@@ -311,7 +319,7 @@ Kit.setup({ game: 'voice', title: '목소리 음정 맞추기', emoji: '🎤', u
     { id: 'pro', name: '달밤 들판', icon: '🌙', color: '#6366f1', desc: '구멍 3반음 · 빠르고 촘촘 · ×2.2', gap: 3, spd: 3, every: .55, mul: 2.2, sky: ['#1e1b4b', '#4338ca'], sun: 'rgba(254,249,195,.9)', night: true, grass: ['#166534', '#052e16'], tuft: '#14532d' },
   ],
   help: '🎤 목소리 높이로 🎵를 움직여요. 높은 소리를 내면 위로, 낮은 소리를 내면 아래로! 소리를 멈추면 천천히 내려가요. 다가오는 벽의 구멍을 통과하세요.',
-  tips: ['처음에 "아~" 소리로 내 목소리 기준음을 맞춰요 (기준음이 화면 가운데)', '구멍 안에 적힌 음 이름으로 소리 내면 딱 맞아요', '통과 10점 · 한가운데로 통과하면 +5점', '연속 5번 통과하면 점수 ×2, 10번이면 🔥피버 ×3', '⚔️ 대결: 상대의 🎶가 같은 들판에서 보여요 (같은 벽이 나와요)', '벽에 부딪히면 목숨 −1 (❤️ 3개, 상점 +1)', '이어폰을 쓰면 더 정확해요 · 소리는 저장되지 않아요'],
+  tips: ['처음에 "아~" 소리로 내 목소리 기준음을 맞춰요 (기준음이 화면 가운데)', '구멍 안에 적힌 음 이름으로 소리 내면 딱 맞아요', '통과 10점 · 한가운데로 통과하면 +5점', '연속 5번 통과하면 점수 ×2, 10번이면 🔥피버 ×3', '⚔️ 대결: 상대의 🎶가 같은 들판에서 보여요 (같은 벽이 나와요)', '벽에 부딪히면 목숨 −1 (❤️ 3개, 상점 +1)', '🎵 벽 사이에 뜬 음표 높이로 소리 내면 +8 · 8개마다 ❤️ +1', '이어폰을 쓰면 더 정확해요 · 소리는 저장되지 않아요'],
   missions: [
     { key: '통과', need: 40, sum: true, text: '오늘 벽 40개 통과' },
     { key: '최고 통과', need: 15, text: '한 판에 벽 15개 통과' },
