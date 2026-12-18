@@ -17,6 +17,8 @@ canvas{touch-action:none;border-radius:12px;box-shadow:0 2px 10px #0003;cursor:c
 #acts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 #acts button{min-height:44px;font-size:16px;padding:0 12px}
 #say{text-align:center;min-height:20px;font-size:15px;opacity:.8}
+#chPanel{position:absolute;left:10px;right:10px;top:10px;z-index:5;background:var(--card);border-radius:14px;padding:14px;display:grid;gap:6px;box-shadow:0 6px 24px #0005;max-height:80%;overflow:auto;font-size:15px}
+#chPanel .ok{opacity:.6}
 </style>
 </head>
 <body>
@@ -54,12 +56,51 @@ let map, tool = 'brick', fillWith = 'brick', cv, ctx, S, undo = [], redo = [], p
 const $ = id => document.getElementById(id);
 function blank() { const m = Array.from({ length: ROWS }, () => Array(COLS).fill(null)); const gr = MP.ground || ['grass', 'dirt']; for (let i = 0; i < gr.length; i++) m[ROWS - gr.length + i].fill(gr[i]); if (MP.sea) for (let y = ROWS - gr.length; y < ROWS; y++) for (let x = 0; x < MP.sea; x++) { m[y][x] = 'water'; m[y][COLS - 1 - x] = 'water'; } return m; }
 function load() { try { const m = JSON.parse(localStorage.getItem(KEY)); if (m && m.length === ROWS) return m; } catch (e) {} return blank(); }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) {} check(); }
+// 🎯 건축 도전: 판을 보고 자동으로 확인해요
+const ROOFS = ['roof', 'roofL', 'roofR'];
+function count(k) { let n = 0; for (const r of map) for (const v of r) if (v === k) n++; return n; }
+function houses() {   // 문 위쪽(좌우 2칸 안)에 지붕이 있으면 집 한 채
+  const hs = []; for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (map[y][x] === 'door') {
+    let ok = false; for (let yy = 0; yy < y && !ok; yy++) for (let xx = Math.max(0, x - 2); xx <= Math.min(COLS - 1, x + 2); xx++) if (ROOFS.includes(map[yy][xx])) { ok = true; break; }
+    if (ok && !hs.some(h => Math.abs(h[0] - x) <= 1 && h[1] === y)) hs.push([x, y]); }
+  return hs;
+}
+function trees() { let n = 0; for (let y = 1; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (map[y][x] === 'trunk' && map[y - 1][x] === 'leaf') n++; return n; }
+function tallest() { let best = 0; for (let x = 0; x < COLS; x++) { let run = 0; for (let y = 0; y < ROWS; y++) { const v = map[y][x]; if (v && !['leaf', 'flower', 'lamp', 'fence', 'water', 'grass', 'dirt'].includes(v)) { run++; best = Math.max(best, run); } else run = 0; } } return best; }
+const CH = [
+  ['🏠', '첫 집', '문 위에 지붕이 있는 집 1채', () => houses().length >= 1],
+  ['🪟', '창문 있는 집', '집 1채 + 유리창 2개', () => houses().length >= 1 && count('glass') >= 2],
+  ['🌳', '나무 심기', '나무 기둥 위에 나뭇잎 · 3그루', () => trees() >= 3],
+  ['🌸', '꽃밭', '꽃 6송이', () => count('flower') >= 6],
+  ['💡', '밤의 거리', '가로등 3개', () => count('lamp') >= 3],
+  ['🏡', '울타리 정원', '울타리 5칸 + 꽃 3송이', () => count('fence') >= 5 && count('flower') >= 3],
+  ['🗼', '높은 탑', '한 줄로 블록 9칸 높이', () => tallest() >= 9],
+  ['🏘️', '작은 마을', '집 3채', () => houses().length >= 3],
+  ['👑', '황금 궁전', '집 1채 + 금 10칸', () => houses().length >= 1 && count('gold') >= 10],
+  ['🌆', '큰 도시', '집 5채 + 가로등 4개 + 나무 3그루', () => houses().length >= 5 && count('lamp') >= 4 && trees() >= 3],
+];
+let done = {};
+function check(quiet) {
+  let fresh = null;
+  CH.forEach((c, i) => { if (!done[i] && c[3]()) { done[i] = 1; fresh = c; Kit.count('건축 도전', 1); } });
+  try { localStorage.setItem(KEY + ':ch', JSON.stringify(done)); } catch (e) {}
+  const n = Object.keys(done).length, h = houses().length;
+  if ($('chb')) $('chb').textContent = `🎯 도전 ${n}/${CH.length}`;
+  if (fresh && !quiet) { Kit.sfx('win'); Kit.pop(`${fresh[0]} 도전 성공! ${fresh[1]}`, innerWidth / 2, innerHeight * .3, '#4ade80', 24); Kit.confetti(60); }
+  if ($('say')) $('say').textContent = h ? `🧑 주민 ${h}명이 살고 있어요 · 도전 ${n}/${CH.length}` : '문 위에 지붕을 얹어 집을 지으면 주민이 이사 와요!';
+}
+function chList() {
+  const old = $('chPanel'); if (old) return old.remove();
+  const d = document.createElement('div'); d.id = 'chPanel';
+  d.innerHTML = '<b>🎯 건축 도전</b>' + CH.map((c, i) => `<div class="${done[i] ? 'ok' : ''}">${done[i] ? '✅' : c[0]} <b>${c[1]}</b> — ${c[2]}</div>`).join('') + '<button class="kit-btn">닫기</button>';
+  d.querySelector('button').onclick = () => d.remove(); $('wrap').append(d);
+}
 function start() {
   MP = Kit.map(); KEY = 'build:map' + (MP.id && MP.id !== 'town' ? ':' + MP.id : '');
   map = load();
   $('stage').innerHTML = `<div id="wrap"><div id="board"><canvas aria-label="건축 판"></canvas></div><div id="say">블록을 고르고 판을 누르거나 끌어서 칠하세요. 자동으로 저장돼요.</div>
-    <div id="tools"></div><div id="acts"><button class="kit-btn sub" id="undo">↩️</button><button class="kit-btn sub" id="redo">↪️</button><button class="kit-btn sub" id="gridb">▦ 칸</button><button class="kit-btn sub" id="sky">🌙 밤</button><button class="kit-btn sub" id="png">🖼️ 그림 저장</button><button class="kit-btn sub" id="clear">🗑️ 새로 짓기</button></div></div>`;
+    <div id="tools"></div><div id="acts"><button class="kit-btn" id="chb">🎯 도전</button><button class="kit-btn sub" id="undo">↩️</button><button class="kit-btn sub" id="redo">↪️</button><button class="kit-btn sub" id="gridb">▦ 칸</button><button class="kit-btn sub" id="sky">🌙 밤</button><button class="kit-btn sub" id="png">🖼️ 그림 저장</button><button class="kit-btn sub" id="clear">🗑️ 새로 짓기</button></div></div>`;
   cv = document.querySelector('#board canvas'); ctx = cv.getContext('2d');
   $('tools').innerHTML = Object.entries(T).map(([k, t]) => `<button data-k="${k}" class="${k === tool ? 'on' : ''}" aria-label="${t.name}"><canvas width="56" height="56"></canvas>${t.name}</button>`).join('');
   $('tools').querySelectorAll('button').forEach(b => {
@@ -69,6 +110,8 @@ function start() {
   $('undo').onclick = () => { if (undo.length) { redo.push(JSON.stringify(map)); map = undo.pop(); save(); draw(); Kit.sfx('whoosh'); } };
   $('redo').onclick = () => { if (redo.length) { undo.push(JSON.parse(JSON.stringify(map))); map = JSON.parse(redo.pop()); save(); draw(); Kit.sfx('whoosh'); } };
   $('gridb').onclick = () => { grid = !grid; draw(); };
+  $('chb').onclick = chList;
+  try { done = JSON.parse(localStorage.getItem(KEY + ':ch')) || {}; } catch (e) { done = {}; }
   $('clear').onclick = () => { if (confirm('지금 건물을 모두 지우고 새로 지을까요?')) { undo.push(JSON.parse(JSON.stringify(map))); map = blank(); save(); draw(); } };
   $('sky').onclick = () => { night = !night; $('sky').textContent = night ? '☀️ 낮' : '🌙 밤'; draw(); };
   $('png').onclick = () => { const h = hover, gr = grid; hover = null; grid = false; draw(); Kit.sfx('win'); setTimeout(() => { hover = h; grid = gr; draw(); }, 50); const a = document.createElement('a'); a.download = '내-건물.png'; a.href = cv.toDataURL('image/png'); a.click(); };
@@ -76,7 +119,7 @@ function start() {
   cv.onpointermove = e => { const r = cv.getBoundingClientRect(); hover = [Math.floor((e.clientX - r.left) / S), Math.floor((e.clientY - r.top) / S)]; if (painting) paint(e); else draw(); };
   cv.onpointerleave = () => { hover = null; draw(); };
   cv.onpointerup = cv.onpointercancel = () => { if (painting) { painting = false; save(); } };
-  fit(); addEventListener('resize', fit);
+  fit(); addEventListener('resize', fit); check(true);
 }
 function fit() {
   const b = $('board').getBoundingClientRect();
@@ -114,6 +157,8 @@ function draw() {
     if (y + 1 < ROWS && !map[y + 1][x] && !['leaf', 'flower', 'lamp', 'fence', 'trunk', 'roofL', 'roofR'].includes(k)) { ctx.fillStyle = '#0000001a'; ctx.fillRect(x * S, (y + 1) * S, S, S * .18); }
   }
   if (grid) { ctx.strokeStyle = night ? '#ffffff10' : '#00000012'; ctx.lineWidth = 1; ctx.beginPath(); for (let x = 1; x < COLS; x++) { ctx.moveTo(x * S + .5, 0); ctx.lineTo(x * S + .5, ROWS * S); } for (let y = 1; y < ROWS; y++) { ctx.moveTo(0, y * S + .5); ctx.lineTo(COLS * S, y * S + .5); } ctx.stroke(); }
+  ctx.font = S * .8 + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  houses().forEach(([x, y], i) => { const side = x + 1 < COLS && !map[y][x + 1] ? 1 : x > 0 && !map[y][x - 1] ? -1 : 0; if (side) ctx.fillText(['🧑', '👧', '👴', '👩', '🧒'][(x + y * 3) % 5], (x + side + .5) * S, (y + 1) * S); });
   if (hover && !painting && hover[0] >= 0 && hover[1] >= 0 && hover[0] < COLS && hover[1] < ROWS) { ctx.globalAlpha = .5; if (tool !== 'fill') T[tool].draw(ctx, hover[0] * S, hover[1] * S, S); ctx.globalAlpha = 1; ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2; ctx.strokeRect(hover[0] * S + 1, hover[1] * S + 1, S - 2, S - 2); }
   if (!night) return;
   ctx.fillStyle = '#0b134066'; ctx.fillRect(0, 0, COLS * S, ROWS * S);   // 밤에는 건물을 어둡게, 불빛만 밝게
@@ -129,7 +174,7 @@ Kit.setup({ maps: [
     { id: 'snow', name: '눈 마을', icon: '⛄', color: '#e2e8f0', desc: '하얀 눈 땅', sky: ['#cbd5e1', '#f8fafc'], ground: ['white', 'stone'], lv: 2 },
     { id: 'rock', name: '돌산', icon: '⛰️', color: '#78716c', desc: '단단한 돌 땅', sky: ['#a5b4fc', '#e0e7ff'], ground: ['grass', 'stone', 'stone', 'stone'], lv: 3 },
     { id: 'gold', name: '황금 왕국', icon: '👑', color: '#facc15', desc: '금으로 된 땅', sky: ['#fbbf24', '#fef3c7'], ground: ['gold', 'stone'], lv: 4 },
-  ], pausable: false, game: 'build', tips: ['끌면서 여러 칸을 한 번에 칠해요', '🪣 채우기는 마지막에 고른 블록으로 같은 칸들을 한꺼번에 칠해요', '↩️ ↪️ 로 되돌리기·다시하기', '🌙 밤으로 바꾸면 유리창과 가로등에 불이 켜져요'], title: '자유 건축', emoji: '🏠', noScore: true,
+  ], pausable: false, game: 'build', tips: ['끌면서 여러 칸을 한 번에 칠해요', '🪣 채우기는 마지막에 고른 블록으로 같은 칸들을 한꺼번에 칠해요', '↩️ ↪️ 로 되돌리기·다시하기', '🌙 밤으로 바꾸면 유리창과 가로등에 불이 켜져요', '🎯 도전 10개: 집·나무·꽃밭·탑·마을… 만들면 자동으로 확인돼요', '문 위(좌우 2칸 안)에 지붕이 있으면 집! 주민이 이사 와요'], title: '자유 건축', emoji: '🏠', noScore: true,
   help: '벽돌, 나무, 유리창, 지붕 같은 블록으로 마음대로 집과 마을을 지어 보세요. 점수는 없고, 만든 건 이 기기에 자동 저장돼요.', onStart: start });
 </script>
 </body>
