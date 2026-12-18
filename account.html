@@ -14,13 +14,14 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:'Jua',sans-serif}
 main{max-width:400px;margin:0 auto;padding:24px 16px}
 a{color:inherit}
 h1{font-weight:400;font-size:30px}
-form,#me{display:grid;gap:12px;background:var(--card);padding:18px;border-radius:16px}
+form,#me,#admin{display:grid;gap:12px;background:var(--card);padding:18px;border-radius:16px}
 label{display:grid;gap:4px}
 input,button{font:inherit;font-size:17px;min-height:48px;border-radius:10px;padding:0 12px}
 input{border:2px solid #8884;background:transparent;color:inherit}
 button{border:0;background:var(--accent);color:#fff;cursor:pointer}
 button.sub{background:none;color:inherit;border:2px solid #8886}
-#msg{min-height:24px}
+#msg,#adMsg{min-height:24px}
+#admin{margin-top:16px}.note{margin:0;font-size:14px;opacity:.75}select{font:inherit;font-size:17px;min-height:48px;border-radius:10px;padding:0 8px;border:2px solid #8884;background:transparent;color:inherit}select option{color:#000}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -35,6 +36,15 @@ button.sub{background:none;color:inherit;border:2px solid #8886}
   <button type="button" class="sub" id="switch">처음이에요 (가입하기)</button>
 </form>
 <div id="me" hidden><p id="hello"></p><button id="logout" class="sub">로그아웃</button></div>
+<div id="admin" hidden>
+  <b>🛡 관리자: 예전 계정 비밀번호 초기화</b>
+  <p class="note">비밀번호를 잊은 사람의 예전 게임 계정에 새 비밀번호를 정해 주면, 그 사람이 그 게임의 "예전 계정 옮기기"에서 새 비밀번호로 기록을 옮길 수 있어요. 아직 옮기지 않은 계정만, 2027년 1월 15일까지.</p>
+  <label>게임<select id="adGame"><option value="last-wave">라스트 웨이브 (예전 아이디)</option><option value="code-beat">코드비트 (예전 닉네임)</option><option value="rope">줄줄이 방탈출 (예전 아이디)</option></select></label>
+  <label>예전 아이디·닉네임<input id="adUser" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label>새 비밀번호 (6자 이상)<input id="adPw" maxlength="64" autocomplete="off"></label>
+  <button id="adGo">비밀번호 초기화</button>
+  <p id="adMsg" role="status"></p>
+</div>
 <p id="msg" role="status"></p>
 </main>
 <script type="module">
@@ -60,7 +70,32 @@ async function show() {
   if (!session) return;
   $('title').textContent = '내 계정';
   $('hello').textContent = `${session.user.user_metadata?.username ?? ''} 님, 반가워요!`;
+  const { data: isAdmin } = await db.rpc('hub_am_admin');
+  $('admin').hidden = isAdmin !== true;
 }
+const AD_ERR = { none: '그 예전 계정이 없어요.', linked: '이미 게임 모음 계정으로 옮긴 계정이라 초기화할 필요가 없어요.', password: '새 비밀번호는 6자 이상이에요.' };
+$('adGo').onclick = async () => {
+  const game = $('adGame').value, user = $('adUser').value.trim(), pw = $('adPw').value, m = $('adMsg');
+  if (!user || pw.length < 6) return m.textContent = '예전 아이디와 6자 이상의 새 비밀번호를 넣어 주세요.';
+  if (!confirm(`${$('adGame').selectedOptions[0].textContent.split(' (')[0]}의 예전 계정 '${user}' 비밀번호를 새로 정할까요?`)) return;
+  $('adGo').disabled = true; m.textContent = '바꾸는 중…';
+  try {
+    let r, err;
+    if (game === 'last-wave') {
+      const { data: { session } } = await db.auth.getSession();
+      const res = await fetch('https://nkeeayhodmauifevmaga.supabase.co/functions/v1/accounts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'adminResetPassword', hubToken: session?.access_token, username: user, newPassword: pw }) });
+      r = await res.json().catch(() => null);
+      if (r && !r.ok) err = r.message;
+    } else {
+      const { data, error } = await db.rpc(game === 'code-beat' ? 'hub_bb_admin_reset' : 'hub_rope_admin_reset', game === 'code-beat' ? { p_nick: user, p_new: pw } : { p_id: user, p_new: pw });
+      if (error) err = /closed/.test(error.message) ? '예전 계정을 옮기는 기간이 끝났어요.' : /admin/.test(error.message) ? '관리자만 할 수 있어요.' : '바꾸지 못했어요.';
+      r = data; if (r && !r.ok) err = AD_ERR[r.error] || '바꾸지 못했어요.';
+    }
+    if (err || !r) m.textContent = err || '바꾸지 못했어요.';
+    else { m.textContent = `'${r.username || r.id || user}' 계정의 비밀번호를 바꿨어요. 주인에게 새 비밀번호를 알려 주세요.`; $('adPw').value = ''; }
+  } catch { m.textContent = '바꾸지 못했어요. 잠시 뒤 다시 해 주세요.'; }
+  $('adGo').disabled = false;
+};
 $('switch').onclick = () => {
   signup = !signup;
   $('title').textContent = $('submit').textContent = signup ? '가입하기' : '로그인';
@@ -84,7 +119,7 @@ $('form').onsubmit = async ev => {
   if (error) return say(error.code === 'invalid_credentials' ? '아이디나 비밀번호가 맞지 않아요.' : '로그인하지 못했어요. 잠시 뒤 다시 해 주세요.');
   say(''); show();
 };
-$('logout').onclick = async () => { await db.auth.signOut(); $('title').textContent = '로그인'; say(''); show(); };
+$('logout').onclick = async () => { await db.auth.signOut(); $('admin').hidden = true; $('title').textContent = '로그인'; say(''); show(); };
 show();
 </script>
 </body>

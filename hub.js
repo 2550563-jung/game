@@ -182,6 +182,7 @@
     // 관리자(연결된 코드비트 계정이 관리자): 아직 옮기지 않은 예전 계정의 비밀번호 초기화
     amAdmin: () => rpc('hub_am_admin', {}, true).then(v => v === true).catch(() => false),
     resetRopePassword: (id, pw) => rpc('hub_rope_admin_reset', { p_id: id, p_new: pw }, true),
+    resetCodeBeatPassword: (nick, pw) => rpc('hub_bb_admin_reset', { p_nick: nick, p_new: pw }, true),
     async resetLastWavePassword(username, newPassword) {
       const t = await token().catch(() => null);
       if (!t) throw fail('wrong');
