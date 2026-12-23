@@ -154,8 +154,9 @@ const GAMES = [
   {name:'요리 주문 맞추기', path:'game/cook', tile:'#fed7aa', neon:'#fb923c', img:'icons/cook.svg', emoji:'🍔'},
   {name:'블록 채우기', path:'game/blocks', tile:'#c7d2fe', neon:'#6366f1', img:'icons/blocks.svg', emoji:'🟦'},
   {name:'크레 팡팡', path:'game/gecko', tile:'#ffd8b0', neon:'#fb923c', img:'icons/gecko.svg', emoji:'🦎'},
+  {name:'타닥비트', path:'game/tadak', tile:'#b8ecff', neon:'#35e0ff', img:'icons/tadak.svg', emoji:'⌨️'},
 ];
-const CAT = { action: ['runner', 'breakout', 'snake', 'space', 'juggle', 'racing', 'balloon', 'mole', 'stack'], gun: ['shooting', 'duel', 'zombie', 'forge', 'smith', 'hunt'], puzzle: ['merge', 'mines', 'pipes', 'maze', 'spot', 'gomoku', 'blocks', 'memory', 'reaction', 'circle', 'hue', 'one50', 'pairs', 'pitch', 'voice', 'fruit', 'planet', 'park', 'gecko'], word: ['chosung', 'typing', 'flags', 'fishing', 'cook', 'chain', 'math'], build: ['build', 'city'] };
+const CAT = { action: ['runner', 'breakout', 'snake', 'space', 'juggle', 'racing', 'balloon', 'mole', 'stack'], gun: ['shooting', 'duel', 'zombie', 'forge', 'smith', 'hunt'], puzzle: ['merge', 'mines', 'pipes', 'maze', 'spot', 'gomoku', 'blocks', 'memory', 'reaction', 'circle', 'hue', 'one50', 'pairs', 'pitch', 'voice', 'fruit', 'planet', 'park', 'gecko'], word: ['chosung', 'typing', 'flags', 'fishing', 'cook', 'chain', 'math', 'tadak'], build: ['build', 'city'] };
 const CATN = [['all', '전체'], ['big', '⭐ 대표작'], ['action', '🏃 액션'], ['gun', '⚔️ 총·검'], ['puzzle', '🧩 퍼즐'], ['word', '🔤 퀴즈·캐주얼'], ['build', '🏗️ 건축']];
 const key = g => g.path.startsWith('game/') ? g.path.slice(5) : null;
 // 대표작에서 뺀 게임은 알맞은 분류로 보내요
