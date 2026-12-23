@@ -87,8 +87,8 @@ h2{font-size:18px;font-weight:400;margin:22px 0 8px;color:var(--mute)}
 #ytbox iframe,#ytbox>div{width:100%;height:100%;border:0;display:block}
 
 /* 겹치는 창 */
-.over{position:fixed;inset:0;background:#0a0718e8;display:grid;place-items:center;padding:16px;z-index:10;overflow:auto}
-.card{background:var(--panel);border-radius:22px;padding:24px;width:min(100%,560px)}
+.over{position:fixed;inset:0;grid-template-columns:minmax(0,1fr);background:#0a0718e8;display:grid;place-items:center;padding:16px;z-index:10;overflow:auto}
+.card{min-width:0;background:var(--panel);border-radius:22px;padding:24px;width:min(100%,560px)}
 .card.wide{width:min(100%,720px)}
 .card h2{color:var(--fg);font-size:26px;margin:0 0 8px}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
@@ -173,12 +173,12 @@ h2{font-size:18px;font-weight:400;margin:22px 0 8px;color:var(--mute)}
 <p id="edcnt" class="mute" style="margin:4px 0 0"></p>
 <div class="btns"><button class="btn" id="edsave">저장</button><button class="btn sub" id="edcancel">취소</button><button class="btn sub" id="eddel">삭제</button></div></div></div>
 
-<div class="over" id="tap" hidden><div class="card"><h2>유튜브 노래 박자 맞추기</h2>
-<div style="display:flex;gap:8px"><input id="yturl" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크"><button class="btn" id="ytload" style="flex:none">열기</button></div>
+<div class="over" id="tap" hidden><div class="card"><h2>유튜브 노래 넣기</h2>
+<div style="display:flex;gap:8px"><input id="yturl" style="min-width:0" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크"><button class="btn" id="ytauto" style="flex:none">자동으로 맞추기</button></div>
 <p class="mute" id="ytst" role="status">링크를 넣고 열기를 누르세요.</p>
 <div id="ytph"></div>
-<button class="btn sub" id="tapbtn" disabled>박자마다 누르기 (스페이스바)</button>
-<div class="btns"><button class="btn" id="tapok" disabled>이 박자로 저장</button><button class="btn sub" id="tapre">다시 두드리기</button><button class="btn sub" id="tapx">취소</button></div></div></div>
+<button class="btn sub" id="tapbtn" disabled hidden>박자마다 누르기 (스페이스바)</button>
+<div class="btns"><button class="btn" id="tapok" disabled hidden>이 박자로 저장</button><button class="btn sub" id="tapre" hidden>다시 두드리기</button><button class="btn sub" id="ytload">직접 두드려 맞추기</button><button class="btn sub" id="tapx">취소</button></div></div></div>
 <input type="file" id="fmp3" accept="audio/*,.mp3" hidden><input type="file" id="fxl" accept=".xlsx,.csv,.tsv,.txt" hidden><input type="file" id="fph" accept="image/*" multiple hidden>
 
 <script src="../hub.js"></script>
@@ -365,11 +365,31 @@ const Core = (() => {
     bs = bs.map((_, i) => { let n = 0, sx = 0, sy = 0, xx = 0, xy = 0; for (let j = Math.max(0, i - 8); j <= Math.min(bs.length - 1, i + 8); j++) { const X = j - i; n++; sx += X; sy += bs[j]; xx += X * X; xy += X * bs[j]; } return (sy * xx - sx * xy) / (n * xx - sx * sx); });
     return { bpm, beats: bs.map(f => f / fps + lag) };
   }
+  // 유튜브: 노래 몇 군데를 들은 조각들로 일정한 박자 하나를 맞춘다. wins=[{x,sr,t}] t=그 조각이 시작되는 영상 시각
+  function fitWindows(wins) {
+    const E = wins.map(w => { const a = onsets(w.x, w.sr), n = a.o.length, o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = (a.o[i] * 2 + (a.o[i - 1] || 0) + (a.o[i + 1] || 0)) / 4; return { o, fps: a.fps, t: w.t + a.lag, end: w.t + a.lag + (n - 1) / a.fps }; });
+    const e = E[0], F = e.o.length; if (F < e.fps * 6) return null;
+    const ac = l => { let s = 0; const a = Math.floor(l), f = l - a; if (F - a < 40) return 0; for (let i = 0; i + a + 1 < F; i++) s += e.o[i] * (e.o[i + a] * (1 - f) + e.o[i + a + 1] * f); return s / (F - a); };
+    let best = 0, bpm = 0; for (let b = 60; b <= 190; b += .5) { const l = e.fps * 60 / b, v = (ac(l) + .5 * ac(l * 2) + .25 * ac(l * 4)) * Math.exp(-.5 * (Math.log2(b / 118) / .75) ** 2); if (v > best) { best = v; bpm = b; } }
+    if (!bpm) return null;
+    // 박자선 위의 소리 크기 평균
+    const hit = (W, P, t0) => { let s = 0, n = 0; for (const w of W) for (let t = t0 + Math.ceil((w.t - t0) / P) * P; t < w.end; t += P) { const f = (t - w.t) * w.fps, i = f | 0; s += w.o[i] + (f - i) * ((w.o[i + 1] || 0) - w.o[i]); n++; } return n ? s / n : 0; };
+    const c = e.t; let P = 60 / bpm, t0 = c, r = .012;
+    for (let k = 1; k <= E.length; k++) {
+      const W = E.slice(0, k), span = W[k - 1].end - c, st = .006 / span; let m = -1, bp = P, bt = t0; const p0 = P, a0 = t0, all = k === 1;
+      for (let d = -r; d <= r; d += st) { const q = p0 * (1 + d); for (let z = all ? 0 : -.05; z < (all ? q : .05); z += .005) { const v = hit(W, q, a0 + z); if (v > m) { m = v; bp = q; bt = a0 + z; } } }
+      P = bp; t0 = bt; r = Math.min(.003, .025 / span);
+    }
+    // 조각마다 따로 맞춰 봐서 어긋나면 빠르기가 변하는 노래
+    let off = 0; for (const w of E) { let m = -1, z = 0; for (let y = -P / 4; y < P / 4; y += .005) { const v = hit([w], P, t0 + y); if (v > m) { m = v; z = y; } } off = Math.max(off, Math.abs(z)); }
+    let av = 0, n = 0; for (const w of E) for (const v of w.o) { av += v; n++; }
+    return { bpm: 60 / P, t0: ((t0 % P) + P) % P, off, clear: hit(E, P, t0) / (av / n || 1) };
+  }
   // 박 목록에서 칸(1/4박) → 초
   function stepTime(beats) { const n = beats.length; return s => { const b = s / 4, i = Math.max(0, Math.min(n - 2, Math.floor(b))); return beats[i] + (b - i) * (beats[i + 1] - beats[i]); }; }
   // 목표 빠르기(초당 글자)에 가장 가까운 칸 간격
   function pickBase(bpm, kps) { let b = 4, m = 9; for (const s of [8, 4, 2]) { const d = Math.abs(Math.log(bpm / 60 * 4 / s / kps)); if (d < m) { m = d; b = s; } } return b; }
-  return { rng, shuffle, letters, buildChart, WIN, newState, sweep, press, score, acc, grade, parseText, toText, parseRows, parseCSV, readXlsx, parseOcr, uniq, ytId, fitTaps, findBeats, stepTime, pickBase };
+  return { rng, shuffle, letters, buildChart, WIN, newState, sweep, press, score, acc, grade, parseText, toText, parseRows, parseCSV, readXlsx, parseOcr, uniq, ytId, fitTaps, findBeats, fitWindows, stepTime, pickBase };
 })();
 
 /* ===== 노래: 모두 코드로 직접 작곡한 곡 ===== */
@@ -469,7 +489,7 @@ function paintMenu() {
   const b = bests(), u = user();
   $('who').innerHTML = u ? esc(u.name) + ' 님' : '<a href="../account.html">로그인</a>하면 랭킹에 올라가요';
   $('songs').innerHTML = SONGS.map(s => { const r = b[s.id]; return `<button class="song ${sel === s.id ? 'on' : ''}" data-s="${s.id}" style="--c:${s.c}"><i></i><span><b>${s.name}</b><small>${s.lv} · BPM ${s.bpm} · ${{ easy: '기초 단어', mid: '중·고등 단어', sent: '짧은 문장' }[s.kind]}</small></span><span class="r">${r ? r.g + (r.fc ? '<small>풀콤보</small>' : `<small>${nf(r.s)}</small>`) : ''}</span></button>`; }).join('');
-  const own = [['mp3', '🎧 내 mp3', mp3 ? esc(mp3.name) : '파일을 고르면 박자를 자동으로 찾아요']].concat(yts.map(y => ['yt:' + y.id, '▶️ ' + esc(y.name), 'BPM ' + Math.round(y.bpm)]), [['ytnew', '➕ 유튜브 링크', '영상을 들으며 박자를 두드려 맞춰요']]);
+  const own = [['mp3', '🎧 내 mp3', mp3 ? esc(mp3.name) : '파일을 고르면 박자를 자동으로 찾아요']].concat(yts.map(y => ['yt:' + y.id, '▶️ ' + esc(y.name), 'BPM ' + Math.round(y.bpm)]), [['ytnew', '➕ 유튜브 링크', '링크를 넣으면 박자를 자동으로 찾아요']]);
   $('mine').innerHTML = own.map(([k, n, d]) => `<button class="song ${sel === k ? 'on' : ''}" data-s="${esc(k)}" style="--c:#c9b8ff"><i></i><span><b>${n}</b><small>${d}</small></span><span></span></button>`).join('');
   $('sets').innerHTML = sets.map(s => `<button class="btn sub sm" data-e="${s.id}">✏️ ${esc(s.name)} (${s.items.length})</button>`).join('') + '<button class="btn sm" data-e="new">➕ 엑셀·사진으로 만들기</button>';
   paintPanel();
@@ -705,7 +725,7 @@ async function finish(fail) {
   $('rc').innerHTML = ['perfect', 'great', 'good', 'miss'].map(k => `<div><b style="color:${LABEL[k][1]}">${S.cnt[k]}</b><span>${LABEL[k][0]}</span></div>`).join('');
   const o = S.offs.slice().sort((a, b) => a - b), md = o.length > 15 ? o[o.length >> 1] * 1000 : 0;
   $('rsync').innerHTML = Math.abs(md) >= 20 ? `평균 ${Math.abs(Math.round(md))}ms ${md > 0 ? '늦게' : '빨리'} 쳤어요. <button class="btn sub sm" id="rfix">박자 맞춤에 반영</button>` : '';
-  if ($('rfix')) $('rfix').onclick = () => { set.off = Math.max(-200, Math.min(200, Math.round((set.off + md) / 5) * 5)); LS.set('set', set); $('rsync').textContent = '반영했어요.'; };
+  if ($('rfix')) $('rfix').onclick = () => { const y = yts.find(v => 'yt:' + v.id === R.o.sel); if (y) { y.t0 += md / 1000; LS.set('yt', yts); $('rsync').textContent = '이 노래에 반영했어요.'; return; } set.off = Math.max(-200, Math.min(200, Math.round((set.off + md) / 5) * 5)); LS.set('set', set); $('rsync').textContent = '반영했어요.'; };
   const bad = Core.uniq(R.chart.groups.filter(g => g.miss || g.wrong > 1).map(g => g.src)); $('rm').hidden = !bad.length;
   $('missed').innerHTML = bad.map(x => `<li><b>${esc(x.en)}</b><span>${esc(x.ko)}</span></li>`).join(''); $('rrev').hidden = !Object.keys(book).length;
   $('ron').innerHTML = ''; $('result').hidden = false; run_o = R.o; placeYT(null);
@@ -778,6 +798,50 @@ $('edsave').onclick = () => { const items = edCount(); if (!items.length) return
 $('edcancel').onclick = () => $('editor').hidden = true;
 $('eddel').onclick = () => { if (!$('eddel').dataset.sure) { $('eddel').dataset.sure = 1; $('eddel').textContent = '정말 삭제'; setTimeout(() => { delete $('eddel').dataset.sure; $('eddel').textContent = '삭제'; }, 2500); return; } sets = sets.filter(s => s !== ed); LS.set('sets', sets); $('editor').hidden = true; paintMenu(); };
 
+/* ---------- 유튜브 소리 듣고 박자 찾기 ---------- */
+let hear = null;
+function stopHear() { const h = hear; hear = null; if (!h) return; h.stop = true; h.stream && h.stream.getTracks().forEach(t => t.stop()); try { h.src.disconnect(); h.node.disconnect(); } catch (e) {} $('ytauto').disabled = !canHear; }
+async function autoFit() {
+  const id = Core.ytId($('yturl').value); if (!id) return ytst('유튜브 링크가 아니에요. 다시 확인해 주세요.', 1);
+  stopHear(); tapOff(); tapUi(false); audio(); ac.resume(); tapId = id; const h = hear = { ch: [] }; $('ytauto').disabled = true;
+  const live = () => { if (hear !== h) throw { quit: 1 }; if (ytFail) throw { yt: ytFail }; };
+  try {
+    ytst('브라우저 창에서 이 탭의 소리 공유를 허용해 주세요.');
+    try { h.stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: 16, height: 16, frameRate: 1 }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'include' }); }
+    catch (e) { throw { yt: '소리 공유를 허용하지 않아서 박자를 찾지 못했어요. 다시 누르거나 직접 두드려 맞추세요.' }; }
+    if (hear !== h) { h.stream.getTracks().forEach(t => t.stop()); return; }
+    if (!h.stream.getAudioTracks().length) throw { yt: '소리가 공유되지 않았어요. 다시 누르고 이 탭을 고른 뒤 오디오 공유를 켜 주세요.' };
+    ytFail = null;
+    if (!ac.tadak) { await ac.audioWorklet.addModule(URL.createObjectURL(new Blob(["registerProcessor('ear',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(2048);this.n=0}process(i){const c=i[0];if(!this.n)this.t=currentTime;for(let k=0;k<128;k++)this.b[this.n+k]=c.length?(c[0][k]+(c[1]||c[0])[k])/2:0;this.n+=128;if(this.n==2048){this.port.postMessage({t:this.t,b:this.b});this.b=new Float32Array(2048);this.n=0}return true}})"], { type: 'text/javascript' }))); ac.tadak = true; }
+    live(); h.src = ac.createMediaStreamSource(new MediaStream(h.stream.getAudioTracks())); h.node = new AudioWorkletNode(ac, 'ear', { numberOfOutputs: 1 }); h.node.port.onmessage = e => { h.ch.push(e.data); if (h.ch.length > 1500) h.ch.shift(); };
+    const z = ac.createGain(); z.gain.value = 0; h.src.connect(h.node).connect(z).connect(ac.destination);
+    ytst('영상을 여는 중'); const P = await ytPlayer(id); live(); placeYT('ytph');
+    // 딱 소리를 내 보고 소리가 돌아오는 데 걸리는 시간을 잰다
+    const cut = (a, b) => { const c = h.ch.filter(c => c.t < b && c.t + 2048 / ac.sampleRate > a), o = new Float32Array(c.length * 2048); c.forEach((k, i) => o.set(k.b, i * 2048)); return { x: o, t: c.length ? c[0].t : a }; };
+    const lags = []; await sleep(500);
+    for (let i = 0; i < 3; i++) { live(); const T = ac.currentTime + .1, o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 1800; g.gain.value = .25; o.connect(g).connect(ac.destination); o.start(T); o.stop(T + .03); await sleep(650); const w = cut(T, T + .5), k = w.x.findIndex((v, j) => Math.abs(v) > .04 && w.t + j / ac.sampleRate >= T - .005); if (k >= 0) lags.push(w.t + k / ac.sampleRate - T); }
+    lags.sort((a, b) => a - b); const lag = lags.length ? lags[lags.length >> 1] : .03;
+    P.unMute(); P.setVolume(70); P.playVideo(); await waitFor(() => { if (hear !== h) return true; return P.getPlayerState() === 1 && P.getDuration() > 0; }, 25000); live();
+    const D = P.getDuration(), spots = D < 45 ? [[D * .1, Math.min(18, D * .7)]] : [[Math.min(12, D * .08), 16], [Math.min(D * .35, 60), 11], [Math.min(D * .72, 200), 11]], all = spots.reduce((a, s) => a + s[1], 0), wins = []; let doneT = 0;
+    for (const [at, len] of spots) {
+      P.seekTo(at, true); P.playVideo(); const c = ytClock(P, at); let pr = [], ok = 0, from = 0; const lim = Date.now() + 60000;
+      // 영상이 제 속도로 흐를 때만 모은다(광고나 끊김은 건너뜀)
+      while (!from || ac.currentTime - from < len + .4) {
+        await sleep(30); live(); if (Date.now() > lim) throw { yt: '영상이 자꾸 멈춰서 박자를 찾지 못했어요. 잠시 뒤 다시 해 주세요.' };
+        const v = c.now(), a = ac.currentTime, d = v - a, last = pr[pr.length - 1];
+        if (P.getPlayerState() !== 1 || Math.abs(v - at) > len + 8 || (last !== undefined && Math.abs(d - last) > .12)) { pr = []; ok = 0; from = 0; if (P.getPlayerState() !== 1) continue; }
+        pr.push(d); if (!from && ++ok > 20) { from = a; pr = [d]; }
+        ytst(`노래를 듣는 중 ${Math.min(99, Math.round((doneT + (from ? Math.min(len, a - from) : 0)) / all * 100))}%`);
+      }
+      const w = cut(from, from + len), m = pr.sort((a, b) => a - b)[pr.length >> 1]; w.sr = ac.sampleRate; w.t += m - lag + (ac.outputLatency || 0); wins.push(w); doneT += len;
+    }
+    P.pauseVideo(); ytst('박자를 계산하는 중'); await sleep(30);
+    if (wins[0].x.reduce((a, v) => Math.max(a, Math.abs(v)), 0) < .003) throw { yt: '영상 소리가 들리지 않았어요. 다시 누르고 이 탭을 고른 뒤 오디오 공유를 켜 주세요.' };
+    const f = Core.fitWindows(wins); live(); 
+    if (!f || f.clear < 1.6) throw { yt: '박자가 뚜렷하지 않은 노래예요. 직접 두드려 맞추거나 다른 노래로 해 보세요.' };
+    saveYT(f); $('pnote').textContent = f.off > .07 ? '박자를 맞췄어요. 중간에 빠르기가 변하는 노래라서 조금 어긋날 수 있어요.' : '박자를 자동으로 맞췄어요. 시작을 누르세요.';
+  } catch (e) { if (e.quit) return; console.error(e); if (hear === h) { stopHear(); try { YP && YP.pauseVideo(); } catch (x) {} ytst(e.yt || '박자를 찾지 못했어요. 다시 해 보거나 직접 두드려 맞추세요.', 1); } }
+}
 /* ---------- 유튜브 ---------- */
 let YP = null, ytApi = null, tapOn = false, taps = [], tapFit = null, tapId = null;
 const YERR = { 2: '링크가 올바르지 않아요.', 5: '이 영상은 여기서 재생할 수 없어요.', 100: '없어졌거나 비공개인 영상이에요.', 101: '이 영상은 유튜브 밖에서 재생할 수 없어요. 보통 영상 주인이 막아 둔 경우예요. 다른 영상으로 해 보세요.' }; YERR[150] = YERR[153] = YERR[101];
@@ -795,11 +859,14 @@ async function ytPlayer(id) {
 const ytst = (t, bad) => { $('ytst').textContent = t; $('ytst').classList.toggle('err', !!bad); follow(); };
 function follow() { if (!$('tap').hidden && YP && $('ytbox').style.left !== '-9999px') placeYT('ytph'); }
 $('tap').addEventListener('scroll', follow);
+const canHear = !touch && !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.AudioWorkletNode && /Chrome\//.test(navigator.userAgent));
+const HOW = canHear ? '링크를 넣고 자동으로 맞추기를 누르세요. 브라우저가 물으면 이 탭의 소리 공유를 허용해 주세요. 소리는 박자를 찾는 데만 쓰고 저장하지 않아요.' : '이 브라우저에서는 소리를 자동으로 들을 수 없어요. PC의 크롬이나 엣지로 열거나, 직접 두드려 맞추세요.';
+const tapUi = on => { ['tapbtn', 'tapok', 'tapre'].forEach(i => $(i).hidden = !on); };
 function tapOff() { tapOn = false; $('tapbtn').disabled = true; $('tapok').disabled = true; }
-function openTap(y) { $('tap').hidden = false; $('yturl').value = y ? 'https://youtu.be/' + y.id : ''; taps = []; tapFit = null; tapOff(); ytst('링크를 넣고 열기를 누르세요.'); if (y) loadTap(); else $('yturl').focus(); }
+function openTap(y) { $('tap').hidden = false; $('yturl').value = y ? 'https://youtu.be/' + y.id : ''; taps = []; tapFit = null; tapOff(); tapUi(false); stopHear(); $('ytauto').disabled = !canHear; $('ytauto').hidden = !canHear; ytst(HOW); $('yturl').focus(); }
 async function loadTap() {
   const id = Core.ytId($('yturl').value); if (!id) return ytst('유튜브 링크가 아니에요. 다시 확인해 주세요.', 1);
-  tapId = id; tapOff(); taps = []; tapFit = null; ytst('영상을 여는 중'); audio(); ac.resume();
+  stopHear(); tapUi(true); tapId = id; tapOff(); taps = []; tapFit = null; ytst('영상을 여는 중'); audio(); ac.resume();
   try { const P = await ytPlayer(id); if ($('tap').hidden || tapId !== id) return; placeYT('ytph'); P.unMute(); P.setVolume(set.mus * 100); P.seekTo(0, true); P.playVideo(); tapOn = true; $('tapbtn').disabled = false; $('tapbtn').focus({ preventScroll: true }); ytst('노래가 나오면 박자에 맞춰 스페이스바를 16번쯤 두드리세요. 영상이 멈춰 있으면 영상을 한 번 누르세요.'); tick(); }
   catch (e) { ytst(e.yt || '영상을 열지 못했어요.', 1); }
 }
@@ -811,12 +878,14 @@ function tapHit(ts) {
   tapFit = Core.fitTaps(taps); if (tapFit && (tapFit.bpm < 40 || tapFit.bpm > 230)) tapFit = null;
   $('tapok').disabled = !tapFit; ytst(!tapFit ? `${taps.length}번 두드렸어요. 계속하세요.` : tapFit.err > .06 ? `BPM ${tapFit.bpm.toFixed(1)} · 조금 흔들려요. 더 두드리면 정확해져요.` : `BPM ${tapFit.bpm.toFixed(1)} · ${taps.length < 16 ? '좋아요. 몇 번 더 두드리면 더 정확해져요.' : '저장해도 좋아요.'}`);
 }
-function closeTap() { tapOff(); $('tap').hidden = true; placeYT(null); }
-$('ytload').onclick = loadTap; $('yturl').onkeydown = e => { if (e.key === 'Enter') loadTap(); };
+function closeTap() { stopHear(); tapOff(); $('tap').hidden = true; placeYT(null); }
+$('ytload').onclick = loadTap; $('yturl').onkeydown = e => { if (e.key === 'Enter') canHear ? autoFit() : loadTap(); };
+$('ytauto').onclick = () => autoFit();
 $('tapbtn').onpointerdown = e => { e.preventDefault(); tapHit(e.timeStamp); };
 $('tapre').onclick = () => { taps = []; tapFit = null; $('tapok').disabled = true; if (tapOn) { YP.seekTo(0, true); YP.playVideo(); ytst('처음부터 다시 두드리세요.'); } };
 $('tapx').onclick = closeTap;
-$('tapok').onclick = () => { if (!tapFit) return; const d = YP.getVideoData ? YP.getVideoData() : {}, y = { id: tapId, name: String((d && d.title) || '유튜브 노래').slice(0, 40), bpm: tapFit.bpm, t0: tapFit.t0 }; yts = yts.filter(v => v.id !== tapId).concat(y).slice(-20); LS.set('yt', yts); closeTap(); sel = 'yt:' + y.id; paintMenu(); };
+$('tapok').onclick = () => { if (tapFit) saveYT(tapFit); };
+function saveYT(tapFit) { const d = YP.getVideoData ? YP.getVideoData() : {}, y = { id: tapId, name: String((d && d.title) || '유튜브 노래').slice(0, 40), bpm: tapFit.bpm, t0: tapFit.t0 }; yts = yts.filter(v => v.id !== tapId).concat(y).slice(-20); LS.set('yt', yts); closeTap(); sel = 'yt:' + y.id; paintMenu(); }
 addEventListener('resize', () => { if (!$('tap').hidden && tapOn) placeYT('ytph'); });
 
 if (!SONGS.some(s => s.id === sel)) sel = 'neon';
