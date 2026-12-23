@@ -502,7 +502,7 @@ async function paintRank() {
 }
 
 /* ---------- 소리 ---------- */
-let ac = null, mus = null, hitG = null;
+let ytFail = null, ac = null, mus = null, hitG = null;
 function audio() { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); mus = ac.createGain(); hitG = ac.createGain(); mus.connect(ac.destination); hitG.connect(ac.destination); } mus.gain.value = set.mus; hitG.gain.value = set.hit; return ac; }
 function blip(f, d, type, v) { if (!ac || ac.state !== 'running') return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(hitG); o.start(t); o.stop(t + d); }
 const hitSound = (n, k) => { blip(n.midi ? hz(n.midi) : 880, .22, 'triangle', k === 'good' ? .3 : .55); blip(2400, .02, 'square', .15); };
@@ -524,7 +524,7 @@ function ytClock(P, from) {
   return { yt: true, dur: P.getDuration(), async start() { await ac.resume(); P.setVolume(set.mus * 100); P.seekTo(from, true); P.playVideo(); await waitFor(() => P.getPlayerState() === 1 && P.getCurrentTime() >= from - .5, 12000); }, now, pause: () => P.pauseVideo(), resume: () => P.playVideo(), stop: () => P.pauseVideo() };
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function waitFor(f, ms) { const t = Date.now(); while (Date.now() - t < ms) { try { if (f()) return; } catch (e) {} await sleep(40); } throw new Error('timeout'); }
+async function waitFor(f, ms) { const t = Date.now(); while (Date.now() - t < ms) { if (ytFail) throw { yt: ytFail }; try { if (f()) return; } catch (e) {} await sleep(40); } throw new Error('timeout'); }
 function loading(t) { $('load').hidden = !t; $('loadt').textContent = t || ''; }
 
 /* ---------- 판 시작 ---------- */
@@ -547,7 +547,7 @@ async function begin(o) {
       const buf = await renderSong(song, chart.notes); clock = bufClock(buf); clock.dur = song.len; beats = Array.from({ length: song.bars * 4 }, (_, i) => i * st * 4);
     } else {
       let bpm;
-      if (o.sel === 'mp3') { beats = mp3.beats; bpm = mp3.bpm; clock = bufClock(mp3.buf); }
+      if (o.sel === 'mp3') { beats = mp3.beats; bpm = mp3.bpm; clock = bufClock(mp3.buf); ytFail = null; }
       else {
         const y = yts.find(v => 'yt:' + v.id === o.sel); bpm = y.bpm; const P = await ytPlayer(y.id); placeYT('ytph');
         P.mute(); P.playVideo(); await waitFor(() => P.getDuration() > 0 && P.getPlayerState() === 1, 15000); P.pauseVideo(); P.unMute();
@@ -780,10 +780,9 @@ $('eddel').onclick = () => { if (!$('eddel').dataset.sure) { $('eddel').dataset.
 
 /* ---------- 유튜브 ---------- */
 let YP = null, ytApi = null, tapOn = false, taps = [], tapFit = null, tapId = null;
-const YERR = { 2: '링크가 올바르지 않아요.', 5: '이 영상은 여기서 재생할 수 없어요.', 100: '없어졌거나 비공개인 영상이에요.', 101: '영상 주인이 다른 사이트에서 재생하지 못하게 막아 둔 영상이에요. 다른 영상으로 해 보세요.' }; YERR[150] = YERR[153] = YERR[101];
+const YERR = { 2: '링크가 올바르지 않아요.', 5: '이 영상은 여기서 재생할 수 없어요.', 100: '없어졌거나 비공개인 영상이에요.', 101: '이 영상은 유튜브 밖에서 재생할 수 없어요. 보통 영상 주인이 막아 둔 경우예요. 다른 영상으로 해 보세요.' }; YERR[150] = YERR[153] = YERR[101];
 function placeYT(id) { const b = $('ytbox'); if (!id) { b.style.left = '-9999px'; if (YP && YP.pauseVideo) try { YP.pauseVideo(); } catch (e) {} return; } const r = $(id).getBoundingClientRect(); b.style.left = r.left + 'px'; b.style.top = r.top + 'px'; b.style.width = r.width + 'px'; b.style.zIndex = id === 'ytph' ? 12 : 5; }
 function loadApi() { return ytApi || (ytApi = new Promise((ok, no) => { if (window.YT && YT.Player) return ok(); window.onYouTubeIframeAPIReady = ok; script('https://www.youtube.com/iframe_api').catch(() => { ytApi = null; no({ yt: '유튜브에 연결하지 못했어요.' }); }); setTimeout(() => { if (!(window.YT && YT.Player)) { ytApi = null; no({ yt: '유튜브에 연결하지 못했어요.' }); } }, 12000); })); }
-let ytFail = null;
 async function ytPlayer(id) {
   await loadApi(); ytFail = null;
   if (YP && YP.vid === id) return YP;
@@ -793,7 +792,9 @@ async function ytPlayer(id) {
     const P = new YT.Player('ytp', { videoId: id, width: '100%', height: '100%', playerVars: { controls: 0, disablekb: 1, playsinline: 1, rel: 0, fs: 0, origin: location.origin }, events: { onReady: () => { clearTimeout(to); P.vid = id; YP = P; ok(P); }, onError: e => { ytFail = YERR[e.data] || '이 영상은 재생할 수 없어요.'; clearTimeout(to); if (YP === P) YP = null; if (!$('tap').hidden) { ytst(ytFail, 1); tapOff(); } no({ yt: ytFail }); } } });
   });
 }
-const ytst = (t, bad) => { $('ytst').textContent = t; $('ytst').classList.toggle('err', !!bad); };
+const ytst = (t, bad) => { $('ytst').textContent = t; $('ytst').classList.toggle('err', !!bad); follow(); };
+function follow() { if (!$('tap').hidden && YP && $('ytbox').style.left !== '-9999px') placeYT('ytph'); }
+$('tap').addEventListener('scroll', follow);
 function tapOff() { tapOn = false; $('tapbtn').disabled = true; $('tapok').disabled = true; }
 function openTap(y) { $('tap').hidden = false; $('yturl').value = y ? 'https://youtu.be/' + y.id : ''; taps = []; tapFit = null; tapOff(); ytst('링크를 넣고 열기를 누르세요.'); if (y) loadTap(); else $('yturl').focus(); }
 async function loadTap() {
